@@ -9,12 +9,12 @@ const part = (title, chapters) => ({ title, chapters });
 export const parts = [
 part('Foundations of System Design', [
   ch('what-is-system-design', 'What Is System Design?', [], 'What is system design; How software systems are structured; clients, servers and state', { viz: ['client-server'], done: true }),
-  ch('inside-a-server', 'Inside a Server: CPU, Memory, Disk and Threads', ['what-is-system-design'], 'processes and threads; blocking and non-blocking I/O; memory and disk speeds; latency numbers'),
-  ch('requirements', 'Requirements and Constraints', ['what-is-system-design'], 'Functional and non-functional requirements; Quality attributes and architectural constraints'),
-  ch('latency-throughput', 'Latency, Throughput and Concurrency', ['inside-a-server'], "Latency, throughput, and concurrency; percentiles and tail latency; Little's law; queueing and utilization"),
-  ch('scalability', 'Scalability: Up and Out', ['latency-throughput', 'requirements'], "Scalability fundamentals; Vertical vs horizontal scaling; Performance vs scalability; Amdahl's law", { viz: ['horizontal-scaling'] }),
-  ch('reliability-basics', 'Availability, Reliability and Fault Tolerance', ['requirements', 'scalability'], 'Availability and reliability; Fault tolerance and resilience; nines and composed availability; single points of failure'),
-  ch('trade-offs', 'Architectural Trade-offs: Monolithic or Distributed', ['scalability', 'reliability-basics'], 'Understanding architectural trade-offs; Monolithic vs distributed applications; decision records'),
+  ch('inside-a-server', 'Inside a Server: CPU, Memory, Disk and Threads', ['what-is-system-design'], 'processes and threads; blocking and non-blocking I/O; memory and disk speeds; latency numbers', { done: true }),
+  ch('requirements', 'Requirements and Constraints', ['what-is-system-design'], 'Functional and non-functional requirements; Quality attributes and architectural constraints', { done: true }),
+  ch('latency-throughput', 'Latency, Throughput and Concurrency', ['inside-a-server'], "Latency, throughput, and concurrency; percentiles and tail latency; Little's law; queueing and utilization", { done: true }),
+  ch('scalability', 'Scalability: Up and Out', ['latency-throughput', 'requirements'], "Scalability fundamentals; Vertical vs horizontal scaling; Performance vs scalability; Amdahl's law", { viz: ['horizontal-scaling'], done: true }),
+  ch('reliability-basics', 'Availability, Reliability and Fault Tolerance', ['requirements', 'scalability'], 'Availability and reliability; Fault tolerance and resilience; nines and composed availability; single points of failure', { done: true }),
+  ch('trade-offs', 'Architectural Trade-offs: Monolithic or Distributed', ['scalability', 'reliability-basics'], 'Understanding architectural trade-offs; Monolithic vs distributed applications; decision records', { done: true }),
 ]),
 part('Networking and Communication', [
   ch('network-basics', 'Networks, IP Addresses and Ports', ['inside-a-server'], 'Networking fundamentals; IP addresses and ports; packets, NAT and private networks'),

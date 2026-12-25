@@ -119,7 +119,7 @@ function finishBar(c) {
     const next = chapters[chapters.indexOf(c) + 1];
     box.replaceChildren(done ? h('p', {}, icon('check'), 'You finished this chapter.') : h('p', {}, 'Finished reading and practising?'),
       h('p', { class: 'actions' },
-        done && next?.done && h('a', { class: 'btn primary', href: href(next.slug) }, `Go to ${next.number}`),
+        !!done && next?.done && h('a', { class: 'btn primary', href: href(next.slug) }, `Go to ${next.number}`),
         h('button', { type: 'button', class: done ? 'btn quiet' : 'btn primary', onclick: () => { updateChapter(c.slug, p => { p.done = done ? 0 : Date.now(); }); box.querySelector('.btn')?.focus(); } }, done ? 'Mark as unfinished' : 'Mark as finished')));
   };
   fill();
