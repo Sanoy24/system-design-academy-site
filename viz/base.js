@@ -29,7 +29,7 @@ export class Viz extends (globalThis.HTMLElement ?? class {}) {
   connectedCallback() {
     if (!this.stage) this.build();
     this.still = matchMedia('(prefers-reduced-motion: reduce)');
-    this.seen = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; });
+    this.seen = new IntersectionObserver(es => { this.visible = es.at(-1).isIntersecting; });
     this.seen.observe(this);
     this.sized = new ResizeObserver(() => this.render());
     this.sized.observe(this.stage);
