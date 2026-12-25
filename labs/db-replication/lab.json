@@ -1,0 +1,7 @@
+{
+  "title": "Build Database Replication",
+  "summary": "Write a replicated key-value store in Python: log shipping, catch-up, synchronous writes, read-your-writes, promotion and fencing.",
+  "minutes": 150,
+  "chapter": "replication",
+  "files": ["README.md", "node.py", "store.py", "wire.py", "client.py", "test_replication.py", "solution/node.py"]
+}
