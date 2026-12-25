@@ -246,7 +246,7 @@ A **polling** relay asks the table for new rows every so often. It is simple, an
 Both are visible on a real database. Start one for this program and the next two:
 
 ```bash
-docker run -d --name pg-events -e POSTGRES_PASSWORD=pw -p 8820:5432 \
+docker run -d --name pg-events -e POSTGRES_PASSWORD=pw \
   postgres:18 -c wal_level=logical -c max_prepared_transactions=5
 ```
 
@@ -345,8 +345,21 @@ published: order o1 paid
 Row 1 was inserted first and committed second. The relay that remembered "2" never asks for it again. **The message is lost, silently**, only under concurrent writes, which is why it passes every test on a laptop. The repairs:
 
 - Select by a **sent flag** (or delete sent rows), not by a position. The late row is still unsent, so it is found.
-- Or read only rows old enough that no earlier transaction can still be open, which trades delay for safety and needs a limit on transaction length.
+- Or store the transaction's number with each row, and read only rows older than every transaction still open. The query is below.
 - Or read the database log instead, where concurrent transactions are [decoded in commit order](https://www.postgresql.org/docs/18/logicaldecoding-output-plugin.html). That is the next section.
+
+A flag suits an outbox with one relay. It does not suit an [event store](#/event-sourcing-cqrs), whose rows never change and which many projections read, each with its own position. There, use the second repair. Give the table a column `tx xid8 DEFAULT pg_current_xact_id()`, and read like this:
+
+```sql
+SELECT tx, id, event FROM log
+WHERE (tx, id) > (:last_tx, :last_id)
+  AND tx < pg_snapshot_xmin(pg_current_snapshot())
+ORDER BY tx, id;
+```
+
+`pg_snapshot_xmin` is [the lowest transaction ID that was still active](https://www.postgresql.org/docs/18/functions-info.html). Everything below it has finished, so no row can appear there later. The reader must remember the **pair** `(tx, id)`: an older transaction can hold a higher `id`, so a position made of `id` alone would skip rows again. The price is delay: one long transaction anywhere on the server holds every reader back until it ends.
+
+Can a late commit put two events of the **same order** in the wrong sequence? Not if each transaction changes the order's row before it inserts its event. The second one then waits for the first one's [row lock](#/isolation-locking), and gets both its `id` and its commit later.
 
 The second half shows the other trap: relay 2 published `packed` and `shipped` before relay 1 published `placed` and `paid`. `SKIP LOCKED` prevents two relays from taking the same row. It does nothing for order. Use one active relay, or give each relay its own set of order IDs.
 
@@ -784,8 +797,6 @@ Holds come before money, so most failures cost nothing.
 ## In real systems
 
 **Debezium** reads database logs and can act as the relay, with the [outbox event router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html) shaping outbox rows into messages.
-
-**PostgreSQL** offers both building blocks used here: [logical decoding](https://www.postgresql.org/docs/18/logicaldecoding-explanation.html) for CDC, and [`PREPARE TRANSACTION`](https://www.postgresql.org/docs/18/sql-prepare-transaction.html) for external transaction managers, the second disabled by default.
 
 **AWS Step Functions** can run an orchestrated saga as a state machine. A step can have [`Retry` and `Catch` fields](https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html): retries first, then a transition to another state, such as a compensation. `MaxAttempts` defaults to 3, so set it on purpose.
 

@@ -404,7 +404,7 @@ emails after resetting it:   4
 
 **A projection is behind**, always by a little, and sometimes by hours. The writer got position 4 and the read model had reached 3. To let users see their own change, return the position (or stream version) from the command. The read side waits until its checkpoint reaches it, with a time limit, or the screen shows the change as pending. [Replication](#/replication) has the same problem and the same cures.
 
-One trap when the event table is in a relational database with many writers: a row that received a lower position can become visible *after* a row with a higher one. A projector that only asks for "positions above my checkpoint" then skips it for ever. SQLite, with one writer at a time, does not show this. [Outbox and sagas](#/outbox-sagas) explains it and what to do.
+One trap when the event table is in a relational database with many writers: a row that received a lower position can become visible *after* a row with a higher one. A projector that only asks for "positions above my checkpoint" then skips it for ever. SQLite, with one writer at a time, does not show this. [Outbox and sagas](#/outbox-sagas) explains it, with a query that is safe for an event table.
 
 **Reactions are not projections.** A projector only builds data, so replaying it is safe. Code that sends an email or charges a card must **not run again** when history is replayed. Give it its own checkpoint that a rebuild never touches, start a new one at the end of the log rather than the beginning, and pass the event's ID as an idempotency key. Fowler's [description of event sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) warns that if replayed events send messages to external systems, "things will go wrong".
 

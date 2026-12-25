@@ -590,11 +590,7 @@ Events buy independence between teams and tolerance of short outages. They cost 
 
 **AWS's guidance** on [saga choreography](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/saga-choreography.html) says it is suitable when there are only a few participants, and that with more participants it becomes harder to track the dependencies. It lists cyclic dependencies and harder end-to-end monitoring among the problems.
 
-**Stripe** [does not guarantee that events arrive in the order they were generated](https://docs.stripe.com/event-destinations), tells receivers to track event IDs to spot duplicates, and lets them fetch current objects from its API. A consumer of anyone's events needs the same habits.
-
-**CloudEvents** standardises the [envelope](https://raw.githubusercontent.com/cloudevents/spec/v1.0.2/cloudevents/spec.md) and leaves the data to you. It says that sensitive information should not be carried in the context attributes.
-
-**AWS Lambda**, as above, has [a built-in stop for some event loops](https://docs.aws.amazon.com/lambda/latest/dg/invocation-recursion.html). Most brokers have no such thing, so the limit is yours to build.
+**Zalando**, an online fashion shop, publishes [the rules its teams follow for events](https://opensource.zalando.com/restful-api-guidelines/#events). Events are part of a service's interface, equal in standing to its REST API. Every event type has an owning application, a schema and a declared compatibility mode. Events of one business process share an identifier and can name the events that caused them, which are the correlation and causation IDs of this chapter. Personal data stays out unless the business needs it, and consumers must cope with duplicates.
 
 ## Common mistakes
 

@@ -393,7 +393,8 @@ Order 8 never gets its first message. Without the `stuck` check, it would wait s
 Save this as `txn.py`. It needs `confluent-kafka` and the one-broker container from [the Kafka chapter](#/kafka/build-it):
 
 ```bash
-docker run -d --name kafka -p 9092:9092 apache/kafka:4.4.0
+docker run -d --name kafka -p 127.0.0.1:9092:9092 \
+  apache/kafka:4.4.0
 ```
 
 A "mailer" reads three payments and writes receipts `r1` to `r3`.
@@ -404,7 +405,8 @@ from confluent_kafka import (Consumer, KafkaException, Producer,
                              TopicPartition)
 from confluent_kafka.admin import AdminClient, NewTopic
 
-SERVER = {"bootstrap.servers": "localhost:9092"}
+SERVER = {"bootstrap.servers": "localhost:9092",
+          "broker.address.family": "v4"}   # the port is IPv4 only
 tag = uuid.uuid4().hex[:6]
 SRC, OUT = f"pay-{tag}", f"receipts-{tag}"
 admin = AdminClient(SERVER)

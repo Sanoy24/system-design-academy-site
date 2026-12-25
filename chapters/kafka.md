@@ -117,7 +117,9 @@ The producer setting **`acks`** says how long to wait before calling a send succ
 
 The usual choice for data that matters is replication factor 3, `min.insync.replicas=2` and `acks=all`. It tolerates one broker failure with writes still working. With two brokers gone, writes are refused instead of being accepted with one copy. That is a choice of safety over availability, as in [CAP](#/cap-pacelc). Setting `min.insync.replicas=3` with three replicas would stop all writes whenever any one broker restarts.
 
-They only work together:
+Suppose two of three replicas have fallen behind, and then the leader stops. With a minimum of 1, the producer was told "success" and believes a payment is safe, on a single disk that has just stopped. With a minimum of 2, it got an error and can retry or report it.
+
+The three settings only work together:
 
 - `min.insync.replicas` does not make the broker refuse a producer with `acks=1`. That producer hears "success" from the leader alone, even when the ISR is too small. Under the current rules, consumers then [cannot read the record until the ISR has grown back](https://kafka.apache.org/44/operations/eligible-leader-replicas/).
 - A minimum larger than the replication factor is silently reduced. Kafka 4.4 [uses the smaller of the two](https://github.com/apache/kafka/blob/4.4.0/core/src/main/scala/kafka/cluster/Partition.scala). On the one-broker container of this chapter, a topic with `min.insync.replicas=2` and one replica accepted `acks=all` writes without complaint. A replication factor of 1 gives you one copy, whatever else you set.
@@ -129,8 +131,6 @@ The controller [chooses a new leader from the ISR](https://kafka.apache.org/44/d
 Kafka's guarantee is narrow: a committed message will not be lost ["as long as there is at least one in sync replica alive"](https://kafka.apache.org/44/design/design/). Because brokers do not flush each record, three replicas that lose power at the same moment can lose recent records. Put replicas in separate zones.
 
 One more problem hides in the send itself. A producer that hears nothing resends, and the first attempt may have succeeded. The **idempotent producer** numbers its records so the broker [drops the repeats](https://kafka.apache.org/44/design/design/). It is [on by default in the Java producer](https://kafka.apache.org/44/configuration/producer-configs/) and [**off** by default in librdkafka](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md) (`enable.idempotence`). It does not cover your program sending an order twice, which needs [idempotent consumers](#/delivery-idempotency).
-
-Now suppose two of three replicas have fallen behind, and the leader then stops. With a minimum of 1, the producer was told "success" and believes a payment is safe on a single disk that has just stopped. With a minimum of 2, it got an error and can retry or report it.
 
 ## Consumer groups
 
@@ -405,10 +405,11 @@ Partition 0 got five of eight records, because `ann` is popular. The email group
 
 ### The same things on a real broker
 
-Start a single Kafka broker. It takes a few seconds to be ready.
+Start a single Kafka broker. It takes a few seconds to be ready. It has no password, so the command makes it listen only on your own computer.
 
 ```bash
-docker run -d --name kafka -p 9092:9092 apache/kafka:4.4.0
+docker run -d --name kafka -p 127.0.0.1:9092:9092 \
+  apache/kafka:4.4.0
 ```
 
 The command-line tools are inside the container, in `/opt/kafka/bin`. (In Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before the `docker exec` commands so that the path is not rewritten.) Create a topic with three partitions, send keyed records and read them as the group `billing`:
@@ -510,7 +511,8 @@ import uuid
 from confluent_kafka import Consumer, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
 
-SERVER = {"bootstrap.servers": "localhost:9092"}
+SERVER = {"bootstrap.servers": "localhost:9092",
+          "broker.address.family": "v4"}   # the port is IPv4 only
 
 
 def consumer(group, late):
