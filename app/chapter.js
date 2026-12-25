@@ -3,6 +3,7 @@ import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, icon, href, toast } from './dom.js';
 import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
+import { parseQuiz, quizBlock } from './quiz.js';
 
 let markedReady, hljsReady;
 const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
@@ -71,7 +72,30 @@ async function loadViz(el) {
   catch (e) { console.error(e); el.replaceWith(h('p', { class: 'notice' }, 'This simulation could not be loaded. Reload the page to try again.')); }
 }
 
-function enhance(body, c) {
+// Code, diagrams, checklists, tables and links, in the chapter body or in text the quiz adds later.
+function dress(root, c) {
+  for (const code of root.querySelectorAll('pre > code')) {
+    const lang = [...code.classList].find(x => x.startsWith('language-'))?.slice(9) ?? '';
+    if (lang === 'mermaid') renderDiagram(code.parentElement);
+    else if (lang === 'checklist') checklist(code.parentElement, c);
+    else if (lang !== 'quiz') codeBlock(code.parentElement, lang);
+  }
+  for (const t of root.querySelectorAll('table')) { const box = h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }); t.replaceWith(box); box.append(t); }
+  for (const a of root.querySelectorAll('a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener'; }
+}
+
+function quiz(pre, c, marked) {
+  const rich = (text, inline) => {
+    const el = h(inline ? 'span' : 'div', { class: inline ? null : 'rich' });
+    el.innerHTML = inline ? marked.parseInline(text) : marked.parse(text);
+    dress(el, c);
+    return el;
+  };
+  try { pre.replaceWith(quizBlock(parseQuiz(pre.textContent), c.slug, rich)); }
+  catch (e) { console.error(e); pre.replaceWith(h('p', { class: 'notice' }, 'This quiz could not be loaded.')); }
+}
+
+function enhance(body, c, marked) {
   const used = new Set();
   for (const el of body.querySelectorAll('h2, h3')) {
     let id = slugify(el.textContent) || 'section';
@@ -80,14 +104,8 @@ function enhance(body, c) {
     el.id = id;
     el.tabIndex = -1;
   }
-  for (const code of body.querySelectorAll('pre > code')) {
-    const lang = [...code.classList].find(x => x.startsWith('language-'))?.slice(9) ?? '';
-    if (lang === 'mermaid') renderDiagram(code.parentElement);
-    else if (lang === 'checklist') checklist(code.parentElement, c);
-    else codeBlock(code.parentElement, lang);
-  }
-  for (const t of body.querySelectorAll('table')) { const box = h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }); t.replaceWith(box); box.append(t); }
-  for (const a of body.querySelectorAll('a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener'; }
+  dress(body, c);
+  for (const code of body.querySelectorAll('pre > code.language-quiz')) quiz(code.parentElement, c, marked);
   const viz = new Map([...body.querySelectorAll('*')].filter(e => e.localName.startsWith('viz-')).map(e => [e.localName, e]));
   viz.forEach(loadViz);
 }
@@ -133,7 +151,7 @@ export async function renderChapter(c, ctx) {
   const body = h('div', { class: 'prose' });
   body.innerHTML = marked.parse(text); // chapters are our own files, not user input
   const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
-  enhance(body, c);
+  enhance(body, c, marked);
   const heads = [...body.querySelectorAll('h2')];
   const tocLinks = heads.map(x => h('a', { href: href(c.slug, x.id) }, x.textContent));
   const toc = (cls) => h('ol', { class: cls }, tocLinks.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));

@@ -188,6 +188,52 @@ main { margin-left: var(--side); padding: 4rem 3rem 6rem; min-height: 100vh; }
 .checklist label { display: flex; gap: .8rem; padding: .35rem 0; cursor: pointer; }
 .checklist input { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; flex: none; accent-color: var(--ok); }
 .topics { padding-left: 1.25rem; }
+
+/* quiz */
+.quiz { font: 400 1rem/1.55 var(--sans); }
+.quiz [hidden] { display: none; }
+.quiz p { margin: 0; }
+.q-intro { color: var(--muted); }
+.q { padding: 1.75rem 0 2rem; border-top: 1px solid var(--line); }
+.q-intro + .q { margin-top: 1.25rem; }
+.q:focus { outline: none; }
+.q-num { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-bottom: .6rem !important; color: var(--muted); font-size: .9375rem; }
+.q[data-result=right] .q-num { color: var(--ok); }
+.q[data-result=missed] .q-num { color: var(--bad); }
+.quiz .rich > * { margin: 0; }
+.quiz .rich > * + * { margin-top: .9rem; }
+.q-text { color: var(--strong); font: 400 1.1875rem/1.65 var(--serif); }
+.q .code { font-family: var(--sans); }
+.options { list-style: none; padding: 0 !important; margin: 1.1rem 0 0; display: grid; gap: .6rem; }
+.options li { margin: 0 !important; border: 1px solid var(--line); border-radius: 8px; }
+.options li:has(input:enabled):hover { border-color: var(--edge); background: var(--surface); }
+.options li:has(input:checked:enabled) { border-color: var(--here); background: var(--tint); }
+.options li[data-right=true] { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--bg)); }
+.options li[data-right=false] { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.options label { display: flex; gap: .8rem; padding: .8rem 1rem; color: var(--strong); cursor: pointer; }
+.options label > span { min-width: 0; }
+.options input { width: 1.15rem; height: 1.15rem; margin: .2rem 0 0; flex: none; accent-color: var(--here); }
+.options input:disabled, .options label:has(input:disabled) { cursor: default; }
+.verdict { display: flex; align-items: center; gap: .4rem; padding: 0 1rem .2rem 2.95rem; font-size: .875rem; font-weight: 600; color: var(--bad); }
+[data-right=true] > .verdict { color: var(--ok); }
+.why { padding: 0 1rem .85rem 2.95rem; }
+.q textarea { display: block; width: 100%; margin-top: 1.1rem; padding: .8rem 1rem; resize: vertical; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); color: var(--strong); font: 400 1rem/1.55 var(--sans); }
+.q textarea::placeholder { color: var(--muted); opacity: 1; }
+.q textarea:read-only { border-color: var(--line); }
+.q .actions { margin-top: 1rem; }
+.q-hint { margin-top: 1rem; padding: .8rem 1rem; border-radius: 8px; background: var(--tint); }
+.q-hint > strong { display: block; color: var(--here); font-size: .875rem; }
+.q-model { margin-top: 1.25rem; padding: 1rem 1.1rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.q-model > p { margin-bottom: .5rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+.q-model > .rich { font: 400 1.0625rem/1.65 var(--serif); }
+.q-status { margin-top: .9rem !important; font-weight: 600; color: var(--strong); }
+.q-status:empty { display: none; }
+.q-status:focus { outline: none; }
+.q-status[data-good=true] { color: var(--ok); }
+.q-status[data-good=false] { color: var(--bad); }
+.q-summary { padding: 1.5rem 1.25rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.q-summary p + p { margin-top: .4rem; }
+.q-score { color: var(--strong); font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
 .finish { margin-top: 4rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
 .finish p { margin: 0; display: flex; align-items: center; gap: .5rem; }
 .finish .actions { margin-top: 1rem; }
@@ -327,6 +373,9 @@ canvas { display: block; width: 100%; height: 100%; }
   .prose .code, .prose .diagram-box { margin-left: -1.125rem; margin-right: -1.125rem; border-left: 0; border-right: 0; border-radius: 0; }
   .prose .diagram { border-left: 0; border-right: 0; border-radius: 0; }
   .code pre { font-size: .875rem; }
+  .prose .quiz .code, .prose .quiz .diagram-box { margin-left: 0; margin-right: 0; border: 1px solid var(--line); border-radius: 8px; }
+  .prose .quiz .diagram-box { border: 0; }
+  .prose .quiz .diagram { border: 1px solid var(--line); border-radius: 8px; }
   .map-cells { gap: 3px; }
   .cell { height: 2.25rem; }
   .dash section { margin-top: 3.5rem; }
