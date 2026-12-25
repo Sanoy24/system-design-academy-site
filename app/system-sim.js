@@ -65,6 +65,13 @@ export class System {
     this.stats = { sent: 0, answered: 0, lost: 0, base: this.active() };
   }
 
+  /** Runs ahead, so a new scene opens already busy and its counters mean something. Blocks stay where they are drawn. */
+  warm(seconds) {
+    const drawn = Object.values(this.nodes).map(n => [n, n.x, n.y]);
+    this.tick(seconds);
+    for (const [n, x, y] of drawn) Object.assign(n, { x, y });
+  }
+
   active() { return Object.values(this.nodes).reduce((n, x) => n + x.queue.length + x.busy.length, this.moving.length); }
   waiting() { return Object.values(this.nodes).reduce((n, x) => n + x.queue.length, 0); }
   servers() { return Object.values(this.nodes).filter(n => n.kind === 's'); }

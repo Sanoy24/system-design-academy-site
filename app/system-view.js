@@ -12,6 +12,8 @@ function mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); 
 const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
+const AHEAD = 8; // seconds: long enough for a line to fill and answers to get home
+
 /** region(scene, width, height) says where on the canvas the system should sit: { x, y, w, h }. */
 export function createView(canvas, { scene, region, onStats }) {
   const ctx = canvas.getContext('2d');
@@ -271,6 +273,7 @@ export function createView(canvas, { scene, region, onStats }) {
   }
 
   function serverAt(e) {
+    if (!cam) return null; // the pointer can move before the canvas has a size
     const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     let best = null;
     for (const n of sys.servers()) {
@@ -302,7 +305,14 @@ export function createView(canvas, { scene, region, onStats }) {
   document.fonts.ready.then(() => { if (paused && cam) draw(1); });
 
   return {
-    setScene(name) { if (name === sys.scene) return; sys.setScene(name); hover = null; if (paused) still(6); },
+    setScene(name) {
+      if (name === sys.scene) return;
+      sys.setScene(name);
+      sys.warm(AHEAD);
+      hover = null;
+      told = 0; // show the new counters on the next frame
+      if (paused) still(0);
+    },
     breakOne() { const up = sys.servers().filter(s => !s.down); return up.length > 1 && sys.kill(up[Math.floor(Math.random() * up.length)].id); },
     surge: () => sys.surge(),
     get paused() { return paused; },
