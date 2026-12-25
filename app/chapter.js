@@ -1,0 +1,174 @@
+// Chapter page: header, Markdown body, special blocks, contents list, finish button.
+import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
+import { h, icon, href, toast } from './dom.js';
+import { getState, statusOf, updateChapter, update } from './progress.js';
+import { renderDiagram } from './diagram.js';
+
+let markedReady, hljsReady;
+const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
+const loadHljs = () => (hljsReady ??= import('../vendor/highlight.js').then(m => m.default));
+
+const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
+function header(c, state, minutes) {
+  return h('header', { class: 'ch-head' },
+    h('p', { class: 'ch-part' }, `Part ${c.part}: ${parts[c.part - 1].title}`),
+    h('h1', { tabindex: '-1' }, h('span', { class: 'num' }, c.number), ' ', c.title),
+    h('p', { class: 'ch-meta' }, minutes && h('span', {}, `${minutes} min read`),
+      c.needs.length > 0 && h('span', {}, 'Builds on ', c.needs.flatMap((n, i) => [i ? ', ' : '', h('a', { href: href(n), class: state.chapters[n]?.done ? 'is-done' : null }, bySlug[n].title)]))));
+}
+
+function pager(c) {
+  const i = chapters.indexOf(c);
+  const side = (x, word) => x && h('a', { href: href(x.slug), class: word === 'Next' ? 'next' : 'prev' }, h('span', { class: 'aside' }, word), h('span', {}, `${x.number} ${x.title}`));
+  return h('nav', { class: 'pager', 'aria-label': 'Previous and next chapter' }, side(chapters[i - 1], 'Previous'), side(chapters[i + 1], 'Next'));
+}
+
+const topicList = c => h('ul', { class: 'topics' }, c.topics.map(t => h('li', {}, t[0].toUpperCase() + t.slice(1))));
+
+function unwritten(c, state) {
+  return h('article', { class: 'page' }, header(c, state),
+    h('div', { class: 'prose' }, h('p', {}, 'This chapter is not written yet. It will cover:'), topicList(c)), pager(c));
+}
+
+function locked(c, state, open) {
+  const left = c.needs.filter(n => !state.chapters[n]?.done);
+  return h('article', { class: 'page' }, header(c, state),
+    h('div', { class: 'prose' }, h('p', {}, 'This chapter builds on work you have not finished:'),
+      h('ul', { class: 'topics' }, left.map(n => h('li', {}, h('a', { href: href(n) }, `${bySlug[n].number} ${bySlug[n].title}`)))),
+      h('p', {}, 'If you already know that material, go ahead.')),
+    h('p', { class: 'actions' }, h('a', { class: 'btn primary', href: href(left[0]) }, `Go to ${bySlug[left[0]].number}`), h('button', { type: 'button', class: 'btn', onclick: open }, 'Open anyway')), pager(c));
+}
+
+// ---- special blocks ----
+
+function codeBlock(pre, lang) {
+  const code = pre.firstElementChild;
+  const copy = h('button', { type: 'button', class: 'copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(code.textContent); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; }
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+  } }, 'Copy');
+  const box = h('figure', { class: 'code' }, h('figcaption', {}, h('span', {}, lang || 'text'), copy));
+  pre.replaceWith(box);
+  box.append(pre);
+  pre.tabIndex = 0;
+  if (lang) loadHljs().then(hl => { if (hl.getLanguage(lang)) hl.highlightElement(code); });
+}
+
+function checklist(pre, c) {
+  const items = pre.textContent.split('\n').map(s => s.replace(/^[-*]\s+/, '').trim()).filter(Boolean);
+  const saved = new Set(getState().chapters[c.slug]?.checks);
+  pre.replaceWith(h('ul', { class: 'checklist' }, items.map(text => {
+    const box = h('input', { type: 'checkbox', onchange: () => updateChapter(c.slug, p => { p.checks = p.checks.filter(x => x !== text); if (box.checked) p.checks.push(text); }) });
+    box.checked = saved.has(text);
+    return h('li', {}, h('label', {}, box, h('span', {}, text)));
+  })));
+}
+
+async function loadViz(el) {
+  const id = el.localName.slice(4);
+  try { await import(`../viz/${id}.js`); }
+  catch (e) { console.error(e); el.replaceWith(h('p', { class: 'notice' }, 'This simulation could not be loaded. Reload the page to try again.')); }
+}
+
+function enhance(body, c) {
+  const used = new Set();
+  for (const el of body.querySelectorAll('h2, h3')) {
+    let id = slugify(el.textContent) || 'section';
+    for (let n = 2; used.has(id); n++) id = `${slugify(el.textContent)}-${n}`;
+    used.add(id);
+    el.id = id;
+    el.tabIndex = -1;
+  }
+  for (const code of body.querySelectorAll('pre > code')) {
+    const lang = [...code.classList].find(x => x.startsWith('language-'))?.slice(9) ?? '';
+    if (lang === 'mermaid') renderDiagram(code.parentElement);
+    else if (lang === 'checklist') checklist(code.parentElement, c);
+    else codeBlock(code.parentElement, lang);
+  }
+  for (const t of body.querySelectorAll('table')) { const box = h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }); t.replaceWith(box); box.append(t); }
+  for (const a of body.querySelectorAll('a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener'; }
+  const viz = new Map([...body.querySelectorAll('*')].filter(e => e.localName.startsWith('viz-')).map(e => [e.localName, e]));
+  viz.forEach(loadViz);
+}
+
+function finishBar(c) {
+  const box = h('div', { class: 'finish' });
+  const fill = () => {
+    const done = getState().chapters[c.slug]?.done;
+    if (box.dataset.done === String(!!done)) return;
+    box.dataset.done = String(!!done);
+    const next = chapters[chapters.indexOf(c) + 1];
+    box.replaceChildren(done ? h('p', {}, icon('check'), 'You finished this chapter.') : h('p', {}, 'Finished reading and practising?'),
+      h('p', { class: 'actions' },
+        done && next?.done && h('a', { class: 'btn primary', href: href(next.slug) }, `Go to ${next.number}`),
+        h('button', { type: 'button', class: done ? 'btn quiet' : 'btn primary', onclick: () => { updateChapter(c.slug, p => { p.done = done ? 0 : Date.now(); }); box.querySelector('.btn')?.focus(); } }, done ? 'Mark as unfinished' : 'Mark as finished')));
+  };
+  fill();
+  return { box, fill };
+}
+
+// ---- page ----
+
+export async function renderChapter(c, ctx) {
+  const { main, view, alive } = ctx;
+  const state = getState();
+  const status = statusOf(c, state);
+  if (status === 'unwritten') { main.replaceChildren(unwritten(c, state)); return; }
+  const opened = state.chapters[c.slug];
+  if (status === 'locked' && !opened) { main.replaceChildren(locked(c, state, () => { updateChapter(c.slug, () => {}); renderChapter(c, ctx).then(() => main.querySelector('h1').focus({ preventScroll: true })); scrollTo(0, 0); })); return; }
+
+  main.replaceChildren(h('article', { class: 'page' }, header(c, state), h('p', { class: 'aside', role: 'status' }, 'Loading chapter')));
+  let text, marked;
+  try {
+    [marked, text] = await Promise.all([loadMarked(), fetch(`chapters/${c.slug}.md`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })]);
+  } catch (e) {
+    console.error(e);
+    if (alive()) main.replaceChildren(h('article', { class: 'page' }, header(c, state), h('p', { class: 'notice' }, 'This chapter could not be loaded. Check your connection, then try again.'),
+      h('p', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => renderChapter(c, ctx) }, 'Try again'))));
+    return;
+  }
+  if (!alive()) return;
+
+  const body = h('div', { class: 'prose' });
+  body.innerHTML = marked.parse(text); // chapters are our own files, not user input
+  const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
+  enhance(body, c);
+  const heads = [...body.querySelectorAll('h2')];
+  const tocLinks = heads.map(x => h('a', { href: href(c.slug, x.id) }, x.textContent));
+  const toc = (cls) => h('ol', { class: cls }, tocLinks.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));
+  const finish = finishBar(c);
+  main.replaceChildren(h('div', { class: 'with-toc' },
+    h('article', { class: 'page' }, header(c, state, minutes),
+      heads.length > 2 && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), toc('')),
+      body, finish.box, pager(c)),
+    heads.length > 2 && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, 'On this page'), toc('toc-list'))));
+  update(s => { s.current = c.slug; (s.chapters[c.slug] ??= { done: 0, checks: [] }); });
+  view.refresh = finish.fill;
+
+  // Reading position: marks the contents list and saves where to resume.
+  let here = null, frame = 0;
+  const spy = () => {
+    frame = 0;
+    let i = -1;
+    heads.forEach((x, n) => { if (x.getBoundingClientRect().top < 140) i = n; });
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0) i = heads.length - 1;
+    if (i === here) return;
+    here = i;
+    tocLinks.forEach((a, n) => a.toggleAttribute('data-here', n === i));
+    const at = heads[i]?.id;
+    if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
+  };
+  const onScroll = () => { frame ||= requestAnimationFrame(spy); };
+
+  view.goTo = at => {
+    const el = at && document.getElementById(at);
+    if (!el) { if (!at) scrollTo(0, 0); return; }
+    el.scrollIntoView();
+    el.focus({ preventScroll: true });
+  };
+  if (ctx.at) { await document.fonts.ready; if (!alive()) return; view.goTo(ctx.at); }
+  addEventListener('scroll', onScroll, { passive: true });
+  view.destroy = () => { removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  spy();
+}

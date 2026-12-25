@@ -1,0 +1,83 @@
+// Shell: hash router, theme, mobile menu, search dialog.
+// Routes: #/ (dashboard), #/slug, #/slug/heading-id
+import { bySlug } from '../curriculum/curriculum.js';
+import { icon, toast } from './dom.js';
+import { getState, update, onChange } from './progress.js';
+import { buildSidebar } from './sidebar.js';
+import { renderDashboard } from './dashboard.js';
+import { renderChapter } from './chapter.js';
+import { buildSearch } from './search-dialog.js';
+
+const $ = id => document.getElementById(id);
+const main = $('main'), side = $('sidebar'), scrim = $('scrim'), menu = $('menu');
+const wide = matchMedia('(min-width: 1000px)');
+
+// ---- theme ----
+function setTheme(theme) {
+  update(s => { s.theme = theme; });
+}
+function applyTheme(theme) {
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.dispatchEvent(new CustomEvent('themechange'));
+}
+
+// ---- menu (narrow screens) ----
+function toggleMenu(open) {
+  side.classList.toggle('open', open);
+  scrim.hidden = !open;
+  menu.setAttribute('aria-expanded', open);
+  menu.setAttribute('aria-label', open ? 'Close chapter list' : 'Open chapter list');
+  menu.replaceChildren(icon(open ? 'close' : 'menu'));
+  main.inert = open;
+  side.inert = !open && !wide.matches;
+  if (open) sidebar.reveal();
+}
+
+const openSearch = buildSearch($('search'));
+const sidebar = buildSidebar(side, { openSearch, setTheme });
+document.querySelector('.topbar [data-search]').append(icon('search'));
+document.querySelector('.topbar [data-search]').addEventListener('click', openSearch);
+menu.addEventListener('click', () => toggleMenu(!side.classList.contains('open')));
+scrim.addEventListener('click', () => toggleMenu(false));
+wide.addEventListener('change', () => toggleMenu(false));
+toggleMenu(false);
+$('skip').addEventListener('click', () => main.focus());
+
+document.addEventListener('keydown', e => {
+  const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+  if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
+  if (e.key === 'Escape' && side.classList.contains('open')) { toggleMenu(false); menu.focus(); }
+});
+
+// ---- router ----
+let view = { slug: undefined, destroy() {}, refresh() {}, goTo() {} };
+let first = true;
+
+async function route() {
+  let slug = '', at = '';
+  try { [slug = '', at = ''] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/'); } catch {}
+  if (slug && !Object.hasOwn(bySlug, slug)) { toast('That chapter does not exist.'); location.replace('#/'); return; }
+  if (side.classList.contains('open')) toggleMenu(false);
+
+  if (slug === view.slug) { view.goTo(at); return; }
+  view.destroy();
+  view = { slug, destroy() {}, refresh() {}, goTo() {} };
+  const mine = view;
+  document.title = slug ? `${bySlug[slug].title} · System Design Academy` : 'System Design Academy';
+  sidebar.setCurrent(slug);
+  scrollTo(0, 0);
+  // render functions fill `mine` and check alive() after each await, so a slow page cannot replace a newer one
+  const ctx = { main, view: mine, alive: () => view === mine, at };
+  const moveFocus = !first;
+  first = false;
+  await (slug ? renderChapter(bySlug[slug], ctx) : renderDashboard(ctx));
+  if (moveFocus && ctx.alive() && !at) main.querySelector('h1')?.focus({ preventScroll: true });
+}
+
+onChange(s => { applyTheme(s.theme); sidebar.refresh(); view.refresh(); });
+applyTheme(getState().theme);
+addEventListener('hashchange', route);
+// Clicking a link to the address already open fires no hashchange, but should still scroll there.
+document.addEventListener('click', e => { if (!e.defaultPrevented && e.target.closest?.('a')?.hash === location.hash && location.hash) route(); });
+route();
