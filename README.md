@@ -66,6 +66,12 @@ Then open http://localhost:8000. Any static file server works. Opening `index.ht
 
 Please [open an issue](https://github.com/Sanoy24/system-design-academy-site/issues/new/choose). Corrections to technical facts are especially welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Licence
+
+- **Code:** the application, the simulations, the lab programs and the example programs in the chapters are under the [MIT licence](LICENSE).
+- **Course content:** the text and diagrams of the chapters, quizzes and lab instructions, and the images, are under [CC BY-NC-SA 4.0](LICENSE-CONTENT). You may share and adapt them with credit and a link to the course, not for commercial purposes, and under the same licence.
+- The files in `vendor/` keep their own licences.
+
 ## Third-party software
 
 The course uses [marked](https://github.com/markedjs/marked), [mermaid](https://github.com/mermaid-js/mermaid) and [highlight.js](https://github.com/highlightjs/highlight.js), and the fonts Literata, IBM Plex Sans and IBM Plex Mono. Their licences are in [`vendor/`](vendor).

@@ -13,3 +13,5 @@ The most useful thing you can send is a correction: a wrong fact, an example tha
 ## Pull requests
 
 This repository is generated. Every release replaces its files, so a pull request cannot be merged here directly. If you have a small fix, you can still open one to show the change, and it will be applied by hand if accepted. For anything larger, open an issue first.
+
+By sending a change, you agree that it is published under the licences in the [README](README.md#licence).
