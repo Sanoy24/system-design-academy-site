@@ -8,7 +8,7 @@ const part = (title, chapters) => ({ title, chapters });
 
 export const parts = [
 part('Foundations of System Design', [
-  ch('what-is-system-design', 'What Is System Design?', [], 'What is system design; How software systems are structured; clients, servers and state', { viz: ['client-server'] }),
+  ch('what-is-system-design', 'What Is System Design?', [], 'What is system design; How software systems are structured; clients, servers and state', { viz: ['client-server'], done: true }),
   ch('inside-a-server', 'Inside a Server: CPU, Memory, Disk and Threads', ['what-is-system-design'], 'processes and threads; blocking and non-blocking I/O; memory and disk speeds; latency numbers'),
   ch('requirements', 'Requirements and Constraints', ['what-is-system-design'], 'Functional and non-functional requirements; Quality attributes and architectural constraints'),
   ch('latency-throughput', 'Latency, Throughput and Concurrency', ['inside-a-server'], "Latency, throughput, and concurrency; percentiles and tail latency; Little's law; queueing and utilization"),

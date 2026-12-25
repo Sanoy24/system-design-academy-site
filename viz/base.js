@@ -102,7 +102,10 @@ export class Viz extends (globalThis.HTMLElement ?? class {}) {
   }
 
   step() {
-    if (this.mode === 'step') this.jump(); // a second press does not wait for the movement
+    if (this.mode === 'step') { // a second press does not wait for the movement
+      this.jump();
+      if (!this.busy) { this.setMode(null); this.render(); return; } // the story ended: show that before starting another
+    }
     if (!this.busy) { this.setMode(null); this.next(); }
     else if (this.still.matches) { this.setMode(null); this.jump(); }
     else this.setMode('step');
