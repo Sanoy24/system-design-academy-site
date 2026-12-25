@@ -1,0 +1,7 @@
+{
+  "title": "Build a Job Worker",
+  "summary": "Write the store and the worker of a job queue in Python: leases, retries with backoff, dead letters, effects that happen once, and backpressure.",
+  "minutes": 150,
+  "chapter": "failure-handling",
+  "files": ["README.md", "jobs.py", "db.py", "targets.py", "worker.py", "enqueue.py", "stats.py", "test_jobs.py", "solution/jobs.py"]
+}
