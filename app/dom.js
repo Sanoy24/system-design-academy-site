@@ -43,3 +43,6 @@ export function toast(text) {
   clearTimeout(timer);
   timer = setTimeout(() => el.classList.remove('on'), 3500);
 }
+
+// The id of a heading, as links write it: #/chapter/heading-id.
+export const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');

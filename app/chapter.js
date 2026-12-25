@@ -1,6 +1,6 @@
 // Chapter page: header, Markdown body, special blocks, contents list, finish button.
 import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
-import { h, icon, href, toast } from './dom.js';
+import { h, icon, href, toast, slugify } from './dom.js';
 import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
 import { parseQuiz, quizBlock } from './quiz.js';
@@ -8,8 +8,6 @@ import { parseQuiz, quizBlock } from './quiz.js';
 let markedReady, hljsReady;
 export const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
 const loadHljs = () => (hljsReady ??= import('../vendor/highlight.js').then(m => m.default));
-
-const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
 function header(c, state, minutes) {
   return h('header', { class: 'ch-head' },
