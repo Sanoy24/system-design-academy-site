@@ -21,7 +21,7 @@ An interactive course that takes a developer from the basics to advanced distrib
 
 The course is being written in order. Unwritten chapters show an outline of what they will cover.
 
-**46 of 113 chapters are written.**
+**52 of 113 chapters are written.**
 
 | Part | Chapters written |
 |---|---|
@@ -30,7 +30,7 @@ The course is being written in order. Unwritten chapters show an outline of what
 | 3. Data Storage and Databases | 12 of 12 |
 | 4. Caching Systems | 7 of 7 |
 | 5. Distributed Systems Fundamentals | 8 of 8 |
-| 6. Messaging and Event-Driven Architecture | 2 of 8 |
+| 6. Messaging and Event-Driven Architecture | 8 of 8 |
 | 7. Architecture and Service Design | 0 of 8 |
 | 8. Scalability and High-Performance Systems | 0 of 7 |
 | 9. Reliability, Security and Observability | 0 of 9 |

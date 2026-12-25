@@ -64,12 +64,12 @@ part('Distributed Systems Fundamentals', [
 part('Messaging and Event-Driven Architecture', [
   ch('async-communication', 'Synchronous and Asynchronous Communication', ['delivery-idempotency'], 'Synchronous vs asynchronous communication; temporal coupling', { done: true }),
   ch('message-queues', 'Message Queues and RabbitMQ', ['async-communication'], 'Message queues; Message brokers; RabbitMQ; Pub/Sub; acknowledgements', { viz: ['message-queue'], lab: 'message-queue', done: true }),
-  ch('kafka', 'Event Streaming and Apache Kafka', ['message-queues', 'partitioning-sharding', 'consensus-raft'], 'Apache Kafka; Topics, partitions, and consumer groups; Event streaming; offsets, retention and compaction', { viz: ['kafka-partitions'] }),
-  ch('ordering-delivery', 'Message Ordering and Delivery in Practice', ['kafka'], 'Message ordering; Delivery guarantees; schema evolution'),
-  ch('failure-handling', 'Retries, Dead Letters and Backpressure', ['ordering-delivery', 'connections-timeouts'], 'Retry strategies; Dead-letter queues; Backpressure', { lab: 'job-worker' }),
-  ch('event-driven', 'Event-Driven Architecture', ['ordering-delivery', 'failure-handling'], 'Event-driven architecture; events and commands; choreography and orchestration', { lab: 'event-driven-app' }),
-  ch('event-sourcing-cqrs', 'Event Sourcing and CQRS', ['event-driven'], 'Event sourcing; CQRS; projections and snapshots'),
-  ch('outbox-sagas', 'Outbox, Sagas and Distributed Transactions', ['event-driven', 'transactions'], 'Transactional outbox; Sagas; Distributed transactions; change data capture', { viz: ['distributed-transaction'] }),
+  ch('kafka', 'Event Streaming and Apache Kafka', ['message-queues', 'partitioning-sharding', 'consensus-raft'], 'Apache Kafka; Topics, partitions, and consumer groups; Event streaming; offsets, retention and compaction', { viz: ['kafka-partitions'], done: true }),
+  ch('ordering-delivery', 'Message Ordering and Delivery in Practice', ['kafka'], 'Message ordering; Delivery guarantees; schema evolution', { done: true }),
+  ch('failure-handling', 'Retries, Dead Letters and Backpressure', ['ordering-delivery', 'connections-timeouts'], 'Retry strategies; Dead-letter queues; Backpressure', { lab: 'job-worker', done: true }),
+  ch('event-driven', 'Event-Driven Architecture', ['ordering-delivery', 'failure-handling'], 'Event-driven architecture; events and commands; choreography and orchestration', { lab: 'event-driven-app', done: true }),
+  ch('event-sourcing-cqrs', 'Event Sourcing and CQRS', ['event-driven'], 'Event sourcing; CQRS; projections and snapshots', { done: true }),
+  ch('outbox-sagas', 'Outbox, Sagas and Distributed Transactions', ['event-driven', 'transactions'], 'Transactional outbox; Sagas; Distributed transactions; change data capture', { viz: ['distributed-transaction'], done: true }),
 ]),
 part('Architecture and Service Design', [
   ch('monoliths-modularity', 'Monoliths and Modular Monoliths', ['trade-offs'], 'Monolithic architecture; Modular monoliths; Modular architecture; coupling and cohesion'),

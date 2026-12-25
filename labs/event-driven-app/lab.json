@@ -1,0 +1,7 @@
+{
+  "title": "Build an Event-Driven Shop",
+  "summary": "Write the services of a small shop in Python that react to events: undo, causes, repeated events, late joiners, and a monitor for stuck orders.",
+  "minutes": 100,
+  "chapter": "event-driven",
+  "files": ["README.md", "app.py", "eventlog.py", "shop.py", "loader.py", "test_app.py", "solution/app.py"]
+}
