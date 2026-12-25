@@ -1,0 +1,7 @@
+{
+  "title": "Build a Cache with Eviction",
+  "summary": "Write a cache in Python: a linked list, capacity, TTL, LRU, LFU, statistics and a lock, then compare the policies on traffic.",
+  "minutes": 120,
+  "chapter": "eviction",
+  "files": ["README.md", "cache.py", "traces.py", "compare.py", "test_cache.py", "solution/cache.py"]
+}

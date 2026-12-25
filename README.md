@@ -21,14 +21,14 @@ An interactive course that takes a developer from the basics to advanced distrib
 
 The course is being written in order. Unwritten chapters show an outline of what they will cover.
 
-**29 of 113 chapters are written.**
+**36 of 113 chapters are written.**
 
 | Part | Chapters written |
 |---|---|
 | 1. Foundations of System Design | 7 of 7 |
 | 2. Networking and Communication | 10 of 10 |
 | 3. Data Storage and Databases | 12 of 12 |
-| 4. Caching Systems | 0 of 7 |
+| 4. Caching Systems | 7 of 7 |
 | 5. Distributed Systems Fundamentals | 0 of 8 |
 | 6. Messaging and Event-Driven Architecture | 0 of 8 |
 | 7. Architecture and Service Design | 0 of 8 |
