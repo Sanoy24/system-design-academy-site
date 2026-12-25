@@ -1,0 +1,7 @@
+{
+  "title": "Build a Lock Service with Fencing",
+  "summary": "Write a small lock service in Python: leases, owners, fencing tokens and a store that checks them. Then freeze a holder and watch what saves the data.",
+  "minutes": 120,
+  "chapter": "coordination-locks",
+  "files": ["README.md", "locks.py", "loader.py", "demo.py", "server.py", "worker.py", "test_locks.py", "solution/locks.py"]
+}

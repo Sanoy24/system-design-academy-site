@@ -58,8 +58,8 @@ part('Distributed Systems Fundamentals', [
   ch('quorums', 'Quorums and Leaderless Replication', ['cap-pacelc', 'consistent-hashing'], 'quorum reads and writes; read repair and anti-entropy; gossip', { done: true }),
   ch('time-clocks', 'Time, Clocks and Ordering', ['consistency-models'], 'Clock synchronization; Logical clocks; Vector clocks; Ordering guarantees; happens-before', { done: true }),
   ch('consensus-raft', 'Consensus, Leader Election and Raft', ['quorums', 'time-clocks', 'storage-engines'], 'Consensus fundamentals; Leader election; Raft fundamentals; FLP result', { viz: ['consensus', 'leader-election'], done: true }),
-  ch('coordination-locks', 'Distributed Coordination and Locks', ['consensus-raft', 'redis'], 'Distributed coordination; Distributed locks; leases and fencing tokens; etcd and ZooKeeper', { lab: 'distributed-lock' }),
-  ch('delivery-idempotency', 'Delivery Guarantees and Idempotency', ['distributed-challenges', 'transactions', 'rest-apis'], 'At-most-once and at-least-once delivery; Duplicate messages; Idempotency; Exactly-once processing misconceptions; idempotency keys'),
+  ch('coordination-locks', 'Distributed Coordination and Locks', ['consensus-raft', 'redis'], 'Distributed coordination; Distributed locks; leases and fencing tokens; etcd and ZooKeeper', { lab: 'distributed-lock', done: true }),
+  ch('delivery-idempotency', 'Delivery Guarantees and Idempotency', ['distributed-challenges', 'transactions', 'rest-apis'], 'At-most-once and at-least-once delivery; Duplicate messages; Idempotency; Exactly-once processing misconceptions; idempotency keys', { done: true }),
 ]),
 part('Messaging and Event-Driven Architecture', [
   ch('async-communication', 'Synchronous and Asynchronous Communication', ['delivery-idempotency'], 'Synchronous vs asynchronous communication; temporal coupling'),
