@@ -11,6 +11,7 @@ An interactive course that takes a developer from the basics to advanced distrib
 - **Chapters that explain the mechanism.** Each one starts from a question, builds up from an everyday comparison, and goes down to how the thing works inside, with numbers and sources.
 - **Simulations you can break.** Stop a server, lose a reply or let a cache expire, then step through what happens.
 - **Programs you can run.** Short Python examples that use only the standard library.
+- **Labs.** Build a real component on your own computer, one tested step at a time, starting with a load balancer.
 - **Practice.** Exercises with hidden solutions, a quiz that explains every answer, and a checklist for each chapter.
 - **A map of the course.** It shows which chapters build on which, and marks your weak topics from your quiz results.
 
@@ -20,12 +21,12 @@ An interactive course that takes a developer from the basics to advanced distrib
 
 The course is being written in order. Unwritten chapters show an outline of what they will cover.
 
-**13 of 113 chapters are written.**
+**17 of 113 chapters are written.**
 
 | Part | Chapters written |
 |---|---|
 | 1. Foundations of System Design | 7 of 7 |
-| 2. Networking and Communication | 6 of 10 |
+| 2. Networking and Communication | 10 of 10 |
 | 3. Data Storage and Databases | 0 of 12 |
 | 4. Caching Systems | 0 of 7 |
 | 5. Distributed Systems Fundamentals | 0 of 8 |
@@ -60,6 +61,7 @@ Then open http://localhost:8000. Any static file server works. Opening `index.ht
 | `curriculum/` | The list of chapters and what each one builds on |
 | `chapters/` | The chapters, in Markdown |
 | `viz/` | The simulations |
+| `labs/` | The labs: instructions, starter code, tests and solutions |
 | `vendor/` | Third-party libraries and fonts |
 
 ## Found a mistake?

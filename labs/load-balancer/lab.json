@@ -1,0 +1,7 @@
+{
+  "title": "Build a Load Balancer",
+  "summary": "Write an HTTP load balancer in Python: headers, round robin, health checks, least connections, safe retries and draining.",
+  "minutes": 120,
+  "chapter": "proxies-load-balancers",
+  "files": ["README.md", "backend.py", "balancer.py", "test_balancer.py", "solution/balancer.py"]
+}
