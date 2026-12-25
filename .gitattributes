@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+vendor/** linguist-vendored
+chapters/** linguist-documentation=false

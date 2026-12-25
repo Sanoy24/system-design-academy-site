@@ -305,6 +305,14 @@ main { margin-left: var(--side); padding: 4rem 3rem 6rem; min-height: 100vh; }
 .pager a:hover { border-color: var(--edge); background: var(--surface); }
 .pager .next { grid-column: 2; text-align: right; }
 
+/* labs */
+.lab-card { padding: 1.5rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font: 400 1rem/1.55 var(--sans); }
+.lab-card p { margin: 0; }
+.lab-card .lab-title { margin-bottom: .5rem; color: var(--strong); font-size: 1.1875rem; font-weight: 600; }
+.lab-card .actions { margin-top: 1.25rem; }
+.prose .lab-card .btn { color: var(--on-fill); }
+.lab-files > .aside { margin: .75rem 0 0; }
+
 /* search */
 .search { width: min(38rem, calc(100vw - 2rem)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgb(0 0 0 / .4); }
 .search::backdrop { background: rgb(0 0 0 / .55); }

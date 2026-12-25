@@ -1,0 +1,28 @@
+name: Something does not work
+description: A problem with a page, a simulation, a quiz or saved progress
+labels: [bug]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Page address
+      placeholder: https://sanoy24.github.io/system-design-academy-site/#/dns
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox on Windows, Safari on iPhone
+    validations:
+      required: true

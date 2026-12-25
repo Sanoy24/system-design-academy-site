@@ -6,7 +6,7 @@ import { renderDiagram } from './diagram.js';
 import { parseQuiz, quizBlock } from './quiz.js';
 
 let markedReady, hljsReady;
-const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
+export const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
 const loadHljs = () => (hljsReady ??= import('../vendor/highlight.js').then(m => m.default));
 
 const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
@@ -73,7 +73,7 @@ async function loadViz(el) {
 }
 
 // Code, diagrams, checklists, tables and links, in the chapter body or in text the quiz adds later.
-function dress(root, c) {
+export function dress(root, c) {
   for (const code of root.querySelectorAll('pre > code')) {
     const lang = [...code.classList].find(x => x.startsWith('language-'))?.slice(9) ?? '';
     if (lang === 'mermaid') renderDiagram(code.parentElement);
@@ -95,7 +95,8 @@ function quiz(pre, c, marked) {
   catch (e) { console.error(e); pre.replaceWith(h('p', { class: 'notice' }, 'This quiz could not be loaded.')); }
 }
 
-function enhance(body, c, marked) {
+// Gives every heading an id, for the contents list and links.
+export function anchor(body) {
   const used = new Set();
   for (const el of body.querySelectorAll('h2, h3')) {
     let id = slugify(el.textContent) || 'section';
@@ -104,10 +105,15 @@ function enhance(body, c, marked) {
     el.id = id;
     el.tabIndex = -1;
   }
+}
+
+function enhance(body, c, marked) {
+  anchor(body);
   dress(body, c);
   for (const code of body.querySelectorAll('pre > code.language-quiz')) quiz(code.parentElement, c, marked);
   const viz = new Map([...body.querySelectorAll('*')].filter(e => e.localName.startsWith('viz-')).map(e => [e.localName, e]));
   viz.forEach(loadViz);
+  for (const el of [...body.querySelectorAll('*')].filter(e => e.localName.startsWith('lab-'))) import('./lab.js').then(m => m.labCard(el));
 }
 
 function finishBar(c) {
@@ -127,6 +133,44 @@ function finishBar(c) {
 }
 
 // ---- page ----
+
+// Contents list, inline and at the side, that follows the reading position. `onHere` gets the id of the current heading.
+export function contents(body, slug, view, onHere = () => {}) {
+  const heads = [...body.querySelectorAll('h2')];
+  const links = heads.map(x => h('a', { href: href(slug, x.id) }, x.textContent));
+  const list = cls => h('ol', { class: cls }, links.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));
+  const many = heads.length > 2;
+
+  let here = null, frame = 0;
+  const spy = () => {
+    frame = 0;
+    let i = -1;
+    heads.forEach((x, n) => { if (x.getBoundingClientRect().top < 140) i = n; });
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0) i = heads.length - 1;
+    if (i === here) return;
+    here = i;
+    links.forEach((a, n) => a.toggleAttribute('data-here', n === i));
+    onHere(heads[i]?.id);
+  };
+  const onScroll = () => { frame ||= requestAnimationFrame(spy); };
+  return {
+    inline: many && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), list('')),
+    side: many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, 'On this page'), list('toc-list')),
+    // Call once the page is in the document. Goes to the heading `at` first, if there is one.
+    async start({ at, alive }) {
+      view.goTo = id => {
+        const el = id && document.getElementById(id);
+        if (!el) { if (!id) scrollTo(0, 0); return; }
+        el.scrollIntoView();
+        el.focus({ preventScroll: true });
+      };
+      if (at) { await document.fonts.ready; if (!alive()) return; view.goTo(at); }
+      addEventListener('scroll', onScroll, { passive: true });
+      view.destroy = () => { removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+      spy();
+    },
+  };
+}
 
 export async function renderChapter(c, ctx) {
   const { main, view, alive } = ctx;
@@ -152,41 +196,15 @@ export async function renderChapter(c, ctx) {
   body.innerHTML = marked.parse(text); // chapters are our own files, not user input
   const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
   enhance(body, c, marked);
-  const heads = [...body.querySelectorAll('h2')];
-  const tocLinks = heads.map(x => h('a', { href: href(c.slug, x.id) }, x.textContent));
-  const toc = (cls) => h('ol', { class: cls }, tocLinks.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));
+  const toc = contents(body, c.slug, view, at => {
+    if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
+  });
   const finish = finishBar(c);
   main.replaceChildren(h('div', { class: 'with-toc' },
     h('article', { class: 'page' }, header(c, state, minutes),
-      heads.length > 2 && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), toc('')),
-      body, finish.box, pager(c)),
-    heads.length > 2 && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, 'On this page'), toc('toc-list'))));
+      toc.inline, body, finish.box, pager(c)),
+    toc.side));
   update(s => { s.current = c.slug; (s.chapters[c.slug] ??= { done: 0, checks: [] }); });
   view.refresh = finish.fill;
-
-  // Reading position: marks the contents list and saves where to resume.
-  let here = null, frame = 0;
-  const spy = () => {
-    frame = 0;
-    let i = -1;
-    heads.forEach((x, n) => { if (x.getBoundingClientRect().top < 140) i = n; });
-    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0) i = heads.length - 1;
-    if (i === here) return;
-    here = i;
-    tocLinks.forEach((a, n) => a.toggleAttribute('data-here', n === i));
-    const at = heads[i]?.id;
-    if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
-  };
-  const onScroll = () => { frame ||= requestAnimationFrame(spy); };
-
-  view.goTo = at => {
-    const el = at && document.getElementById(at);
-    if (!el) { if (!at) scrollTo(0, 0); return; }
-    el.scrollIntoView();
-    el.focus({ preventScroll: true });
-  };
-  if (ctx.at) { await document.fonts.ready; if (!alive()) return; view.goTo(ctx.at); }
-  addEventListener('scroll', onScroll, { passive: true });
-  view.destroy = () => { removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
-  spy();
+  await toc.start(ctx);
 }
