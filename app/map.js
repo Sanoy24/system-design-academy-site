@@ -11,7 +11,7 @@ export function ancestors(slug, found = new Set()) {
   return found;
 }
 
-export function buildMap(startSlug) {
+export function buildMap(startSlug, hint) {
   const cells = new Map();
   let selected = null;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -31,7 +31,7 @@ export function buildMap(startSlug) {
   const info = h('div', { class: 'map-info' });
   const root = h('section', { class: 'map', 'aria-labelledby': 'map-title' },
     h('h2', { id: 'map-title' }, 'How the course fits together'),
-    h('p', { class: 'map-hint' }, 'Every chapter builds on earlier ones. Choose any chapter to light up the path to it.'), info, grid);
+    h('p', { class: 'map-hint' }, hint ?? 'Every chapter builds on earlier ones. Choose any chapter to light up the path to it.'), info, grid);
 
   function drawLines() {
     const box = grid.getBoundingClientRect();
@@ -48,6 +48,7 @@ export function buildMap(startSlug) {
       path.setAttribute('d', same
         ? `M${from.x} ${from.top} C${from.x} ${from.top - arc} ${to.x} ${to.top - arc} ${to.x} ${to.top}`
         : `M${from.x} ${from.bottom} C${from.x} ${from.bottom + dy} ${to.x} ${to.top - dy} ${to.x} ${to.top}`);
+      path.setAttribute('pathLength', '1');
       return path;
     }));
   }
@@ -57,8 +58,9 @@ export function buildMap(startSlug) {
     if (selected) cells.get(selected).tabIndex = -1;
     selected = slug;
     cells.get(slug).tabIndex = 0;
-    const c = bySlug[slug], path = ancestors(slug), direct = new Set(c.needs);
+    const c = bySlug[slug], path = ancestors(slug), order = chapters.filter(x => path.has(x.slug)).map(x => x.slug), direct = new Set(c.needs);
     for (const [s, el] of cells) {
+      el.style.setProperty('--o', path.size ? order.indexOf(s) / path.size : 0); // the path lights up in reading order
       el.classList.toggle('selected', s === slug);
       el.classList.toggle('direct', direct.has(s));
       el.classList.toggle('path', path.has(s) && !direct.has(s));
@@ -99,7 +101,12 @@ export function buildMap(startSlug) {
   }
   refresh();
   select(startSlug);
+  // The first path waits until the map is on screen, then lights up slowly.
+  root.classList.add('waiting');
+  const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { root.classList.replace('waiting', 'opening'); seen.disconnect(); } }, { threshold: 0.35 });
+  seen.observe(grid);
+  grid.addEventListener('pointerover', () => root.classList.remove('waiting', 'opening'), { once: true });
   const ro = new ResizeObserver(drawLines);
   ro.observe(grid);
-  return { root, refresh, destroy: () => ro.disconnect() };
+  return { root, refresh, destroy: () => { ro.disconnect(); seen.disconnect(); } };
 }

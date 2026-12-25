@@ -1,7 +1,7 @@
 // Shell: hash router, theme, mobile menu, search dialog.
 // Routes: #/ (dashboard), #/slug, #/slug/heading-id
 import { bySlug } from '../curriculum/curriculum.js';
-import { icon, toast } from './dom.js';
+import { h, icon, toast } from './dom.js';
 import { getState, update, onChange } from './progress.js';
 import { buildSidebar } from './sidebar.js';
 import { renderDashboard } from './dashboard.js';
@@ -22,15 +22,24 @@ function applyTheme(theme) {
   document.dispatchEvent(new CustomEvent('themechange'));
 }
 
-// ---- menu (narrow screens) ----
+// ---- menu ----
+// Compact: a top bar, and the chapter list as a drawer. Used on narrow screens and on the first-visit home page.
+let landing = false;
+const compact = () => landing || !wide.matches;
+function setLanding(on) {
+  landing = on;
+  document.documentElement.toggleAttribute('data-landing', on);
+  toggleMenu(false);
+}
 function toggleMenu(open) {
+  document.documentElement.toggleAttribute('data-compact', compact());
   side.classList.toggle('open', open);
   scrim.hidden = !open;
   menu.setAttribute('aria-expanded', open);
-  menu.setAttribute('aria-label', open ? 'Close chapter list' : 'Open chapter list');
-  menu.replaceChildren(icon(open ? 'close' : 'menu'));
+  menu.setAttribute('aria-label', open ? 'Close all chapters' : 'All chapters');
+  menu.replaceChildren(icon(open ? 'close' : 'menu'), h('span', { class: 'menu-word' }, open ? 'Close' : 'All chapters'));
   main.inert = open;
-  side.inert = !open && !wide.matches;
+  side.inert = !open && compact();
   if (open) sidebar.reveal();
 }
 
@@ -62,13 +71,14 @@ async function route() {
 
   if (slug === view.slug) { view.goTo(at); return; }
   view.destroy();
+  if (landing) setLanding(false);
   view = { slug, destroy() {}, refresh() {}, goTo() {} };
   const mine = view;
   document.title = slug ? `${bySlug[slug].title} · System Design Academy` : 'System Design Academy';
   sidebar.setCurrent(slug);
   scrollTo(0, 0);
   // render functions fill `mine` and check alive() after each await, so a slow page cannot replace a newer one
-  const ctx = { main, view: mine, alive: () => view === mine, at };
+  const ctx = { main, view: mine, alive: () => view === mine, at, setLanding };
   const moveFocus = !first;
   first = false;
   await (slug ? renderChapter(bySlug[slug], ctx) : renderDashboard(ctx));

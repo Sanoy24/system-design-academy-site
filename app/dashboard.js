@@ -2,28 +2,26 @@ import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, href, plural, toast } from './dom.js';
 import { getState, insights, statusOf, exportText, importText, reset, persistent } from './progress.js';
 import { buildMap } from './map.js';
+import { buildBanner, buildTour, promise } from './home.js';
 
 const SHOWCASE = 'design-ride-sharing'; // a first visit shows how much a real design builds on
 const percent = (a, b) => Math.round((a / b) * 100);
 const link = (c, at) => h('a', { href: href(c.slug, at) }, c.title);
 
+const hasStarted = (state, info) => {
+  const cur = bySlug[state.current];
+  return info.finished.length > 0 || (!!cur && statusOf(cur, state) !== 'unwritten');
+};
+
 function lead(state, info) {
   const cur = bySlug[state.current];
   const status = cur && statusOf(cur, state);
-  const started = info.finished.length || (cur && status !== 'unwritten');
-  if (!started) {
-    const first = chapters[0];
-    return h('header', { class: 'lead' },
-      h('h1', { tabindex: '-1' }, 'Learn to design systems that keep working'),
-      h('p', {}, `Start with what a server is. Finish by designing chat, payments and ride-sharing systems, and defending every choice. ${chapters.length} chapters in ${parts.length} parts, with simulations you can break and labs you can run.`),
-      h('p', { class: 'actions' }, h('a', { class: 'btn primary', href: href(first.slug) }, info.written.length ? 'Start chapter 1.1' : 'See chapter 1.1'),
-        h('span', { class: 'aside' }, info.written.length === chapters.length ? '' : info.written.length ? `${info.written.length} of ${chapters.length} chapters are written so far.` : 'The course is being written. No chapters are ready yet.')));
-  }
   const resume = cur && status !== 'done' && status !== 'unwritten' ? cur : info.next;
   const at = resume && state.chapters[resume.slug]?.at;
+  const where = resume && `chapter ${resume.number}, part ${resume.part}: ${parts[resume.part - 1].title}.`;
   return h('header', { class: 'lead' },
     h('h1', { tabindex: '-1' }, resume ? resume.title : 'You have finished every chapter written so far'),
-    resume && h('p', {}, resume === cur ? `You are in chapter ${resume.number}, part ${resume.part}: ${parts[resume.part - 1].title}.` : `Next is chapter ${resume.number}, part ${resume.part}: ${parts[resume.part - 1].title}.`),
+    resume && h('p', {}, resume === cur ? `You are in ${where}` : `Next is ${where}`),
     resume && h('p', { class: 'actions' }, h('a', { class: 'btn primary', href: href(resume.slug, at) }, resume === cur ? 'Continue reading' : 'Start this chapter')));
 }
 
@@ -68,19 +66,26 @@ function dataTools() {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (confirm('Erase all progress in this browser? This cannot be undone.')) { reset(); toast('Progress erased.'); } } }, 'Erase progress')));
 }
 
-export function renderDashboard({ main, view }) {
+export function renderDashboard(ctx) {
+  const { main, view } = ctx;
   const state = getState();
   const info = insights(state, chapters);
-  const map = buildMap(info.finished.length ? (info.next ?? info.finished.at(-1)).slug : SHOWCASE);
-  const top = h('div'), mid = h('div');
+  const started = hasStarted(state, info);
+  ctx.setLanding(!started);
+  const map = buildMap(info.finished.length ? (info.next ?? info.finished.at(-1)).slug : SHOWCASE, started ? null : promise);
+  const warn = h('div'), top = h('div'), mid = h('div');
+  const opening = started ? buildBanner(top) : buildTour({ written: info.written.length });
   const fill = () => {
     const s = getState(), i = insights(s, chapters);
-    top.replaceChildren(...(persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it before you leave.')]), lead(s, i));
-    mid.replaceChildren(report(i));
+    if (hasStarted(s, i) !== started) { view.destroy(); renderDashboard(ctx); scrollTo(0, 0); return; } // imported or erased
+    warn.replaceChildren(...(persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it before you leave.')]));
+    if (started) { top.replaceChildren(lead(s, i)); mid.replaceChildren(report(i)); }
     map.refresh();
   };
   fill();
-  main.replaceChildren(h('div', { class: 'dash' }, top, map.root, mid, dataTools()));
+  main.replaceChildren(...(started
+    ? [h('div', { class: 'dash' }, warn, opening.root, map.root, mid, dataTools())]
+    : [opening.root, h('div', { class: 'dash' }, warn, map.root, dataTools())]));
   view.refresh = fill;
-  view.destroy = map.destroy;
+  view.destroy = () => { map.destroy(); opening.destroy(); };
 }
