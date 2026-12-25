@@ -62,8 +62,8 @@ part('Distributed Systems Fundamentals', [
   ch('delivery-idempotency', 'Delivery Guarantees and Idempotency', ['distributed-challenges', 'transactions', 'rest-apis'], 'At-most-once and at-least-once delivery; Duplicate messages; Idempotency; Exactly-once processing misconceptions; idempotency keys', { done: true }),
 ]),
 part('Messaging and Event-Driven Architecture', [
-  ch('async-communication', 'Synchronous and Asynchronous Communication', ['delivery-idempotency'], 'Synchronous vs asynchronous communication; temporal coupling'),
-  ch('message-queues', 'Message Queues and RabbitMQ', ['async-communication'], 'Message queues; Message brokers; RabbitMQ; Pub/Sub; acknowledgements', { viz: ['message-queue'], lab: 'message-queue' }),
+  ch('async-communication', 'Synchronous and Asynchronous Communication', ['delivery-idempotency'], 'Synchronous vs asynchronous communication; temporal coupling', { done: true }),
+  ch('message-queues', 'Message Queues and RabbitMQ', ['async-communication'], 'Message queues; Message brokers; RabbitMQ; Pub/Sub; acknowledgements', { viz: ['message-queue'], lab: 'message-queue', done: true }),
   ch('kafka', 'Event Streaming and Apache Kafka', ['message-queues', 'partitioning-sharding', 'consensus-raft'], 'Apache Kafka; Topics, partitions, and consumer groups; Event streaming; offsets, retention and compaction', { viz: ['kafka-partitions'] }),
   ch('ordering-delivery', 'Message Ordering and Delivery in Practice', ['kafka'], 'Message ordering; Delivery guarantees; schema evolution'),
   ch('failure-handling', 'Retries, Dead Letters and Backpressure', ['ordering-delivery', 'connections-timeouts'], 'Retry strategies; Dead-letter queues; Backpressure', { lab: 'job-worker' }),

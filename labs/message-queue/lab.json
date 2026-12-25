@@ -1,0 +1,7 @@
+{
+  "title": "Build a Message Queue",
+  "summary": "Write a small message broker in Python: acknowledgements, redelivery, prefetch, a log that survives a kill, and fanout.",
+  "minutes": 150,
+  "chapter": "message-queues",
+  "files": ["README.md", "broker.py", "server.py", "producer.py", "consumer.py", "test_broker.py", "solution/broker.py"]
+}
