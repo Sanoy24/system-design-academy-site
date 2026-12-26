@@ -164,6 +164,9 @@ main { margin-left: var(--side); padding: 3.25rem 3rem 6rem; min-height: calc(10
 .diagram { padding: 1.5rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; min-height: 8rem; font-family: var(--sans); scrollbar-width: thin; }
 .diagram-box figcaption { padding: .5rem 1rem 0; color: var(--muted); font: 400 .875rem var(--sans); text-align: center; }
 .diagram [class*=edgeLabel] rect { stroke: none; }
+/* In a design that grows: `:::new` on a part just added, `:::lost` on one that failed. */
+.diagram .new :is(rect, polygon, path, circle) { stroke: var(--here) !important; stroke-width: 2.5px !important; }
+.diagram .lost :is(rect, polygon, path, circle) { stroke: var(--bad) !important; stroke-dasharray: 5 4; }
 .diagram svg { display: block; margin: 0 auto; height: auto; }
 .table { overflow-x: auto; }
 .table table { width: 100%; border-collapse: collapse; font: 400 1rem/1.5 var(--sans); }
@@ -211,6 +214,18 @@ main { margin-left: var(--side); padding: 3.25rem 3rem 6rem; min-height: calc(10
 .viz-btn { flex: 1 1 auto; min-height: 2.5rem; padding: 0 .5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--raised); color: var(--strong); font-size: .9375rem; white-space: nowrap; }
 .viz-btn:hover { border-color: var(--strong); }
 .viz-btn[aria-disabled=true] { border-color: var(--line); background: none; color: var(--muted); cursor: default; }
+/* The map is tall, so its buttons and the text that explains it stand above it. */
+.tour { display: flex; flex-direction: column; }
+.tour > * { order: 3; }
+.tour > :is(.viz-title, .viz-controls) { order: 1; }
+.tour > :is(.viz-bar, .viz-now) { order: 2; }
+.tour > .viz-bar { padding-top: 0; }
+.tour .viz-stage { gap: 2.25rem 0; }
+.tour-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tour-actions .viz-btn { flex: 0 1 auto; padding: 0 .75rem; }
+.tour .viz-label { margin-top: 0; }
+.tour .viz-node strong { margin-top: .3rem; font-size: .9375rem; }
+.tour .viz-node .viz-btn { min-height: 2rem; margin-top: .5rem; }
 .viz-pills { position: absolute; inset: 0; pointer-events: none; }
 .viz-pills span { position: absolute; top: 0; left: 0; padding: .1rem .55rem; border-radius: 99px; background: var(--link); color: var(--bg); font-size: .875rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .viz-pills [data-kind=answer] { background: var(--ok); }

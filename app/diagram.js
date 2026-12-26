@@ -33,7 +33,8 @@ function fit(box) {
   const svg = box.querySelector(':scope > svg');
   if (!svg) return;
   const css = getComputedStyle(box);
-  const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  // clientWidth is rounded: on a scaled screen it can be a little more than there is, which would show a scrollbar.
+  const room = box.clientWidth - 1 - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
   const natural = svg.viewBox.baseVal.width;
   if (!natural || room <= 0) return;
   const width = Math.max(natural * SMALLEST, Math.min(natural, room));
