@@ -22,7 +22,7 @@ export function buildSidebar(nav) {
   });
 
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
-  nav.append(scroller);
+  nav.append(h('p', { class: 'side-head' }, 'Chapters'), scroller);
 
   function refresh() {
     const state = getState();

@@ -9,7 +9,7 @@ import { renderChapter } from './chapter.js';
 import { buildSearch } from './search-dialog.js';
 
 const $ = id => document.getElementById(id);
-const main = $('main'), side = $('sidebar'), scrim = $('scrim');
+const main = $('main'), side = $('sidebar'), scrim = $('scrim'), sideBtn = $('side-toggle');
 const wide = matchMedia('(min-width: 1000px)');
 
 // ---- theme ----
@@ -37,8 +37,8 @@ function themeButton(theme) {
 const markPage = page => document.querySelectorAll('[data-page]').forEach(a => (a.dataset.page === page ? a.setAttribute('aria-current', page === 'chapters' ? 'true' : 'page') : a.removeAttribute('aria-current')));
 
 // ---- the chapter list ----
-// "Chapters" in the navbar: on a wide screen it shows or hides the column, and the choice is saved.
-// Compact (narrow screens, the home page and the map): it opens the list over the page.
+// On a wide screen the button in the column and "Chapters" in the navbar show or hide it, and the choice is saved.
+// Compact (narrow screens, the home page and the map): "Chapters" opens the list over the page.
 let full = ''; // 'home' or 'map': pages that use the whole width
 const compact = () => !!full || !wide.matches;
 function setFull(page) {
@@ -47,9 +47,12 @@ function setFull(page) {
   toggleMenu(false);
 }
 function menuButton() {
-  const small = compact();
-  menu.setAttribute('aria-expanded', small ? side.classList.contains('open') : getState().side === 'shown');
-  menu.title = small ? '' : getState().side === 'shown' ? 'Hide the chapter list' : 'Show the chapter list';
+  const small = compact(), shown = getState().side === 'shown', text = shown ? 'Hide the chapter list' : 'Show the chapter list';
+  menu.setAttribute('aria-expanded', small ? side.classList.contains('open') : shown);
+  menu.title = small ? '' : text;
+  sideBtn.setAttribute('aria-expanded', shown);
+  sideBtn.title = text;
+  sideBtn.replaceChildren(icon(shown ? 'side-hide' : 'side-show'));
 }
 function toggleMenu(open) {
   document.documentElement.toggleAttribute('data-compact', compact());
@@ -75,7 +78,9 @@ function applySide(value) {
 const openSearch = buildSearch($('search'));
 const sidebar = buildSidebar(side);
 searchBtn.addEventListener('click', openSearch);
-menu.addEventListener('click', () => (compact() ? toggleMenu(!side.classList.contains('open')) : update(s => { s.side = s.side === 'hidden' ? 'shown' : 'hidden'; })));
+const flipSide = () => update(s => { s.side = s.side === 'hidden' ? 'shown' : 'hidden'; });
+sideBtn.addEventListener('click', flipSide);
+menu.addEventListener('click', () => (compact() ? toggleMenu(!side.classList.contains('open')) : flipSide()));
 scrim.addEventListener('click', () => toggleMenu(false));
 wide.addEventListener('change', () => toggleMenu(false));
 toggleMenu(false);

@@ -74,7 +74,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .search-open:hover { border-color: var(--edge); }
 .search-open span { flex: 1; }
 kbd { font: 400 .8125rem var(--sans); color: var(--muted); }
-.side-scroll { flex: 1; overflow-y: auto; padding: .75rem .5rem 1rem; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.side-head { display: flex; align-items: center; flex: none; height: 3.25rem; margin: 0; padding: 0 1rem; color: var(--strong); font-weight: 600; }
+.side-toggle { position: fixed; z-index: 10; top: calc(var(--top) + .375rem); left: calc(var(--side) - 3rem); width: 2.5rem; height: 2.5rem; color: var(--muted); }
+.side-toggle:hover { color: var(--strong); }
+[data-side=hidden] .side-toggle { left: .25rem; } /* inside the page's left padding, so it never covers text */
+[data-compact] :is(.side-toggle, .side-head) { display: none; }
+.side-scroll { flex: 1; overflow-y: auto; padding: 0 .5rem 1rem; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .sidebar summary { display: flex; align-items: baseline; gap: .4rem; padding: .5rem; border-radius: 6px; cursor: pointer; list-style: none; color: var(--strong); font-weight: 500; line-height: 1.35; }
 summary::-webkit-details-marker { display: none; }
 .sidebar summary:hover, .sidebar li a:hover { background: var(--raised); }
@@ -464,6 +469,7 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
 [data-compact] .sidebar { z-index: 30; top: var(--top); width: min(22rem, 88vw); visibility: hidden; transform: translateX(-100%); transition: transform .18s, visibility .18s; }
 [data-compact] .sidebar.open { visibility: visible; transform: none; }
 [data-compact] .sidebar li a, [data-compact] .sidebar summary { padding-top: .6rem; padding-bottom: .6rem; }
+[data-compact] .side-scroll { padding-top: .75rem; }
 [data-compact] main { margin-left: 0; }
 
 /* sidebar hidden by the reader, on a wide screen only: the reading column takes some of the space */
