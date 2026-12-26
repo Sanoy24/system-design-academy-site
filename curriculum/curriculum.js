@@ -87,8 +87,8 @@ part('Scalability and High-Performance Systems', [
   ch('hot-spots', 'Hot Partitions and Hot Keys', ['stateless-scaling', 'distributed-caching', 'partitioning-sharding'], 'Hot partitions; Hot keys; Consistent hashing; bounded loads', { done: true }),
   ch('rate-limiting', 'Rate Limiting Algorithms', ['stateless-scaling', 'coordination-locks'], 'Rate limiting; Token bucket; Leaky bucket; Sliding window algorithms; distributed rate limiting', { viz: ['rate-limiter'], lab: 'token-bucket', done: true }),
   ch('async-overload', 'Asynchronous Processing and Overload', ['failure-handling', 'rate-limiting'], 'Asynchronous processing; Backpressure; load shedding', { done: true }),
-  ch('database-scaling', 'Finding and Fixing Database Bottlenecks', ['stateless-scaling', 'choosing-a-database', 'connections-timeouts', 'caching-patterns'], 'Database bottlenecks; Read/write optimization; Connection pooling; online schema changes'),
-  ch('multi-region', 'Geographic Distribution and Multi-Region', ['database-scaling', 'cdn-multilayer', 'cap-pacelc'], 'Geographic distribution; Multi-region architecture; active-active and active-passive', { viz: ['multi-region'] }),
+  ch('database-scaling', 'Finding and Fixing Database Bottlenecks', ['stateless-scaling', 'choosing-a-database', 'connections-timeouts', 'caching-patterns'], 'Database bottlenecks; Read/write optimization; Connection pooling; online schema changes', { done: true }),
+  ch('multi-region', 'Geographic Distribution and Multi-Region', ['database-scaling', 'cdn-multilayer', 'cap-pacelc'], 'Geographic distribution; Multi-region architecture; active-active and active-passive', { viz: ['multi-region'], done: true }),
 ]),
 part('Reliability, Security and Observability', [
   ch('high-availability', 'High Availability, Failover and Health Checks', ['reliability-basics', 'consensus-raft', 'stateless-scaling'], 'High availability; Redundancy; Failover; Health checks', { done: true }),

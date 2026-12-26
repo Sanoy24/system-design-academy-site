@@ -21,7 +21,7 @@ An interactive course that takes a developer from the basics to advanced distrib
 
 The course is being written in order. Unwritten chapters show an outline of what they will cover.
 
-**68 of 113 chapters are written.**
+**70 of 113 chapters are written.**
 
 | Part | Chapters written |
 |---|---|
@@ -32,7 +32,7 @@ The course is being written in order. Unwritten chapters show an outline of what
 | 5. Distributed Systems Fundamentals | 8 of 8 |
 | 6. Messaging and Event-Driven Architecture | 8 of 8 |
 | 7. Architecture and Service Design | 8 of 8 |
-| 8. Scalability and High-Performance Systems | 5 of 7 |
+| 8. Scalability and High-Performance Systems | 7 of 7 |
 | 9. Reliability, Security and Observability | 3 of 9 |
 | 10. Advanced Distributed Systems | 0 of 9 |
 | 11. Real-World System Design | 0 of 16 |
