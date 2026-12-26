@@ -64,11 +64,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .topbar .icon-btn:hover { color: var(--strong); }
 .topbar .brand { display: flex; align-items: center; gap: .65rem; min-width: calc(var(--side) - 1.75rem); font-size: 1.0625rem; white-space: nowrap; } /* as wide as the chapter list, so the menu starts where the page does */
 .menu { display: flex; align-self: stretch; margin-right: auto; }
-.menu > * { display: flex; align-items: center; gap: .5rem; padding: 0 .9rem; border: 0; border-block: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
-.menu .icon { width: 1.125rem; height: 1.125rem; }
+.menu > * { display: flex; align-items: center; gap: .5rem; padding: 0 1.2rem; border: 0; border-block: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+.menu .icon { display: none; } /* plain words on a wide screen, icons in the phone's bar */
 .menu > :hover { color: var(--strong); }
 .menu [aria-current] { border-bottom-color: var(--here); color: var(--strong); }
-.menu [aria-current] .icon { color: var(--here); }
 [data-compact] .menu [aria-expanded=true] { color: var(--strong); }
 .sidebar { position: fixed; inset: var(--top) auto 0 0; width: var(--side); display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); font-size: .9375rem; }
 .search-open { display: flex; align-items: center; gap: .6rem; width: 15rem; min-height: 2.25rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); text-align: left; }
@@ -485,7 +484,7 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
   .search-open { width: 9rem; }
   .search-open kbd { display: none; }
 }
-@media (min-width: 761px) and (max-width: 899px) { .menu .icon { display: none; } .search-open { width: 7rem; } }
+@media (min-width: 761px) and (max-width: 899px) { .menu > * { padding: 0 .9rem; } .search-open { width: 7rem; } }
 @media (max-width: 760px) { /* the menu becomes a bar at the bottom, under the thumb */
   :root { --tabs: 3.75rem; }
   body { padding-bottom: var(--tabs); }
@@ -495,10 +494,11 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
   .search-open { width: 2.75rem; min-height: 2.75rem; padding: 0; justify-content: center; border: 0; background: none; }
   .menu { position: fixed; inset: auto 0 0; height: var(--tabs); margin: 0; background: var(--surface); border-top: 1px solid var(--line); transition: transform .2s; }
   .menu > * { flex: 1; flex-direction: column; justify-content: center; gap: .2rem; padding: 0; border: 0; font-size: .8125rem; line-height: 1.2; }
-  .menu .icon { width: 1.375rem; height: 1.375rem; }
+  .menu .icon { display: block; width: 1.375rem; height: 1.375rem; }
   [data-reading] .menu:not(:focus-within) { transform: translateY(100%); }
-  .menu:has([aria-expanded=true]) [aria-current]:not([aria-expanded=true]), .menu:has([aria-expanded=true]) [aria-current]:not([aria-expanded=true]) .icon { color: var(--muted); }
+  .menu [aria-current] .icon { color: var(--here); }
   .menu [aria-expanded=true] .icon { color: var(--here); }
+  .menu:has([aria-expanded=true]) [aria-current]:not([aria-expanded=true]), .menu:has([aria-expanded=true]) [aria-current]:not([aria-expanded=true]) .icon { color: var(--muted); }
   [data-compact] .sidebar { width: auto; inset: var(--top) 0 var(--tabs); border: 0; opacity: 0; transform: translateY(1.5rem); transition: transform .2s, opacity .2s, visibility .2s; }
   [data-compact] .sidebar.open { opacity: 1; transform: none; }
   .toast { bottom: calc(var(--tabs) + 1rem); }
