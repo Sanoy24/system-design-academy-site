@@ -113,7 +113,7 @@ part('Advanced Distributed Systems', [
   ch('stream-processing', 'Data Pipelines and Stream Processing', ['kafka', 'time-clocks', 'object-storage'], 'Stream processing; Data pipelines; Real-time processing; windows and watermarks; approximate counting', { done: true }),
 ]),
 part('Real-World System Design', [
-  ch('design-url-shortener', 'Design: URL Shortener', ['estimation', 'rest-apis', 'cdn-multilayer', 'database-scaling'], 'URL shortener; unique ID generation', { lab: 'url-shortener' }),
+  ch('design-url-shortener', 'Design: URL Shortener', ['estimation', 'rest-apis', 'cdn-multilayer', 'database-scaling'], 'URL shortener; unique ID generation', { lab: 'url-shortener', done: true }),
   ch('design-pastebin', 'Design: Pastebin', ['design-url-shortener', 'object-storage'], 'Pastebin'),
   ch('design-rate-limiter', 'Design: Rate Limiter Service', ['rate-limiting', 'containing-failure', 'design-url-shortener'], 'Rate limiter'),
   ch('design-notifications', 'Design: Notification Service', ['outbox-sagas', 'containing-failure', 'design-rate-limiter'], 'Notification service', { lab: 'notification-service' }),

@@ -1,0 +1,7 @@
+{
+  "title": "Build a URL Shortener",
+  "summary": "Write a URL shortener in Python: random codes, safe targets, redirects, a cache, visit counting in batches and idempotent creates.",
+  "minutes": 120,
+  "chapter": "design-url-shortener",
+  "files": ["README.md", "client.py", "shortener.py", "test_shortener.py", "solution/shortener.py"]
+}
