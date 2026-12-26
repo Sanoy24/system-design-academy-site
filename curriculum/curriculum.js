@@ -102,10 +102,10 @@ part('Reliability, Security and Observability', [
   ch('abuse-ddos', 'Abuse Prevention and DDoS', ['auth', 'rate-limiting', 'cdn-multilayer'], 'Rate limiting and abuse prevention; DDoS considerations', { done: true }),
 ]),
 part('Advanced Distributed Systems', [
-  ch('raft-paxos', 'Raft in Depth and Paxos', ['consensus-raft', 'coordination-locks'], 'Consensus algorithms; Raft in greater depth; Paxos fundamentals; membership changes and log compaction'),
+  ch('raft-paxos', 'Raft in Depth and Paxos', ['consensus-raft', 'coordination-locks'], 'Consensus algorithms; Raft in greater depth; Paxos fundamentals; membership changes and log compaction', { done: true }),
   ch('atomic-commit', 'Two-Phase and Three-Phase Commit', ['raft-paxos', 'outbox-sagas'], 'Distributed transactions; Two-phase commit; Three-phase commit', { viz: ['two-phase-commit'] }),
   ch('distributed-sql', 'Distributed Databases and Distributed SQL', ['atomic-commit', 'partitioning-sharding', 'time-clocks'], 'Distributed databases; Distributed SQL; Global databases; TrueTime and hybrid clocks'),
-  ch('conflicts-crdts', 'Multi-Region Replication, Conflicts and CRDTs', ['multi-region', 'quorums', 'time-clocks'], 'Multi-region replication; Conflict resolution; CRDT fundamentals'),
+  ch('conflicts-crdts', 'Multi-Region Replication, Conflicts and CRDTs', ['multi-region', 'quorums', 'time-clocks'], 'Multi-region replication; Conflict resolution; CRDT fundamentals', { done: true }),
   ch('cross-service-consistency', 'Data Consistency Across Services', ['service-data', 'atomic-commit'], 'Data consistency across services; reconciliation'),
   ch('schedulers-workflows', 'Distributed Schedulers and Workflows', ['cross-service-consistency', 'coordination-locks'], 'Distributed schedulers; Workflow orchestration; durable execution'),
   ch('search', 'Search Infrastructure and Indexing', ['storage-engines', 'kafka', 'partitioning-sharding'], 'Search infrastructure; Search indexing; inverted index and ranking; geospatial indexes'),
