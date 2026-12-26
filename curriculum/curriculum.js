@@ -110,7 +110,7 @@ part('Advanced Distributed Systems', [
   ch('schedulers-workflows', 'Distributed Schedulers and Workflows', ['cross-service-consistency', 'coordination-locks'], 'Distributed schedulers; Workflow orchestration; durable execution', { done: true }),
   ch('search', 'Search Infrastructure and Indexing', ['storage-engines', 'kafka', 'partitioning-sharding'], 'Search infrastructure; Search indexing; inverted index and ranking; geospatial indexes', { done: true }),
   ch('object-storage', 'Object Storage and Large-Scale Storage', ['quorums', 'consistent-hashing', 'raft-paxos'], 'Large-scale storage systems; Object storage; erasure coding', { done: true }),
-  ch('stream-processing', 'Data Pipelines and Stream Processing', ['kafka', 'time-clocks', 'object-storage'], 'Stream processing; Data pipelines; Real-time processing; windows and watermarks; approximate counting'),
+  ch('stream-processing', 'Data Pipelines and Stream Processing', ['kafka', 'time-clocks', 'object-storage'], 'Stream processing; Data pipelines; Real-time processing; windows and watermarks; approximate counting', { done: true }),
 ]),
 part('Real-World System Design', [
   ch('design-url-shortener', 'Design: URL Shortener', ['estimation', 'rest-apis', 'cdn-multilayer', 'database-scaling'], 'URL shortener; unique ID generation', { lab: 'url-shortener' }),
