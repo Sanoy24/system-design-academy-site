@@ -56,7 +56,7 @@ export function renderDesigns(ctx) {
     h('section', { 'aria-labelledby': 'briefs-title' }, h('h2', { id: 'briefs-title' }, 'Problems to practise on'),
       h('ul', { class: 'plain ws-briefs' }, briefs.map(b => h('li', {}, h('h3', {}, b.title), h('p', {}, b.ask),
         h('button', { type: 'button', class: 'btn', 'aria-label': `Design this: ${b.title}`, onclick: () => create(b.title, b.id) }, 'Design this'))))),
-    h('p', { class: 'aside ws-foot' }, 'Designs are saved in this browser only. They are part of "Export progress" on the dashboard.')));
+    h('p', { class: 'aside ws-foot' }, 'Designs are saved in this browser only. They are part of "Export progress" on the Progress page.')));
 }
 
 export function renderDesign(id, ctx) {

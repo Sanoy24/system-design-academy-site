@@ -43,7 +43,7 @@ export function statusOf(chapter, state) {
   return chapter.needs.every(n => state.chapters[n]?.done) ? 'open' : 'locked';
 }
 
-/** Everything the dashboard reports, from the latest quiz attempt of each chapter. */
+/** Everything the Progress page reports, from the latest quiz attempt of each chapter. */
 export function insights(state, chapters, now = Date.now()) {
   const written = chapters.filter(c => c.done);
   const finished = written.filter(c => state.chapters[c.slug]?.done);

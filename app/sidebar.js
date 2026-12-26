@@ -4,8 +4,7 @@ import { getState, statusOf } from './progress.js';
 
 const words = { done: 'finished', locked: 'locked', unwritten: 'not written yet', open: '' };
 
-/** pages: links to the other pages, shown here where the navbar has no room for them. */
-export function buildSidebar(nav, pages) {
+export function buildSidebar(nav) {
   const links = new Map();
   let partNo = 0;
   const groups = parts.map(p => {
@@ -23,7 +22,7 @@ export function buildSidebar(nav, pages) {
   });
 
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
-  nav.append(h('div', { class: 'side-pages' }, pages), scroller);
+  nav.append(scroller);
 
   function refresh() {
     const state = getState();

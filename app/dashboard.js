@@ -20,7 +20,7 @@ function resumeOf(state, info) {
 function lead(state, info) {
   const { chapter: c, reading, link: to } = resumeOf(state, info);
   return h('header', { class: 'lead' },
-    h('h1', { tabindex: '-1' }, 'Dashboard'),
+    h('h1', { tabindex: '-1' }, 'Your progress'),
     c ? h('div', { class: 'resume' },
       h('div', {}, h('p', { class: 'aside' }, reading ? 'You are reading' : info.finished.length ? 'Next for you' : 'Start here'),
         h('p', { class: 'resume-title' }, h('span', { class: 'num' }, c.number), ' ', c.title),
@@ -46,7 +46,7 @@ function report(info) {
   if (mastered.length) rows.push(h('div', { class: 'row' }, h('dt', {}, 'Mastered topics'), h('dd', {}, topicList(mastered))));
   if (revise.length) rows.push(h('div', { class: 'row' }, h('dt', {}, 'Worth revising'), h('dd', {}, h('ul', { class: 'plain' }, revise.slice(0, 6).map(r =>
     h('li', {}, link(r.chapter), ' ', h('span', { class: 'aside' }, r.reason === 'weak' ? `you missed questions on ${r.topics.join(', ')}` : `last seen ${plural(r.days, 'day')} ago`)))))));
-  return h('section', { class: 'report', 'aria-labelledby': 'report-title' }, h('h2', { id: 'report-title' }, 'Your progress'), h('dl', {}, rows),
+  return h('section', { class: 'report', 'aria-labelledby': 'report-title' }, h('h2', { id: 'report-title' }, 'Chapters and quizzes'), h('dl', {}, rows),
     !quizzes.length && h('p', { class: 'aside' }, 'After your first chapter quiz, this also shows your scores, weak topics and what to revise.'));
 }
 
@@ -77,7 +77,7 @@ function dataTools() {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (confirm('Erase all progress and designs in this browser? This cannot be undone.')) { reset(); toast('Progress erased.'); } } }, 'Erase progress')));
 }
 
-const blocked = () => (persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it from the dashboard before you leave.')]);
+const blocked = () => (persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it from the Progress page before you leave.')]);
 
 /** The home page: the same for everyone, except that its first button leads back to where you were. */
 export function renderHome({ main, view }) {
@@ -92,7 +92,7 @@ export function renderHome({ main, view }) {
   view.refresh();
 }
 
-export function renderDashboard({ main, view }) {
+export function renderProgress({ main, view }) {
   const info = insights(getState(), chapters);
   const map = buildMap((info.next ?? info.finished.at(-1) ?? chapters[0]).slug);
   const warn = h('div'), top = h('div'), mid = h('div');

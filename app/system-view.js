@@ -1,5 +1,6 @@
 // Draws the home page system: blocks on a floor, seen from above at an angle, with requests as moving lights.
 import { System, along, route } from './system-sim.js';
+import { createRide } from './ride.js';
 
 const COS = Math.cos(Math.PI / 6), SIN = 0.5;
 const SHAPE = { // half width, half depth, height, in grid units
@@ -12,15 +13,21 @@ function mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); 
 const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
-const AHEAD = 8; // seconds: long enough for a line to fill and answers to get home
+const PACE = 0.38; // simulated seconds for each real one: slow enough to follow a single request with your eyes
+const SLOW = 0.07; // what is left of that pace in slow motion
 
-/** region(scene, width, height) says where on the canvas the system should sit: { x, y, w, h }. */
-export function createView(canvas, { scene, region, onStats }) {
+/**
+ * region(width, height) says where on the canvas the whole system should sit: { x, y, w, h }.
+ * scrolled() says how far the story is scrolled, in screens. onRide(ride, shift) is called when the story has moved;
+ * shift(place) is how far the world has moved since the camera stood at that place, in pixels.
+ */
+export function createView(canvas, { region, scrolled, onStats, onRide }) {
   const ctx = canvas.getContext('2d');
-  const sys = new System(scene);
-  sys.tick(5); // traffic is already flowing when the page opens
+  const sys = new System(), rideAt = createRide(sys.nodes);
+  sys.tick(9); // traffic is already flowing when the page opens
   const level = {}; // how far each block has risen, 0 to 1
-  const heat = {};
+  const heat = {}, fall = {};
+  let shown = 0, ride = rideAt(0);
   let W = 0, H = 0, cam = null, colors, sprites, light, hover = null, frame = 0, last = 0, paused = reduced.matches, visible = true, told = 0;
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
 
@@ -51,13 +58,30 @@ export function createView(canvas, { scene, region, onStats }) {
     for (const n of Object.values(sys.nodes)) {
       const [w, d, h] = SHAPE[n.kind];
       for (const [dx, dy, z] of [[-w, -d, h], [w, d, -0.9], [-w, d, 0], [w, -d, 0]]) {
-        const [a, b] = iso(n.tx + dx, n.ty + dy, z);
+        const [a, b] = iso(n.x + dx, n.y + dy, z);
         x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
       }
     }
-    const r = region(sys.scene, W, H);
+    const r = region(W, H);
     const k = Math.min(r.w / (x1 - x0), r.h / (y1 - y0), 74);
     return { k, x: r.x + r.w / 2 - (x0 + x1) / 2 * k, y: r.y + r.h / 2 - (y0 + y1) / 2 * k };
+  }
+
+  const anchor = () => (W >= 900 ? [W * 0.68, H * 0.5] : [W * 0.5, H * 0.33]); // where the camera holds what it follows
+  /** The camera as a point of the drawing under the anchor, and a scale. */
+  function frameOf({ look, zoom }) {
+    const [ax, ay] = anchor();
+    if (!look) { const c = aim(); return { k: c.k, x: (ax - c.x) / c.k, y: (ay - c.y) / c.k }; }
+    const [x, y] = iso(look.x, look.y, look.z);
+    return { k: (W >= 900 ? Math.min(W * 0.12, H * 0.2) : Math.min(W * 0.2, H * 0.13)) * zoom, x, y };
+  }
+  function shoot() {
+    const a = frameOf(ride.from), b = frameOf(ride.to), t = ride.t, [ax, ay] = anchor();
+    let k = a.k * (b.k / a.k) ** t, m = t;
+    if (ride.from.look && ride.to.look) k *= 1 - 0.2 * Math.sin(Math.PI * t); // rise a little on the way
+    else if (Math.abs(b.k - a.k) > 0.01) m = (1 / k - 1 / a.k) / (1 / b.k - 1 / a.k); // zoom straight at the target
+    const x = a.x + (b.x - a.x) * m - ride.detour * COS, y = a.y + (b.y - a.y) * m - ride.detour * SIN;
+    return { k, x: ax - x * k, y: ay - y * k };
   }
 
   function poly(points, fill, stroke) {
@@ -83,7 +107,7 @@ export function createView(canvas, { scene, region, onStats }) {
   function floor() {
     // Dots at grid points, fading away from the system, so the floor reads as endless.
     const [cx, cy] = [cam.x + iso(7, 0)[0] * cam.k, cam.y + iso(7, 0)[1] * cam.k];
-    const reach = Math.max(W, H) * 0.75;
+    const reach = Math.max(W, H) * 0.75 * Math.max(1, cam.k / 50), dot = Math.max(1.6, cam.k * 0.025);
     ctx.fillStyle = rgb(colors.edge);
     for (let x = -14; x <= 28; x++) for (let y = -16; y <= 16; y++) {
       const [px, py] = P(x, y);
@@ -91,17 +115,14 @@ export function createView(canvas, { scene, region, onStats }) {
       const a = 1 - Math.hypot(px - cx, (py - cy) * 1.5) / reach;
       if (a <= 0) continue;
       ctx.globalAlpha = a * 0.55;
-      ctx.fillRect(px - 0.8, py - 0.8, 1.6, 1.6);
+      ctx.fillRect(px - dot / 2, py - dot / 2, dot, dot);
     }
     ctx.globalAlpha = 1;
   }
 
   function links() {
-    const n = sys.nodes, list = Object.values(n), out = [];
-    const servers = list.filter(x => x.kind === 's'), dbs = list.filter(x => x.kind === 'db');
-    if (n.lb) { out.push([n.client, n.lb]); servers.forEach(s => out.push([n.lb, s])); } else out.push([n.client, n.s1]);
-    servers.forEach(s => (n.cache ? [n.cache] : dbs).forEach(t => out.push([s, t])));
-    if (n.cache) dbs.forEach(d => out.push([n.cache, d]));
+    const n = sys.nodes, out = [[n.client, n.lb], [n.cache, n.db], [n.cache, n.db2]];
+    for (const s of sys.servers()) out.push([n.lb, s], [s, n.cache]);
     ctx.lineJoin = 'round';
     for (const [a, b] of out) {
       const dead = a.down || b.down;
@@ -119,6 +140,7 @@ export function createView(canvas, { scene, region, onStats }) {
 
   function lights() {
     ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+    const dim = 1 - 0.72 * ride.slow; // the others step back while we follow one
     for (const r of sys.moving) {
       const pts = route(sys.nodes[r.from], sys.nodes[r.to], r.back);
       const kind = r.back ? 'ok' : r.retried ? 'here' : 'request';
@@ -126,15 +148,52 @@ export function createView(canvas, { scene, region, onStats }) {
         const d = r.d - i * 0.13;
         if (d < 0) continue;
         const p = along(pts, d);
-        glow(kind, p.x, p.y, 0.05, i ? 0.42 - i * 0.04 : 0.95, i ? 0.42 - i * 0.065 : 1);
+        glow(kind, p.x, p.y, 0.05, i ? 0.42 - i * 0.04 : 0.95, (i ? 0.42 - i * 0.065 : 1) * dim);
       }
     }
     for (const n of Object.values(sys.nodes)) { // the line in front of a busy block
       const [w] = SHAPE[n.kind];
-      n.queue.forEach((r, i) => glow(n.queue.length > 10 ? 'bad' : 'here', n.x - w - 0.35 - Math.floor(i / 4) * 0.36, n.y - 0.54 + (i % 4) * 0.36, 0.08, 0.7));
+      n.queue.forEach((r, i) => glow(n.queue.length > 10 ? 'bad' : 'here', n.x - w - 0.35 - Math.floor(i / 4) * 0.36, n.y - 0.54 + (i % 4) * 0.36, 0.08, 0.7, dim));
     }
-    for (const l of sys.lostAt) glow('bad', l.x - 0.9 + l.drift, l.y + l.drift, 0.6 + l.age * 2.6, 1.3, 1 - l.age / 1.1);
+    for (const l of sys.lostAt) glow('bad', l.x - 0.9 + l.drift, l.y + l.drift, 0.6 + l.age * 2.6, 1.3, (1 - l.age / 1.1) * dim);
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** The request we follow: the path behind it stays lit. */
+  function followed(time) {
+    if (!ride.spot || !ride.slow) return;
+    const a = Math.min(1, ride.slow * 1.5);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [pts, kind] of [[ride.out, 'here'], [ride.back, 'ok']]) {
+      if (pts.length < 2) continue;
+      for (const [w, o] of [[0.3, 0.13], [0.07, 0.85]]) {
+        ctx.beginPath();
+        pts.forEach((p, i) => { const [x, y] = P(p.x, p.y, 0.04); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        ctx.strokeStyle = rgb(colors[kind]); ctx.lineWidth = cam.k * w; ctx.globalAlpha = a * o * (kind === 'here' && ride.back.length ? 0.4 : 1);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    guest(ride.spot.x, ride.spot.y, 0.08, a, time);
+  }
+  function guest(x, y, z, alpha, time) {
+    if (alpha <= 0) return;
+    const kind = ride.back.length ? 'ok' : 'here';
+    ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+    glow(kind, x, y, z, 2.1 + 0.15 * Math.sin(time * 2), alpha * 0.6);
+    glow(kind, x, y, z, 1.1, alpha);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  /** Darkness around what we follow, and behind the text. */
+  function dusk() {
+    if (!ride.slow) return;
+    const [ax, ay] = anchor(), wide = W >= 900, r = Math.max(wide ? H * 0.8 : H * 0.42, W * 0.42);
+    const g = ctx.createRadialGradient(ax, ay, r * 0.35, ax, ay, r);
+    g.addColorStop(0, rgb(colors.bg, 0)); g.addColorStop(1, rgb(colors.bg, 0.88 * ride.slow));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const s = wide ? ctx.createLinearGradient(W * 0.28, 0, W * 0.5, 0) : ctx.createLinearGradient(0, H * 0.62, 0, H * 0.48);
+    s.addColorStop(0, rgb(colors.bg, 0.9 * ride.slow)); s.addColorStop(1, rgb(colors.bg, 0));
+    ctx.fillStyle = s; ctx.fillRect(0, 0, W, H);
   }
 
   function block(n, time) {
@@ -142,7 +201,8 @@ export function createView(canvas, { scene, region, onStats }) {
     if (up < 0.01) return;
     const dead = n.down > 0;
     const hot = heat[n.id] ?? 0;
-    const h = full * up * (dead ? 0.55 : 1);
+    const h = full * up * (1 - 0.45 * (fall[n.id] ?? 0));
+    const open = ride.open[n.id] ?? 0; // pulled apart, to look inside
     const tone = light ? mix(colors.surface, colors.edge, 0.16) : mix(colors.raised, colors.edge, n.id === hover ? 0.55 : 0.12);
     const edgeColor = dead || hot > 0.75 ? colors.bad : n.id === hover ? colors.here : colors.edge;
     const edge = rgb(edgeColor, light ? 0.9 : 0.8);
@@ -158,7 +218,7 @@ export function createView(canvas, { scene, region, onStats }) {
     if (n.kind === 'db') {
       const rx = w * cam.k * 1.2, ry = rx * 0.56, discs = 3;
       for (let i = 0; i < discs; i++) {
-        const z0 = h * i / discs, z1 = h * (i + 0.82) / discs;
+        const lift = open * 0.6 * i, z0 = h * i / discs + lift, z1 = h * (i + 0.82) / discs + lift;
         const [cx, y0] = P(x, y, z0), y1 = P(x, y, z1)[1];
         const side = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
         side.addColorStop(0, rgb(mix(tone, [0, 0, 0], light ? 0.02 : 0.1)));
@@ -167,44 +227,55 @@ export function createView(canvas, { scene, region, onStats }) {
         ctx.fillStyle = side; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 1; ctx.stroke();
         ctx.beginPath(); ctx.ellipse(cx, y1, rx, ry, 0, 0, Math.PI * 2);
         ctx.fillStyle = rgb(mix(tone, [255, 255, 255], light ? 0.5 : 0.1)); ctx.fill(); ctx.stroke();
+        if (i === 1) guest(x + w * 0.45, y + d * 0.45, z1 + 0.25 * open, open, time);
       }
     } else if (n.kind === 's') {
       const units = 4;
       for (let i = 0; i < units; i++) {
-        const z = h * i / units;
+        const z = h * i / units + open * 0.6 * i;
         box(x, y, z, w, d, h * 0.84 / units, tone, edge);
         // Lights on the front show how many workers are busy.
         for (let k = 0; k < 4; k++) {
-          const on = !dead && n.busy.length > i && (k === 0 || Math.sin(time * 9 + i * 5 + k * 2.3 + y) > 0);
-          const c = dead ? (Math.sin(time * 6) > 0 ? colors.bad : colors.line) : on ? (hot > 0.75 ? colors.bad : colors.ok) : colors.edge;
+          const on = !dead && n.busy.length > i && (k === 0 || Math.sin(time * 2.6 + i * 5 + k * 2.3 + y) > 0);
+          const c = dead ? (Math.sin(time * 2.5) > 0 ? colors.bad : colors.line) : on ? (hot > 0.75 ? colors.bad : colors.ok) : colors.edge;
           const lx = x - w + 0.28 + k * 0.26, z0 = z + h * 0.24 / units, z1 = z + h * 0.6 / units;
           poly([P(lx, y + d, z0), P(lx + 0.15, y + d, z0), P(lx + 0.15, y + d, z1), P(lx, y + d, z1)], rgb(c));
         }
+        if (i === 1) guest(x + w * 0.45, y + d * 0.45, z + h * 0.84 / units + 0.25 * open, open, time);
       }
     } else if (n.kind === 'client') {
       for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) {
-        const bob = 0.1 + 0.09 * Math.sin(time * 1.8 + i * 2 + j * 1.3);
-        box(x - 0.42 + i * 0.84, y - 1.2 + j * 0.8, 0, 0.27, 0.27, (h + bob) * up, mix(tone, colors.request, 0.35), rgb(colors.request, 0.75));
+        const bob = 0.1 + 0.09 * Math.sin(time * 0.9 + i * 2 + j * 1.3);
+        const ours = i === 1 && j === 2 ? Math.max(ride.near('tap'), ride.near('home')) : 0; // the visitor we follow
+        const c = ours ? mix(colors.request, ride.back.length ? colors.ok : colors.here, ours) : colors.request;
+        box(x - 0.42 + i * 0.84, y - 1.2 + j * 0.8, 0, 0.27, 0.27, (h + bob) * up + ours * 0.22, mix(tone, c, 0.35 + 0.35 * ours), rgb(c, 0.75));
       }
     } else {
       box(x, y, 0, w, d, h, n.kind === 'cache' ? mix(tone, colors.here, 0.18) : tone, n.kind === 'cache' ? rgb(colors.here, 0.85) : edge);
-      const rows = n.kind === 'cache' ? 6 : 3;
+      const cache = n.kind === 'cache', rows = cache ? 6 : 3, row = i => y - d + (i + 0.5) * 2 * d / rows;
+      const miss = cache ? ride.near('miss') : 0, copy = cache ? ride.near('copy') : 0;
+      const looking = Math.min(rows - 1, ride.stayed('miss') * rows); // it checks one place after another
+      const kept = cache && ride.slow && ride.stayed('copy') > 0.15;
       for (let i = 0; i < rows; i++) {
-        const yy = y - d + (i + 0.5) * 2 * d / rows, on = n.busy.length > i;
-        poly([P(x - w * 0.6, yy - 0.1, h), P(x + w * 0.6, yy - 0.1, h), P(x + w * 0.6, yy + 0.1, h), P(x - w * 0.6, yy + 0.1, h)], rgb(n.kind === 'cache' ? colors.here : colors.request, on ? 0.95 : 0.25));
+        const yy = row(i), on = miss ? Math.round(looking) === i : n.busy.length > i;
+        poly([P(x - w * 0.6, yy - 0.1, h), P(x + w * 0.6, yy - 0.1, h), P(x + w * 0.6, yy + 0.1, h), P(x - w * 0.6, yy + 0.1, h)], rgb(kept && i === 3 ? colors.ok : cache ? colors.here : colors.request, on || (kept && i === 3) ? 0.95 : 0.25));
       }
+      if (miss) guest(x, row(looking), h + 0.12, miss, time);
+      if (copy) guest(x, row(3), h + 0.12, copy, time);
+      if (n.kind === 'lb') guest(x, y, h + 0.12, ride.near('balancer'), time);
     }
     ctx.globalAlpha = 1;
   }
 
   function labels() {
     if (cam.k < 17) return;
-    const size = Math.max(12, Math.min(15, cam.k * 0.36));
+    const size = Math.max(12, Math.min(15 + 4 * ride.slow, cam.k * 0.36));
     ctx.font = `500 ${size}px "Plex Sans", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     for (const n of Object.values(sys.nodes)) {
-      if (n.kind === 's' && !n.down && n.id !== hover && sys.nodes.lb && n.id !== 's4') continue;
-      const text = n.down ? 'Down' : n.id === hover ? 'Break it' : n.id === 's4' ? 'Servers' : n.id === 'db2' ? 'Copy' : LABEL[n.kind];
+      const close = ride.slow > 0.5; // near enough to name each server
+      if (n.kind === 's' && !n.down && !close && n.id !== hover && n.id !== 's4') continue;
+      const text = close && n.kind === 's' ? `Server ${n.id[1]}${n.down ? ': down' : ''}` : n.down ? 'Down' : n.id === hover ? 'Break it' : n.id === 's4' ? 'Servers' : n.id === 'db2' ? 'Copy' : LABEL[n.kind];
       const [, d] = SHAPE[n.kind];
       const [x, y] = P(n.x + 0.2, n.y + d + 0.35);
       ctx.globalAlpha = level[n.id] ?? 0;
@@ -218,27 +289,41 @@ export function createView(canvas, { scene, region, onStats }) {
 
   function draw(time) {
     ctx.clearRect(0, 0, W, H);
-    floor(); links(); lights();
+    floor(); links(); followed(time); lights();
     Object.values(sys.nodes).sort((a, b) => a.x + a.y - b.x - b.y).forEach(n => block(n, time));
+    if (ride.spot && ride.t > 0) guest(ride.spot.x, ride.spot.y, 0.08, 0.6 * Math.min(1, 8 * ride.t * (1 - ride.t)) * ride.slow, time); // shines through what it passes behind
     labels();
+    dusk();
   }
 
   function advance(dt) {
-    sys.tick(dt);
+    if (!paused) sys.tick(dt * PACE * (1 + (SLOW - 1) * ride.slow));
     let i = 0;
-    for (const id of Object.keys(level)) if (!sys.nodes[id]) delete level[id];
     for (const n of Object.values(sys.nodes)) {
-      level[n.id] ??= -0.12 * i++; // blocks rise one after another
-      level[n.id] = level[n.id] < 0 ? Math.min(0, level[n.id] + dt) + 1e-6 : level[n.id] + (1 - level[n.id]) * Math.min(1, dt * 5);
+      level[n.id] ??= -0.25 * i++; // blocks rise one after another
+      level[n.id] = level[n.id] < 0 ? Math.min(0, level[n.id] + dt) + 1e-6 : level[n.id] + (1 - level[n.id]) * Math.min(1, dt * 2.5);
+      fall[n.id] = (fall[n.id] ?? 0) + (+(n.down > 0) - (fall[n.id] ?? 0)) * Math.min(1, dt * 4);
       const h = Math.min(1, n.queue.length / 14);
       heat[n.id] = (heat[n.id] ?? 0) + (h - (heat[n.id] ?? 0)) * Math.min(1, dt * 3);
     }
     pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 3);
     pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 3);
-    const goal = aim();
-    goal.x += pointer.sx * 14; goal.y += pointer.sy * 10;
-    const t = Math.min(1, dt * 3.2);
-    cam = cam ? { k: cam.k + (goal.k - cam.k) * t, x: cam.x + (goal.x - cam.x) * t, y: cam.y + (goal.y - cam.y) * t } : goal;
+    follow(1 - Math.exp(-dt * 7)); // glides after the scroll position, so wheel steps don't show
+    cam = shoot();
+    cam.x += pointer.sx * 14; cam.y += pointer.sy * 10;
+  }
+  /** Moves the story towards where the page is scrolled to. */
+  function follow(share) {
+    const goal = scrolled(), before = shown;
+    shown = Math.abs(goal - shown) < 0.0005 ? goal : shown + (goal - shown) * share;
+    if (shown === before && share < 1) return;
+    ride = rideAt(shown);
+    const { s2, s3 } = sys.nodes;
+    if (ride.slow) { // the story decides which server is down
+      if (ride.dead) { if (!s2.down) sys.kill('s2'); s2.down = 1; } else if (s2.down) s2.down = 0;
+      s3.down = 0;
+    }
+    onRide(ride, look => { const c = shoot(), [ax, ay] = anchor(), [a, b] = iso(look.x, look.y, look.z); return [c.x + a * c.k - ax, c.y + b * c.k - ay]; });
   }
 
   function loop(now) {
@@ -251,13 +336,14 @@ export function createView(canvas, { scene, region, onStats }) {
     run();
   }
   function run() {
-    if (!frame && !paused && visible && !document.hidden && canvas.isConnected) frame = requestAnimationFrame(loop);
+    if (!frame && (!paused || (!reduced.matches && shown !== scrolled())) && visible && W && !document.hidden && canvas.isConnected) frame = requestAnimationFrame(loop);
   }
   /** One still picture, for reduced motion and while paused. */
   function still(seconds) {
     if (!W) return;
     for (let i = 0; i < seconds * 30; i++) advance(1 / 30);
-    cam = aim();
+    follow(1);
+    cam = shoot();
     draw(1);
     onStats?.({ ...sys.stats, waiting: sys.waiting(), down: 0 });
   }
@@ -268,16 +354,17 @@ export function createView(canvas, { scene, region, onStats }) {
     W = r.width; H = r.height;
     canvas.width = W * dpr; canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cam = aim();
-    if (paused) still(Object.keys(level).length ? 0 : 6); else draw(last / 1000);
+    follow(1);
+    cam = shoot();
+    if (paused) still(Object.keys(level).length ? 0 : 6); else { draw(last / 1000); run(); }
   }
 
   function serverAt(e) {
-    if (!cam) return null; // the pointer can move before the canvas has a size
+    if (!cam || ride.slow) return null; // the pointer can move before the canvas has a size
     const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     let best = null;
     for (const n of sys.servers()) {
-      if (n.down || !sys.nodes.lb) continue;
+      if (n.down) continue;
       const [x, y] = P(n.x, n.y, 0.8);
       const dist = Math.hypot(mx - x, (my - y) * 0.8);
       if (dist < Math.max(24, cam.k * 1.15) && (!best || dist < best.dist)) best = { id: n.id, dist };
@@ -285,7 +372,7 @@ export function createView(canvas, { scene, region, onStats }) {
     return best?.id ?? null;
   }
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || paused) return;
+    if (e.pointerType !== 'mouse' || paused || !cam) return; // no size yet
     pointer.x = e.offsetX / W - 0.5; pointer.y = e.offsetY / H - 0.5;
     hover = serverAt(e);
     canvas.style.cursor = hover ? 'pointer' : '';
@@ -301,26 +388,21 @@ export function createView(canvas, { scene, region, onStats }) {
   size.observe(canvas);
   seen.observe(canvas);
   document.addEventListener('visibilitychange', wake);
+  const scroll = () => { if (!frame) wake(); };
+  addEventListener('scroll', scroll, { passive: true });
   document.addEventListener('themechange', retheme);
   document.fonts.ready.then(() => { if (paused && cam) draw(1); });
 
   return {
-    setScene(name) {
-      if (name === sys.scene) return;
-      sys.setScene(name);
-      sys.warm(AHEAD);
-      hover = null;
-      told = 0; // show the new counters on the next frame
-      if (paused) still(0);
-    },
     breakOne() { const up = sys.servers().filter(s => !s.down); return up.length > 1 && sys.kill(up[Math.floor(Math.random() * up.length)].id); },
     surge: () => sys.surge(),
     get paused() { return paused; },
-    set paused(v) { paused = v; if (v) { cancelAnimationFrame(frame); frame = 0; } else wake(); },
+    set paused(v) { paused = v; if (!v) wake(); },
     destroy() {
       cancelAnimationFrame(frame); paused = true;
       size.disconnect(); seen.disconnect();
       document.removeEventListener('visibilitychange', wake);
+      removeEventListener('scroll', scroll);
       document.removeEventListener('themechange', retheme);
     },
   };

@@ -14,7 +14,9 @@ export function h(tag, props = {}, ...children) {
 const paths = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   close: 'M6 6l12 12M18 6L6 18',
-  panel: 'M4 5h16v14H4zM9.5 5v14',
+  chapters: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  progress: 'M4 20h16M7 20v-6M12 20V9M17 20V4',
+  design: 'M4 4h6v5H4zM14 15h6v5h-6zM7 9v8.5h7',
   search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
