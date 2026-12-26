@@ -1,0 +1,7 @@
+{
+  "title": "Build a Token Bucket Rate Limiter",
+  "summary": "Write a rate limiter in Python: lazy refill in whole units, retry-after, a clock that goes back, locks, one bucket per client with safe cleanup, and a fixed window to compare.",
+  "minutes": 120,
+  "chapter": "rate-limiting",
+  "files": ["README.md", "limiter.py", "server.py", "burst.py", "compare.py", "test_limiter.py", "solution/limiter.py"]
+}
