@@ -1,8 +1,9 @@
-// Shell: hash router, navbar, theme, chapter list, search dialog.
-// Routes: #/ (home), #/map, #/map/slug, #/progress, #/slug, #/slug/heading-id, #/lab/id, #/lab/id/heading-id, #/design, #/design/id/step
+// Shell: router, navbar, theme, chapter list, search dialog.
+// Routes and their addresses: see routes.js.
 import { bySlug, chapters } from '../curriculum/curriculum.js';
 import { h, icon, href, toast } from './dom.js';
 import { getState, update, onChange } from './progress.js';
+import { address, go, routeOf } from './routes.js';
 import { buildSidebar } from './sidebar.js';
 import { renderHome, renderProgress } from './dashboard.js';
 import { renderChapter } from './chapter.js';
@@ -107,8 +108,8 @@ let view = { slug: undefined, destroy() {}, refresh() {}, goTo() {} };
 let first = true;
 
 async function route() {
-  let words = [];
-  try { words = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/'); } catch {}
+  const words = routeOf(location.href).split('/');
+  if (location.hash.startsWith('#/')) history.replaceState(null, '', address(words.join('/'))); // an old address
   const lab = words[0] === 'lab' ? words[1] ?? '' : null;
   const progress = ['progress', 'dashboard'].includes(words[0]);
   const map = words[0] === 'map';
@@ -116,7 +117,7 @@ async function route() {
   const [slug = '', at = ''] = lab !== null ? [`lab/${lab}`, words[2]] : design !== null ? [`design/${design}`, words[2]] : words;
   // a lab belongs to the chapter that lists it, and opens when that chapter is written
   const c = lab === null ? slug && Object.hasOwn(bySlug, slug) && bySlug[slug] : chapters.find(x => x.lab === lab && x.done);
-  if (slug && !c && !progress && !map && design === null) { toast(`That ${lab === null ? 'chapter' : 'lab'} does not exist.`); location.replace('#/'); return; }
+  if (slug && !c && !progress && !map && design === null) { toast(`That ${lab === null ? 'chapter' : 'lab'} does not exist.`); go('', true); return; }
   if (side.classList.contains('open')) toggleMenu(false);
 
   if (slug === view.slug) { view.goTo(at); return; }
@@ -128,9 +129,9 @@ async function route() {
   document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : map ? 'Map · System Design Academy' : progress ? 'Progress · System Design Academy' : 'System Design Academy';
   sidebar.setCurrent(c ? c.slug : '');
   markPage(map ? 'map' : progress ? 'progress' : design !== null ? 'design' : c ? 'chapters' : '');
-  scrollTo(0, 0);
+  if (!first) scrollTo(0, 0);
   // render functions fill `mine` and check alive() after each await, so a slow page cannot replace a newer one
-  const ctx = { main, view: mine, alive: () => view === mine, at };
+  const ctx = { main, view: mine, alive: () => view === mine, at, direct: first };
   const moveFocus = !first;
   first = false;
   await (design !== null ? import('./workspace.js').then(m => (design ? m.renderDesign(design, ctx) : m.renderDesigns(ctx)))
@@ -141,7 +142,17 @@ async function route() {
 onChange(s => { applyTheme(s.theme); themeButton(s.theme); applySide(s.side); sidebar.refresh(); view.refresh(); });
 applyTheme(getState().theme);
 themeButton(getState().theme);
-addEventListener('hashchange', route);
-// Clicking a link to the address already open fires no hashchange, but should still scroll there.
-document.addEventListener('click', e => { if (!e.defaultPrevented && e.target.closest?.('a')?.hash === location.hash && location.hash) route(); });
+addEventListener('popstate', route);
+document.querySelector('.brand').href = address('');
+// Links to pages of the app open without loading the site again. Everything else is left to the browser.
+const isPage = r => ['', 'map', 'progress', 'design', 'lab'].includes(r.split('/')[0]) || Object.hasOwn(bySlug, r.split('/')[0]);
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download')) return;
+  const to = routeOf(a.href);
+  if (to === null || !isPage(to)) return;
+  e.preventDefault();
+  if (a.href !== location.href) history.pushState(null, '', a.href);
+  route();
+});
 route();

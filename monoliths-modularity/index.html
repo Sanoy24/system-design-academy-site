@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monoliths and Modular Monoliths · System Design Academy</title>
+<meta name="description" content="Monolithic architecture, Modular monoliths, Modular architecture, coupling and cohesion. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Monoliths and Modular Monoliths">
+<meta property="og:description" content="Monolithic architecture, Modular monoliths, Modular architecture, coupling and cohesion. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/monoliths-modularity/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/monoliths-modularity/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Monoliths and Modular Monoliths","learningResourceType":"Chapter","teaches":["Monolithic architecture","Modular monoliths","Modular architecture","coupling and cohesion"],"url":"https://sanoy24.github.io/system-design-academy-site/monoliths-modularity/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="monoliths-modularity"><article class="page"><header class="ch-head"><p class="ch-part">Part 7: Architecture and Service Design</p><h1><span class="num">7.1</span> Monoliths and Modular Monoliths</h1><p class="ch-meta"><span>Builds on <a href="../trade-offs/">Architectural Trade-offs: Monolithic or Distributed</a></span></p></header>
+<div class="prose"><p>An online shop has been running as one program for four years. A developer is asked for something small: customers should be able to add gift wrapping to an order. The change takes an afternoon to write and three weeks to ship.</p>
+<p>The order code reads the stock tables directly, so the stock team has to review it. The shipping code copies the whole order record, so a new field breaks a label printer test. The payment code and the order code call each other, so nobody can test one without the other. Nothing in that list is caused by the shop being one program. All of it is caused by the parts inside the program knowing too much about each other.</p>
+<p>How do you build one program whose parts can still be changed one at a time? And how do you keep it that way when a deadline makes a shortcut tempting?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what gets harder as a monolith grows, and why.</li>
+<li>Design a module around a small public interface that hides its decisions.</li>
+<li>Name the kinds of coupling in a piece of code and in a set of tables.</li>
+<li>Find dependency cycles and remove them.</li>
+<li>Build a check that fails on a forbidden import, and state what it cannot see.</li>
+<li>Decide when to use a call, an event or one transaction between modules.</li>
+<li>Judge when a modular monolith is no longer enough.</li>
+</ul>
+<p>You need <a href="../trade-offs/">Trade-offs</a>, which introduced the monolith, the modular monolith and the distributed monolith, and showed <a href="../trade-offs/#what-a-network-call-costs">what a network call costs</a>. <a href="../transactions/">Transactions</a> helps with the last third.</p>
+<p>The example in this chapter and the next two is one online shop with five parts: <strong>catalogue</strong> (what is for sale), <strong>stock</strong> (how many are free), <strong>orders</strong>, <strong>payments</strong> and <strong>shipping</strong>.</p>
+<h2 id="a-restaurant-kitchen">A restaurant kitchen</h2>
+<p>A restaurant kitchen is one room with one gas supply and one team. It is divided into stations: grill, pastry, cold starters. Each station has its own fridge and its own way of arranging it. The grill cook does not open the pastry fridge to take cream. They ask at the pastry station. The pastry cook can then rearrange that fridge, change supplier or switch to another brand, and the grill does not notice.</p>
+<p>It is still one kitchen: if the gas fails, every station stops. Nobody builds five kitchens in five buildings so that cooks stop opening each other&#39;s fridges.</p>
+<p>The comparison is weak in one way, and it matters. A fridge has a door that you can see, and a cook reaching into it is noticed. In a program, reaching into another part is one line that looks like any other line. Without a tool that checks it, the walls between stations exist only in people&#39;s memory.</p>
+<h2 id="the-monolith-and-what-gets-hard">The monolith, and what gets hard</h2>
+<p>A <strong>monolith</strong> is an application that is built, tested and deployed as <strong>one unit</strong>. To <strong>deploy</strong> is to put a new version into service. You may run many identical copies of the unit, so a monolith is not limited to one machine.</p>
+<p>The arrows mean &quot;sends requests to&quot;.</p>
+<ol>
+<li>A load balancer spreads requests over the copies.</li>
+<li>Every copy holds all of the code: catalogue, stock, orders, payments and shipping.</li>
+<li>All copies use one database, so one <a href="../transactions/">transaction</a> can cover changes made by several modules.</li>
+</ol>
+<p>This shape has real strengths. There is one thing to build, deploy and watch. A call between parts is a function call, a stack trace shows the whole path of a request, and a refactoring tool can rename a function everywhere at once.</p>
+<p>The difficulties appear as the program and the number of people grow. Each has a cause, and the cause tells you whether better structure can fix it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What gets hard</th>
+<th>Why</th>
+<th>Does structure help?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Changing one thing safely</td>
+<td>Unknown code depends on it</td>
+<td>Yes, mostly</td>
+</tr>
+<tr>
+<td>Build and test time</td>
+<td>Every change tests everything</td>
+<td>Partly: test what depends on the change</td>
+</tr>
+<tr>
+<td>Releasing</td>
+<td>All changes share one release</td>
+<td>Partly</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Every copy carries every part</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Containing faults</td>
+<td>One process, shared memory and threads</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Upgrading the language or a framework</td>
+<td>All code moves at once</td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<p><strong>Releasing</strong> deserves a number. Suppose, as an example, that each change has a 2% chance of breaking the release, and changes fail independently. A release with 10 changes is clean with probability 0.98¹⁰, about 82%. A release with 50 changes is clean with probability 0.98⁵⁰, about 36%. So roughly two releases in three are stopped or rolled back, and 49 good changes wait for the one bad one. Releasing more often makes each release smaller and helps a great deal. It does not remove the fact that everyone shares one queue.</p>
+<p><strong>Containing faults</strong> means this: a memory leak in the code that resizes product photos fills the memory of the whole process, and checkout dies with it. More copies do not help, because every copy has the leak.</p>
+<p><strong>Scaling</strong> means this: if image work needs a lot of processor time and checkout needs little, you still have to add whole copies. Each copy loads all five modules, with their memory and their database connections.</p>
+<p>The first row is a pure problem of structure. The rest of this chapter is about fixing it.</p>
+<h2 id="modules-and-information-hiding">Modules and information hiding</h2>
+<p>A <strong>module</strong> is a part of a program with a name, a responsibility and a boundary. In Python it is usually a package, meaning a folder of files. A folder alone is not a boundary.</p>
+<p>The boundary comes from a <strong>public interface</strong>: the small set of functions and types that other modules are allowed to use. Everything else is <strong>internal</strong>, and its owner may change it without asking anyone.</p>
+<p>Why hide things at all? Every detail that another module can see is a detail it can depend on, and then you cannot change it without changing that module too. David Parnas made this argument in 1972 in <a href="https://www.cse.sc.edu/~mgv/csce590f20/ParnasCriteria.pdf">a paper on how to divide systems into modules</a>. The common habit was to make one module for each step of the processing. He proposed something else: &quot;We propose instead that one begins with a list of difficult design decisions or design decisions which are likely to change. Each module is then designed to hide such a decision from the others.&quot; This idea is called <strong>information hiding</strong>.</p>
+<p>Take the stock module. Today it stores one number per product, &quot;free units&quot;. Next year the warehouse needs to track individual serial numbers. Compare two interfaces.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Leaks the decision: callers do the arithmetic on the column
+row = stock.get_row(sku)
+if row[&quot;free&quot;] &gt;= qty:
+    stock.set_free(sku, row[&quot;free&quot;] - qty)
+
+# Hides it: callers ask for what they need
+if not stock.reserve(sku, qty):
+    raise OutOfStock(sku)</code></pre></figure>
+<p>With the first interface, every caller knows that stock is a number that goes down. Each of them must change for serial numbers, and each of them can get the arithmetic wrong. With the second, only the inside of <code>reserve</code> changes.</p>
+<p>Python has no private modules that the language enforces. A leading underscore is a <a href="https://docs.python.org/3/tutorial/classes.html#private-variables">convention, not a lock</a>. So a project has to choose a rule and check it. This chapter uses one rule: <strong>from outside, a module may be imported only through its <code>api</code> submodule</strong>, for example <code>shop.stock.api</code>.</p>
+<p>A good interface is small and speaks about the business, not about storage: <code>reserve</code>, <code>release</code>, <code>free_units</code>. An interface with forty functions, most of which read and write single fields, hides almost nothing.</p>
+<h2 id="coupling-and-cohesion">Coupling and cohesion</h2>
+<p><strong>Coupling</strong> is how much one part depends on another: how likely it is that a change in one forces a change in the other. You cannot have none. Modules that share nothing do not form a program. The aim is to keep the coupling <strong>visible, small and pointed at things that rarely change</strong>.</p>
+<p>These are the common kinds, roughly from worst to mildest.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Example in the shop</th>
+<th>Safer form</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Internal</td>
+<td>Orders changes <code>stock.store.FREE</code> itself</td>
+<td>Call <code>stock.reserve()</code></td>
+</tr>
+<tr>
+<td>Shared data</td>
+<td>Orders and stock both write <code>stock_items</code></td>
+<td>One owner per table</td>
+</tr>
+<tr>
+<td>Control</td>
+<td><code>notify(order, is_refund=True)</code></td>
+<td>Two functions, two names</td>
+</tr>
+<tr>
+<td>Whole record</td>
+<td>Shipping receives the whole <code>Order</code></td>
+<td>Pass order id and address</td>
+</tr>
+<tr>
+<td>Data</td>
+<td><code>reserve(sku, qty)</code></td>
+<td>This is the goal</td>
+</tr>
+</tbody></table></div>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Control coupling: the caller steers the insides of the callee
+def notify(order, is_refund, is_gift, skip_email):
+    ...
+
+# Whole record: shipping now depends on every field of Order
+def create_parcel(order: Order): ...
+
+# Data coupling: shipping depends on exactly what it uses
+def create_parcel(order_id: str, address: Address): ...</code></pre></figure>
+<p><strong>Control coupling</strong> is bad because the caller must know which branches exist inside the function. Each new flag multiplies the cases that someone has to test.</p>
+<p>Two kinds of coupling do not show up as an import at all.</p>
+<ul>
+<li><strong>Coupling through meaning.</strong> Orders sends <code>900</code> and payments reads it as 900 cents, but a new caller sends 900 dollars. The types match and the program is wrong.</li>
+<li><strong>Coupling in time.</strong> One part needs the other to be working right now. <a href="../async-communication/#what-a-call-ties-together">Asynchronous Communication</a> covers this between services.</li>
+</ul>
+<h3 id="coupling-through-shared-tables">Coupling through shared tables</h3>
+<p>The database is the easiest place to couple modules without noticing.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>-- Inside the orders module
+SELECT o.id, o.qty, s.free, p.name
+FROM orders_orders o
+JOIN stock_items s ON s.sku = o.sku
+JOIN catalogue_products p ON p.sku = o.sku;</code></pre></figure>
+<p>This query is short and fast. It also means that stock cannot rename <code>free</code>, split its table or move to serial numbers without breaking the orders screen. The database is now a second public interface that nobody designed, made of every column of every table.</p>
+<p>The fix is a rule: <strong>each table has one owning module, and only that module reads or writes it.</strong> A name prefix such as <code>stock_</code> or one database schema per module makes the owner visible. Other modules ask through the interface. The join above becomes three steps: orders loads its rows, asks stock for the free units of those products in one call, asks catalogue for the names in one call, and combines them. Ask for all products at once. One call per row turns 50 orders into 100 extra queries.</p>
+<p>That is more code and often more queries than the join. It is the price of being able to change the stock table. For a heavy report across modules, a common compromise is a read-only database view that each owner publishes and promises to keep stable. Such a view is part of the module&#39;s public interface.</p>
+<h3 id="cohesion">Cohesion</h3>
+<p><strong>Cohesion</strong> is how strongly the things inside one module belong together. High cohesion means they change for the same reasons. It is the other half of the same goal: put together what changes together, and separate what does not.</p>
+<p>A practical test is to look at recent changes. If adding gift wrapping means editing orders, shipping and payments, and this happens for most features, the boundaries cut across the way the business actually changes. <a href="../ddd/">Domain-Driven Design</a> gives better tools for finding boundaries that match.</p>
+<h2 id="dependency-direction-and-cycles">Dependency direction and cycles</h2>
+<p>Module A <strong>depends on</strong> module B when A&#39;s code needs B&#39;s code: it imports it, names its types or calls its functions. Then a change in B&#39;s interface can break A, and A cannot be tested without B or a stand-in.</p>
+<p>Direction matters. Stock should not need to know that orders exist. Stock is simple and many things may need it, while the rules for orders change often. Dependencies should point from the parts that change often towards the parts that change rarely.</p>
+<p>Here an arrow means &quot;depends on&quot;, and it is the only meaning in this diagram.</p>
+<ol>
+<li>Orders uses catalogue for prices, stock to reserve units and payments to ask for money.</li>
+<li>Those three depend on no other module. Each can be tested alone.</li>
+<li>Shipping depends on orders, because it reacts to orders being placed. Orders does not know that shipping exists.</li>
+</ol>
+<p>A <strong>dependency cycle</strong> is a path that leads back to where it started: orders depends on stock, and stock depends on orders. Then neither can be understood, tested or later moved alone. They are one module with two names. In Python a cycle between files can also fail at start-up with an import error that depends on which file was loaded first.</p>
+<p>Cycles usually arrive for a good local reason: &quot;when stock runs out, stock should cancel the waiting orders&quot;. There are three usual ways to remove one.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>What changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Return a result</td>
+<td><code>reserve</code> answers &quot;no&quot;, and orders decides what to cancel</td>
+</tr>
+<tr>
+<td>Publish an event</td>
+<td>Stock announces &quot;out of stock&quot;, and listeners depend on stock</td>
+</tr>
+<tr>
+<td>Pass the behaviour in</td>
+<td>Stock accepts a function to call, and names no module</td>
+</tr>
+</tbody></table></div>
+<p>The third is the seed of <a href="../hexagonal-clean/">dependency inversion</a>, the subject of the next chapter. The second needs care: an event removes the import from stock to orders, but orders still has to understand the event, and the flow is now harder to follow.</p>
+<h2 id="layers-or-features">Layers or features</h2>
+<p>There are two common ways to arrange the folders of a program.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Layered (by technical role)     Feature-based (by business area)
+
+shop/                           shop/
+  web/       orders.py            orders/    api.py web.py
+             stock.py                        rules.py store.py
+  services/  orders.py            stock/     api.py web.py
+             stock.py                        rules.py store.py
+  database/  orders.py            shipping/  api.py web.py
+             stock.py                        rules.py store.py</code></pre></figure>
+<p>In a <strong>layered</strong> structure, code is grouped by what it does technically, and each layer may use the one below. It is easy to learn and suits a small program. Its boundaries run sideways. A feature such as gift wrapping touches every folder, and nothing stops <code>services/orders.py</code> from using <code>database/stock.py</code>.</p>
+<p>In a <strong>feature-based</strong> structure, code is grouped by business area, and each area can have layers inside it. A feature usually stays in one folder, and the folder matches something a team can own.</p>
+<p>The two are not opposites. Martin Fowler writes that once a layer gets too big, <a href="https://martinfowler.com/bliki/PresentationDomainDataLayering.html">you should split the top level into &quot;domain oriented modules which are internally layered&quot;</a>.</p>
+<h2 id="calls-events-and-transactions-between-modules">Calls, events and transactions between modules</h2>
+<p>Modules can talk in two ways, both inside one process.</p>
+<p>With a <strong>call</strong>, orders uses a function in payments&#39; interface and gets an answer. The flow is easy to read, and errors come straight back.</p>
+<p>With an <strong>in-process event</strong>, orders announces &quot;order placed&quot; to a small dispatcher, and the dispatcher calls every function that asked to hear it. Orders does not name shipping. <a href="../event-driven/">Event-Driven Architecture</a> taught events between services. Inside one process the difference is important: <strong>the dispatcher is just a list of functions in memory</strong>. Nothing is saved, nothing is retried, and if the process stops, a pending event is gone.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Use a call when</th>
+<th>Use an event when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The caller needs the answer</td>
+<td>The caller does not care who listens</td>
+</tr>
+<tr>
+<td>The step must succeed for the action to succeed</td>
+<td>The step may happen a little later</td>
+</tr>
+<tr>
+<td>There is one receiver with a clear owner</td>
+<td>Several modules react, and more may follow</td>
+</tr>
+</tbody></table></div>
+<h3 id="one-transaction-and-the-price-later">One transaction, and the price later</h3>
+<p>Placing an order writes three things: a reservation in stock, a row in orders and a payment request in payments. In a modular monolith all three can go in one database transaction. Either all happen or none.</p>
+<p>To do this, the module that handles the use case opens the transaction and passes the connection to the others. Each module still writes only its own tables.</p>
+<p>A transaction protects <strong>the database only</strong>. It cannot take back an email, or a charge sent to a card provider. So payments records that money is wanted, and a worker makes the charge after the commit, with an <a href="../delivery-idempotency/">idempotency key</a> so that trying again is safe.</p>
+<p>The price appears if you later move payments into its own service with its own database. The transaction cannot follow it. You then need an <a href="../outbox-sagas/">outbox and a saga</a>, with states such as &quot;payment pending&quot; that customers can see. Every place where modules share a transaction is a future piece of that work. Keep a list of them. It costs little and it is the most honest estimate of what a split would cost.</p>
+<h2 id="build-it">Build it</h2>
+<p>Three programs, each using only the standard library.</p>
+<h3 id="one-transaction-across-three-modules">One transaction across three modules</h3>
+<p>Save this as <code>one_transaction.py</code>. It places an order through three modules. It stops the work after each step, once with a single transaction around all three and once with each step committing alone.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;One shop, several modules, one database and one transaction.&quot;&quot;&quot;
+import os
+import sqlite3
+import tempfile
+
+
+class Crash(Exception):
+    &quot;&quot;&quot;Stands for the process dying at this line.&quot;&quot;&quot;
+
+
+# Each module owns the tables that start with its name.
+def stock_reserve(db, sku, qty):
+    done = db.execute(
+        &quot;UPDATE stock_items SET free = free - ? &quot;
+        &quot;WHERE sku = ? AND free &gt;= ?&quot;, (qty, sku, qty))
+    return done.rowcount == 1
+
+
+def payments_request(db, order_id, cents):
+    db.execute(&quot;INSERT INTO payments_requests VALUES (?, ?)&quot;,
+               (order_id, cents))
+
+
+def orders_create(db, order_id, sku, qty):
+    db.execute(&quot;INSERT INTO orders_orders VALUES (?, ?, ?)&quot;,
+               (order_id, sku, qty))
+
+
+def connect(path):
+    return sqlite3.connect(path, timeout=5, autocommit=True)
+
+
+def new_shop(folder, free):
+    path = os.path.join(folder, &quot;shop.db&quot;)
+    if os.path.exists(path):
+        os.remove(path)
+    db = connect(path)
+    db.executescript(&quot;&quot;&quot;
+        CREATE TABLE stock_items (sku TEXT PRIMARY KEY, free INT);
+        CREATE TABLE orders_orders (id TEXT, sku TEXT, qty INT);
+        CREATE TABLE payments_requests (order_id TEXT, cents INT);
+    &quot;&quot;&quot;)
+    db.execute(&quot;INSERT INTO stock_items VALUES ('mug', ?)&quot;, (free,))
+    db.close()
+    return path
+
+
+def place_order(db, order_id, one_transaction, crash_after=0):
+    steps = [
+        lambda: stock_reserve(db, &quot;mug&quot;, 1),
+        lambda: orders_create(db, order_id, &quot;mug&quot;, 1),
+        lambda: payments_request(db, order_id, 900),
+    ]
+    if one_transaction:
+        db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    try:
+        for number, step in enumerate(steps, start=1):
+            if step() is False:
+                raise ValueError(&quot;out of stock&quot;)
+            if number == crash_after:
+                raise Crash()
+        if one_transaction:
+            db.execute(&quot;COMMIT&quot;)
+    except BaseException:
+        if one_transaction:
+            db.execute(&quot;ROLLBACK&quot;)
+        raise
+
+
+def state(path):
+    db = connect(path)
+    free = db.execute(&quot;SELECT free FROM stock_items&quot;).fetchone()[0]
+    count = &quot;SELECT count(*) FROM &quot;
+    orders = db.execute(count + &quot;orders_orders&quot;).fetchone()
+    pays = db.execute(count + &quot;payments_requests&quot;).fetchone()
+    db.close()
+    return (f&quot;free={free} orders={orders[0]} &quot;
+            f&quot;payment requests={pays[0]}&quot;)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    for one_transaction in (True, False):
+        print(&quot;ONE TRANSACTION&quot; if one_transaction
+              else &quot;EACH STEP COMMITS ON ITS OWN&quot;)
+        for crash_after in (1, 2, 3):
+            path = new_shop(folder, free=5)
+            db = connect(path)
+            try:
+                place_order(db, &quot;o1&quot;, one_transaction, crash_after)
+            except Crash:
+                pass
+            db.close()
+            print(f&quot;  crash after step {crash_after}: {state(path)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ONE TRANSACTION
+  crash after step 1: free=5 orders=0 payment requests=0
+  crash after step 2: free=5 orders=0 payment requests=0
+  crash after step 3: free=5 orders=0 payment requests=0
+EACH STEP COMMITS ON ITS OWN
+  crash after step 1: free=4 orders=0 payment requests=0
+  crash after step 2: free=4 orders=1 payment requests=0
+  crash after step 3: free=4 orders=1 payment requests=1</code></pre></figure>
+<p><strong>One transaction.</strong> Wherever the crash happens, the database looks as if the order was never started.</p>
+<p><strong>Each step on its own.</strong> After a crash at step 1 a unit is reserved for an order that does not exist. After step 2 there is an order that nobody will be asked to pay for. These are the states that a split system must handle on purpose.</p>
+<p>The <code>UPDATE</code> in <code>stock_reserve</code> tests and changes in one step (<code>WHERE free &gt;= ?</code>). If a module reads the stock first and writes later, two buyers can both get the last unit, even with a transaction around the write. A transaction does not protect a decision taken outside it, and <a href="../isolation-locking/">isolation levels</a> decide what it protects inside.</p>
+<p>A raised exception stands in for a crash in this program. The next one kills a real process.</p>
+<h3 id="what-an-in-process-event-can-lose">What an in-process event can lose</h3>
+<p>Save this as <code>events.py</code>. Orders publishes &quot;order placed&quot; and shipping creates a parcel. The program tries publishing inside the transaction and after the commit, each with a working handler, a handler with a bug and a process that dies while handling.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;In-process events: what each way of publishing can lose.&quot;&quot;&quot;
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+handlers = []  # functions that want to hear about a placed order
+
+
+def publish(db, order_id):
+    for handler in handlers:
+        handler(db, order_id)
+
+
+def shipping_on_order(db, order_id):
+    db.execute(&quot;INSERT INTO shipping_parcels VALUES (?)&quot;, (order_id,))
+
+
+def shipping_broken(db, order_id):
+    raise RuntimeError(&quot;bug in the shipping module&quot;)
+
+
+def shipping_dies(db, order_id):
+    os._exit(1)  # the process stops here: no cleanup, no retry
+
+
+def place_order(db, order_id, inside):
+    db.execute(&quot;BEGIN&quot;)
+    try:
+        db.execute(&quot;INSERT INTO orders_orders VALUES (?)&quot;,
+                   (order_id,))
+        if inside:
+            publish(db, order_id)
+        db.execute(&quot;COMMIT&quot;)
+    except Exception:
+        db.execute(&quot;ROLLBACK&quot;)
+        raise
+    if not inside:
+        publish(db, order_id)
+
+
+def connect(path):
+    return sqlite3.connect(path, autocommit=True)
+
+
+def run_child(path, mode, handler_name):
+    handlers.append(globals()[handler_name])
+    try:
+        place_order(connect(path), &quot;o1&quot;, mode == &quot;inside&quot;)
+    except RuntimeError as error:
+        print(f&quot;  the buyer sees an error: {error}&quot;, flush=True)
+
+
+def scenario(folder, title, mode, handler_name):
+    path = os.path.join(folder, &quot;shop.db&quot;)
+    if os.path.exists(path):
+        os.remove(path)
+    db = connect(path)
+    db.execute(&quot;CREATE TABLE orders_orders (id TEXT)&quot;)
+    db.execute(&quot;CREATE TABLE shipping_parcels (order_id TEXT)&quot;)
+    db.close()
+    print(title, flush=True)
+    child = subprocess.run(
+        [sys.executable, __file__, path, mode, handler_name])
+    db = connect(path)
+    orders = db.execute(&quot;SELECT count(*) FROM orders_orders&quot;)
+    parcels = db.execute(&quot;SELECT count(*) FROM shipping_parcels&quot;)
+    died = &quot; (process died)&quot; if child.returncode else &quot;&quot;
+    print(f&quot;  orders={orders.fetchone()[0]} &quot;
+          f&quot;parcels={parcels.fetchone()[0]}{died}&quot;)
+    db.close()
+
+
+if len(sys.argv) &gt; 1:
+    run_child(*sys.argv[1:])
+else:
+    with tempfile.TemporaryDirectory() as folder:
+        for mode in (&quot;inside&quot;, &quot;after&quot;):
+            where = f&quot;published {mode} the transaction&quot; if (
+                mode == &quot;inside&quot;) else &quot;published after the commit&quot;
+            for label, handler in (
+                    (&quot;handler works&quot;, &quot;shipping_on_order&quot;),
+                    (&quot;handler has a bug&quot;, &quot;shipping_broken&quot;),
+                    (&quot;process dies in handler&quot;, &quot;shipping_dies&quot;)):
+                scenario(folder, f&quot;{where}, {label}&quot;, mode, handler)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>published inside the transaction, handler works
+  orders=1 parcels=1
+published inside the transaction, handler has a bug
+  the buyer sees an error: bug in the shipping module
+  orders=0 parcels=0
+published inside the transaction, process dies in handler
+  orders=0 parcels=0 (process died)
+published after the commit, handler works
+  orders=1 parcels=1
+published after the commit, handler has a bug
+  the buyer sees an error: bug in the shipping module
+  orders=1 parcels=0
+published after the commit, process dies in handler
+  orders=1 parcels=0 (process died)</code></pre></figure>
+<p><strong>Inside the transaction</strong>, the order and the parcel succeed or fail together. That is consistent, but a bug in shipping now stops the shop from selling. It only works because the handler writes to the same database through the same connection. A handler that sends an email inside the transaction has sent it even if the transaction rolls back.</p>
+<p><strong>After the commit</strong>, shipping cannot block a sale. But the last two cases leave an order with no parcel, and nothing will ever retry. The buyer with the bug sees an error although the order exists, and may order again.</p>
+<p>If the reaction must happen, record the event in a table in the same transaction and have a worker process it until it succeeds. That is the <a href="../outbox-sagas/#the-transactional-outbox">outbox</a> pattern, and it is useful inside a monolith too.</p>
+<h3 id="a-boundary-checker">A boundary checker</h3>
+<p>Save this as <code>check_boundaries.py</code>. It writes a small copy of the shop into a temporary folder, then reads every file with Python&#39;s <code>ast</code> module, which turns source code into a tree without running it. It reports imports that skip a public interface, imports that are not allowed, and cycles. Then it tries twelve ways for orders to reach into stock. The column <code>runs</code> shows whether Python itself accepts each one.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Fail on forbidden imports and on cycles between modules.&quot;&quot;&quot;
+import ast
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+# Which modules each module may use. Missing means &quot;may not&quot;.
+ALLOWED = {
+    &quot;catalogue&quot;: set(),
+    &quot;stock&quot;: set(),
+    &quot;payments&quot;: set(),
+    &quot;shipping&quot;: {&quot;orders&quot;},
+    &quot;orders&quot;: {&quot;catalogue&quot;, &quot;stock&quot;, &quot;payments&quot;},
+    &quot;main&quot;: {&quot;catalogue&quot;, &quot;stock&quot;, &quot;payments&quot;, &quot;shipping&quot;, &quot;orders&quot;},
+}
+
+
+def module_name(path, root):
+    parts = list(path.relative_to(root).with_suffix(&quot;&quot;).parts)
+    if parts[-1] == &quot;__init__&quot;:
+        parts.pop()
+    return &quot;.&quot;.join(parts)
+
+
+def imported_names(path, root, known):
+    &quot;&quot;&quot;Yield (line, full dotted name) for every import statement.&quot;&quot;&quot;
+    tree = ast.parse(path.read_text(encoding=&quot;utf-8&quot;), str(path))
+    package = module_name(path, root).split(&quot;.&quot;)
+    if path.name != &quot;__init__.py&quot;:
+        package.pop()
+    for node in ast.walk(tree):  # also finds imports inside functions
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            base = []
+            if node.level:  # relative: 1 dot is this package
+                base = package[:len(package) - (node.level - 1)]
+            if node.module:
+                base = base + node.module.split(&quot;.&quot;)
+            for alias in node.names:
+                longer = &quot;.&quot;.join(base + [alias.name])
+                # &quot;from a import b&quot;: b may be a module or a plain name
+                yield node.lineno, (
+                    longer if longer in known else &quot;.&quot;.join(base))
+
+
+def find_cycle(graph):
+    done, path = set(), []
+
+    def visit(node):
+        if node in path:
+            return path[path.index(node):] + [node]
+        if node not in done:
+            path.append(node)
+            for other in sorted(graph.get(node, ())):
+                if cycle := visit(other):
+                    return cycle
+            path.pop()
+            done.add(node)
+        return None
+
+    for node in sorted(graph):
+        if cycle := visit(node):
+            return cycle
+    return None
+
+
+def check(root):
+    files = sorted(root.glob(&quot;shop/**/*.py&quot;))
+    known = {module_name(f, root) for f in files}
+    problems, graph = [], {}
+    if not files:
+        return [&quot;no files found: is the path right?&quot;]
+    for path in files:
+        parts = module_name(path, root).split(&quot;.&quot;)
+        source = parts[1] if len(parts) &gt; 1 else None
+        where = path.relative_to(root).as_posix()
+        for line, name in imported_names(path, root, known):
+            target = name.split(&quot;.&quot;)
+            if target[0] != &quot;shop&quot;:
+                continue  # standard library or third party
+            other = target[1] if len(target) &gt; 1 else None
+            if other is not None and other == source:
+                continue  # a module may import its own files
+            if target[1:] != [other, &quot;api&quot;] or other not in ALLOWED:
+                problems.append(f&quot;{where}:{line} imports {name}, &quot;
+                                &quot;which is not a public interface&quot;)
+            if source in ALLOWED and other in ALLOWED:
+                graph.setdefault(source, set()).add(other)
+                if other not in ALLOWED[source]:
+                    problems.append(f&quot;{where}:{line} {source} &quot;
+                                    f&quot;may not use {other}&quot;)
+        if source is not None and source not in ALLOWED:
+            problems.append(f&quot;{where}: '{source}' is not a module&quot;)
+    if cycle := find_cycle(graph):
+        problems.append(&quot;cycle: &quot; + &quot; -&gt; &quot;.join(cycle))
+    return sorted(set(problems))
+
+
+FILES = {
+    &quot;shop/__init__.py&quot;: &quot;&quot;,
+    &quot;shop/main.py&quot;: &quot;from shop.orders import api\n&quot;,
+    &quot;shop/stock/__init__.py&quot;: &quot;&quot;,
+    &quot;shop/stock/store.py&quot;: &quot;FREE = {'mug': 5}\n&quot;,
+    &quot;shop/stock/api.py&quot;: (
+        &quot;from . import store\n\n\n&quot;
+        &quot;def free(sku):\n    return store.FREE[sku]\n&quot;),
+    &quot;shop/orders/__init__.py&quot;: &quot;&quot;,
+    &quot;shop/orders/api.py&quot;: (
+        &quot;from shop.stock import api as stock\n\n\n&quot;
+        &quot;def can_sell(sku):\n    return stock.free(sku) &gt; 0\n&quot;),
+}
+for empty in (&quot;catalogue&quot;, &quot;payments&quot;, &quot;shipping&quot;):
+    FILES[f&quot;shop/{empty}/__init__.py&quot;] = &quot;&quot;
+    FILES[f&quot;shop/{empty}/api.py&quot;] = &quot;&quot;
+
+# Ways for orders to reach into stock. Each replaces one file.
+ATTEMPTS = [
+    &quot;import shop.stock.store&quot;,
+    &quot;import shop.stock.store as s&quot;,
+    &quot;from shop.stock import store&quot;,
+    &quot;from shop.stock.store import FREE&quot;,
+    &quot;from ..stock import store&quot;,
+    &quot;from ..stock.store import FREE&quot;,
+    &quot;from shop import stock&quot;,
+    &quot;def f():\n    from shop.stock import store  # in a function&quot;,
+    &quot;import importlib\n&quot;
+    &quot;s = importlib.import_module('shop.stock.store')&quot;,
+    &quot;s = __import__('shop.stock.store')&quot;,
+    &quot;from shop.stock import api\napi.store.FREE['mug'] = 0&quot;,
+    &quot;SQL = 'UPDATE stock_items SET free = 0'&quot;,
+]
+
+
+def write(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding=&quot;utf-8&quot;)
+
+
+def runs(root, name):
+    code = (&quot;import sys; sys.path.insert(0, sys.argv[1]); &quot;
+            f&quot;import {name}&quot;)
+    done = subprocess.run(
+        [sys.executable, &quot;-B&quot;, &quot;-c&quot;, code, str(root)],
+        capture_output=True)
+    return done.returncode == 0
+
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    write(root, FILES)
+    print(&quot;clean shop:&quot;, check(root) or &quot;no problems&quot;)
+
+    print(&quot;\nOne way at a time, in shop/orders/sneaky.py&quot;)
+    sneaky = root / &quot;shop/orders/sneaky.py&quot;
+    for attempt in ATTEMPTS:
+        sneaky.write_text(attempt + &quot;\n&quot;, encoding=&quot;utf-8&quot;)
+        verdict = &quot;caught&quot; if check(root) else &quot;MISSED&quot;
+        works = runs(root, &quot;shop.orders.sneaky&quot;)
+        shown = attempt.strip().splitlines()[-1].strip()
+        ran = &quot;yes&quot; if works else &quot;no &quot;
+        print(f&quot;  {verdict}  runs={ran}  {shown}&quot;)
+    sneaky.unlink()
+
+    print(&quot;\nstock starts to call orders:&quot;)
+    back = &quot;\n\ndef notify():\n    from shop.orders import api\n&quot;
+    api = &quot;shop/stock/api.py&quot;
+    write(root, {api: FILES[api] + back})
+    for problem in check(root):
+        print(&quot; &quot;, problem)
+    sys.exit(0)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>clean shop: no problems
+
+One way at a time, in shop/orders/sneaky.py
+  caught  runs=yes  import shop.stock.store
+  caught  runs=yes  import shop.stock.store as s
+  caught  runs=yes  from shop.stock import store
+  caught  runs=yes  from shop.stock.store import FREE
+  caught  runs=yes  from ..stock import store
+  caught  runs=yes  from ..stock.store import FREE
+  caught  runs=yes  from shop import stock
+  caught  runs=yes  from shop.stock import store  # in a function
+  MISSED  runs=yes  s = importlib.import_module('shop.stock.store')
+  MISSED  runs=yes  s = __import__('shop.stock.store')
+  MISSED  runs=yes  api.store.FREE['mug'] = 0
+  MISSED  runs=yes  SQL = 'UPDATE stock_items SET free = 0'
+
+stock starts to call orders:
+  cycle: orders -&gt; stock -&gt; orders
+  shop/stock/api.py:9 stock may not use orders</code></pre></figure>
+<p>Three details make the difference between a check and a false sense of safety.</p>
+<ol>
+<li><code>from shop import stock</code> and <code>from shop.stock import store</code> look alike. In the syntax tree both are &quot;from X import name&quot;. The checker asks whether <code>X.name</code> is a module of the project, and if so treats that as the real target.</li>
+<li>Relative imports arrive as a number of dots (<code>level</code>) and a partial name. The <a href="https://docs.python.org/3/library/ast.html#ast.ImportFrom"><code>ast</code> documentation</a> says that level 0 means an absolute import. The checker rebuilds the full name from the file&#39;s own package.</li>
+<li><code>ast.walk</code> visits the whole tree, so an import hidden inside a function is found.</li>
+</ol>
+<p>Now the four misses, which all run happily.</p>
+<ul>
+<li><code>importlib.import_module</code> and <code>__import__</code> take a <strong>string</strong>. The checker looks only at import statements. A string can also be assembled while the program runs, and then no reading of the source can know it.</li>
+<li><code>api.store.FREE</code> uses a <strong>legal import</strong> and then walks further. <code>shop.stock.api</code> imports <code>store</code> for its own use, and Python makes that name visible as an attribute.</li>
+<li>The SQL statement is <strong>just text</strong> to Python.</li>
+</ul>
+<p>So state what the check guarantees: no <code>import</code> or <code>from</code> statement crosses a boundary in the wrong way. It does not guarantee that no module touches another&#39;s internals. Run it in your automated build so that a failing check blocks the change. A rule that runs only on a developer&#39;s machine will be skipped.</p>
+<p>To adopt such a check in an old program, do not fix thousands of violations first. Record the existing ones in a file, fail only on new ones, and shrink the file over time.</p>
+<h3 id="table-ownership-needs-its-own-check">Table ownership needs its own check</h3>
+<p>The import checker cannot read SQL, so table ownership needs a different guard. One option is the database itself. In PostgreSQL, <a href="https://www.postgresql.org/docs/current/ddl-schemas.html">users cannot by default access objects in schemas they do not own</a>, so a schema and a login per module makes a forbidden query fail. The catch is that such a permission belongs to the login or role of a connection, while a shared transaction lives on one connection. Strict separation by role and easy cross-module transactions pull in opposite directions.</p>
+<p>A lighter option is a test that records which tables each module&#39;s code touches and fails on a foreign one. Whichever you choose, try it with a query that should be refused. A guard that has never rejected anything may not be switched on.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The shop team receives four requests. Here is how each is decided.</p>
+<p><strong>1. Show &quot;only 3 left&quot; on the product page.</strong> Catalogue needs a number that stock owns. A direct join is the quick way. The team adds <code>free_units(skus)</code> to stock&#39;s interface instead, taking a list, so that a page of 24 products costs one call and one query and not 24. Catalogue now depends on stock. Stock does not depend on catalogue, so no cycle appears. The allowed list gains one line, and that line is reviewed like any design change.</p>
+<p><strong>2. Email the customer when an order ships.</strong> Shipping knows when. Sending mail is slow and can fail, and a parcel must not be held back because the mail server is down. So shipping records a &quot;parcel sent&quot; event in a table in its own transaction, and a worker sends the mail and retries. A retry can send the same mail twice, which is better than none. A plain in-process event would lose mails at every restart.</p>
+<p><strong>3. Cancel unpaid orders after 30 minutes and free the stock.</strong> Orders owns the rule. A scheduled job in orders finds them, and in one transaction marks each order cancelled and calls <code>stock.release</code>. The update must test again that the order is still unpaid, because a payment can arrive between the search and the change. If a charge is already on its way to the card provider, a cancelled order may still need a refund. Stock learns nothing about orders, payments or half hours.</p>
+<p><strong>4. A sales report across all five modules.</strong> It needs names, quantities, payments and delivery times. Fetching it all through five interfaces means a lot of code and slow loops. The team lets each module publish one read-only view and builds the report on the views.</p>
+<p>The pattern is the same each time: ask who <strong>owns the rule</strong>, call through the owner&#39;s interface, and write down the exception when you make one.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unstructured monolith</td>
+<td>Speed at the very start</td>
+<td>Every change can break anything</td>
+<td>Prototypes, throwaway tools</td>
+</tr>
+<tr>
+<td>Layered monolith</td>
+<td>Simple to learn</td>
+<td>Features spread over all layers</td>
+<td>Small programs, one team</td>
+</tr>
+<tr>
+<td>Modular monolith</td>
+<td>Clear owners, one deployment</td>
+<td>Discipline, extra interface code</td>
+<td>Most growing products</td>
+</tr>
+<tr>
+<td>Separate services</td>
+<td>Independent release, scaling, faults</td>
+<td>Network failures, no shared transaction</td>
+<td>Needs a modular design first</td>
+</tr>
+</tbody></table></div>
+<p><strong>Boundaries cost something.</strong> An interface is more code than a direct access. Data is copied or fetched in two steps. A wrong boundary is worse than none, because every feature now has to cross it. With two developers and a product that changes direction every month, a few folders and no rules may be the right choice. Add rules when changes start to surprise people.</p>
+<h3 id="when-a-modular-monolith-is-not-enough">When a modular monolith is not enough</h3>
+<p>Structure fixes problems of <strong>knowing</strong>. It cannot fix problems of <strong>running</strong>. Consider a separate service when you can point to one of these.</p>
+<ul>
+<li>One part needs very different resources, such as video processing on special hardware, and paying for it in every copy is expensive.</li>
+<li>One part must keep working when the rest fails, or must not be able to take the rest down.</li>
+<li>Many teams are blocked by the shared release even after releases are frequent and automated.</li>
+<li>One part needs another language or runtime, or must be kept apart for security or legal reasons.</li>
+</ul>
+<p>Try the cheaper step first. A slow job can move to a <a href="../message-queues/">worker</a> built from the same code. A read-heavy screen may need only a <a href="../caching-basics/">cache</a> or a <a href="../replication/">read replica</a>. A noisy feature can run on its own set of copies of the same monolith, with the load balancer sending only its requests there.</p>
+<p>When a part does need to leave, a modular monolith is the best starting point. Its interface becomes the service&#39;s API, its tables are already its own, and your list of shared transactions says what must become a saga. It is still real work: calls gain timeouts and failures, and data must be moved while the shop keeps running. <a href="../strangler/">The strangler pattern</a> covers how to move a piece at a time, and <a href="../microservices/">Microservices</a> covers the shape you would move to.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Shopify</strong> reported in 2020 that its main monolith had <a href="https://shopify.engineering/shopify-monolith">over 2.8 million lines of Ruby and 37 components</a>, and that it used a tool called Packwerk to check references between them in the automated build. The same post says that almost no component yet had a complete, strong boundary. Packwerk <a href="https://github.com/Shopify/packwerk">reads references to constants</a>, such as class names, so method calls and objects passed around are outside what it sees. It records existing violations in <a href="https://github.com/Shopify/packwerk/blob/main/USAGE.md">todo files</a> to be worked off over time.</p>
+<p>In 2024 Shopify published <a href="https://shopify.engineering/a-packwerk-retrospective">a look back at Packwerk</a>. It reports that checking privacy had turned the tool into &quot;an API design tool&quot;, which was not its purpose, and that privacy checks were removed in version 3.0. The lesson is useful for any checker: a green result says the rule you wrote holds, not that the design is good.</p>
+<p><strong>Spring Modulith</strong> is a Java toolkit for this style. Its <a href="https://docs.spring.io/spring-modulith/reference/verification.html">verification step</a> rejects cycles between modules and references into another module&#39;s internal packages, and can also enforce a list of allowed dependencies. Its documentation on events describes the <a href="https://docs.spring.io/spring-modulith/reference/events.html">same loss as in <code>events.py</code></a>: a listener that runs after the transaction can fail or never start. Its answer is an event publication registry, a log written in the original transaction, from which unfinished publications can be resubmitted.</p>
+<p><strong>Python projects</strong> can use <a href="https://import-linter.readthedocs.io/en/stable/contract_types/">Import Linter</a> in place of a home-made script. It offers contract types for forbidden imports, layers, independent modules, private modules and cycles. Its forbidden contract <a href="https://import-linter.readthedocs.io/en/stable/contract_types/forbidden/">checks indirect imports by default</a> too, which the program above does not.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Folders called modules.</strong> Five folders that import each other freely are one module. Without a check, the structure decays one shortcut at a time.</p>
+<p><strong>A shared <code>common</code> package that grows.</strong> Business rules end up in it, everyone depends on it, and no one owns it. Allow only small, stable, business-free helpers, or duplicate a few lines.</p>
+<p><strong>Using events to hide a cycle.</strong> If orders waits for stock to answer by event, the two still depend on each other, and now no tool sees it.</p>
+<p><strong>Splitting into services to get boundaries.</strong> The tangle survives, with network calls in it: a <a href="../trade-offs/#the-two-shapes-compared">distributed monolith</a>.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-close-one-hole">1. Close one hole</h3>
+<p>In <code>check_boundaries.py</code>, make the checker catch <code>importlib.import_module(&quot;shop.stock.store&quot;)</code> and <code>__import__(&quot;shop.stock.store&quot;)</code>. Which hole stays open however much code you add?</p>
+<details><summary>Solution</summary><p>Add this branch to the loop in <code>imported_names</code>, after the <code>ImportFrom</code> branch.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>        elif isinstance(node, ast.Call):
+            called = (getattr(node.func, &quot;attr&quot;, None)
+                      or getattr(node.func, &quot;id&quot;, None))
+            names = (&quot;import_module&quot;, &quot;__import__&quot;)
+            if called in names and node.args:
+                first = node.args[0]
+                if isinstance(first, ast.Constant):
+                    yield node.lineno, str(first.value)</code></pre></figure>
+<p>Both attempts are now caught. A name built while the program runs, such as <code>&quot;shop.&quot; + module + &quot;.store&quot;</code>, is not a constant and stays invisible.</p>
+</details><h3 id="2-swallow-the-error">2. Swallow the error</h3>
+<p>A colleague dislikes that the buyer sees an error when shipping fails. In <code>events.py</code>, they wrap each handler call in <code>try</code> and ignore any exception. Predict the output for &quot;published inside the transaction, handler has a bug&quot;.</p>
+<details><summary>Solution</summary><p>It changes from <code>orders=0 parcels=0</code> with an error to <code>orders=1 parcels=0</code> with no error at all. The exception no longer reaches <code>place_order</code>, so it commits. Publishing inside the transaction has lost its one advantage, and nobody is told. A handler that had written half of its rows before failing would have that half committed too.</p>
+</details><h3 id="3-a-module-with-its-own-connection">3. A module with its own connection</h3>
+<p>In <code>one_transaction.py</code>, change <code>payments_request</code> so that it opens its own connection to the same file and inserts through that. Run <code>place_order</code> once with <code>one_transaction=True</code>. What happens, and what would a database server do?</p>
+<details><summary>Solution</summary><p>The transaction belongs to the first connection, which holds SQLite&#39;s write lock. The second connection waits for the 5-second timeout and fails with <code>database is locked</code>. The first transaction is then rolled back, so nothing is saved. Close the second connection in a <code>finally</code> block, or Windows cannot delete the file.</p>
+<p>A database server usually lets two connections write different tables at once, so the insert would commit on its own and survive a rollback of the order, with no error. A module that takes part in a transaction must use the connection it is given.</p>
+</details><h3 id="4-break-the-cycle">4. Break the cycle</h3>
+<p>Requirement: when stock of a product reaches zero, waiting orders for it must be flagged. Today <code>stock</code> imports <code>orders</code> to do this. Give a design with no cycle, and say what happens if the process dies.</p>
+<details><summary>Solution</summary><p>Either stock records an &quot;out of stock&quot; event in its own table inside the reserving transaction, and a worker in orders reads it through stock&#39;s interface and flags the orders. Or orders, which calls <code>reserve</code>, gets back &quot;that was the last one&quot; and flags the orders itself, in the same transaction.</p>
+<p>The second is simpler and atomic, if only orders reserves stock. If several modules reserve stock, the event is better, because only stock knows about all of them. With a stored event a crash delays the flag until the worker runs again.</p>
+</details><h3 id="5-read-the-history">5. Read the history</h3>
+<p>In the last 60 changes to the shop, orders was changed 30 times, shipping 20 times, and both in the same change 16 times. Catalogue was changed 25 times, and together with orders twice. What do these numbers suggest?</p>
+<details><summary>Solution</summary><p>16 of the 20 shipping changes (80%) also changed orders. Only 2 of the 25 catalogue changes (8%) did. Orders and shipping change together, so something that belongs to one boundary is probably spread across two, for example shipping receiving the whole order record. Look at what the 16 changes actually edited before moving code: a single large rename would inflate the number. Do not make them separate services while they behave like this.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>monolith</strong> is one unit of deployment. Its problems of <strong>knowing</strong> can be fixed with structure. Its problems of <strong>running</strong> (scaling, faults, shared releases) mostly cannot.</li>
+<li>A <strong>module</strong> has a small <strong>public interface</strong> and hides the decisions most likely to change. This is <strong>information hiding</strong>.</li>
+<li>Keep <strong>coupling</strong> small and visible, and <strong>cohesion</strong> high: put together what changes together.</li>
+<li><strong>Each table has one owner.</strong> Dependencies point one way, with <strong>no cycles</strong>.</li>
+<li>An automated <strong>boundary check</strong> keeps the structure from decaying, but sees only what it reads.</li>
+<li><strong>In-process events</strong> are not stored. <strong>One transaction</strong> across modules is simple now and becomes a saga after a split.</li>
+</ul>
+<p>This chapter drew boundaries between business areas. Inside one of them, the order rules are still tied to the database, the web framework and the card provider, so testing a rule means starting all three. How do you arrange one module so that its rules depend on none of them? That is the subject of <a href="../hexagonal-clean/">Hexagonal and Clean Architecture</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain what gets harder as a monolith grows, and which of it structure can fix</li><li>I can design a module interface that hides a decision likely to change</li><li>I can name the kind of coupling in a function signature or a shared table</li><li>I can find a dependency cycle and remove it without hiding it</li><li>I can write an import check and list what gets past it</li><li>I can say what an in-process event loses when the process dies</li><li>I can list which writes share a transaction and what a split would turn them into</li><li>I can give a concrete reason for or against extracting a service</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-restaurant-kitchen">A restaurant kitchen</a></li><li><a href="#the-monolith-and-what-gets-hard">The monolith, and what gets hard</a></li><li><a href="#modules-and-information-hiding">Modules and information hiding</a></li><li><a href="#coupling-and-cohesion">Coupling and cohesion</a></li><li><a href="#dependency-direction-and-cycles">Dependency direction and cycles</a></li><li><a href="#layers-or-features">Layers or features</a></li><li><a href="#calls-events-and-transactions-between-modules">Calls, events and transactions between modules</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

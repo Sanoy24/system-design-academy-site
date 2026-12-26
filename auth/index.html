@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication, Authorization, OAuth and JWT · System Design Academy</title>
+<meta name="description" content="Authentication and authorization, OAuth 2.0 and JWT, sessions and tokens. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Authentication, Authorization, OAuth and JWT">
+<meta property="og:description" content="Authentication and authorization, OAuth 2.0 and JWT, sessions and tokens. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/auth/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/auth/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Authentication, Authorization, OAuth and JWT","learningResourceType":"Chapter","teaches":["Authentication and authorization","OAuth 2.0 and JWT","sessions and tokens"],"url":"https://sanoy24.github.io/system-design-academy-site/auth/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="auth"><article class="page"><header class="ch-head"><p class="ch-part">Part 9: Reliability, Security and Observability</p><h1><span class="num">9.8</span> Authentication, Authorization, OAuth and JWT</h1><p class="ch-meta"><span>Builds on <a href="../security-basics/">Security Fundamentals and Encryption</a>, <a href="../api-gateways/">API Gateways and Backend-for-Frontend</a></span></p></header>
+<div class="prose"><p>A shop has a login page over <a href="../tls/">TLS</a> and stores no plain passwords. Then three things happen in one month. Accounts are taken over with passwords that customers also used elsewhere. A support tool keeps working for a dismissed employee for an hour after the account was disabled. A partner&#39;s integration turns out to be able to read every customer&#39;s orders, because it was given the same kind of token as the shop&#39;s own app.</p>
+<p>Each failure is a different question answered badly: <strong>who are you, how do we keep knowing that on the next request, what may you do, and how do we take it back?</strong> </p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Store passwords so that a stolen table is slow and expensive to use, and explain what multi-factor and passkeys add.</li>
+<li>Run a session safely, and defend it against fixation and CSRF.</li>
+<li>Verify a JSON Web Token correctly and rotate the keys that sign it.</li>
+<li>Choose token lifetimes and a way to revoke, and state the exposure window in numbers.</li>
+<li>Walk through the OAuth authorization code flow with PKCE, and say where OpenID Connect differs.</li>
+<li>Choose between roles, attributes and relationships, and put the check where it cannot be skipped.</li>
+</ul>
+<p>You need <a href="../security-basics/">security fundamentals</a> and <a href="../api-gateways/">API gateways</a>, which introduced tokens and claims.</p>
+<h2 id="an-everyday-comparison">An everyday comparison</h2>
+<p>A hotel checks your passport once, at the desk. That is <strong>authentication</strong>: establishing who you are. It then gives you a key card. The card opens your room and the gym, not other rooms: that is <strong>authorisation</strong>, deciding what you may do. It stops working on your departure day, and the desk can cancel a lost card.</p>
+<p>The comparison fails in one important way. A door can tell the desk&#39;s cards from a photograph of one. A server receives only bytes. Whoever copies the bytes of your token is, to the server, you.</p>
+<p>Failed authentication gets HTTP status 401 (despite its name, &quot;Unauthorized&quot;). A known caller who is not allowed gets 403, or 404 when even the existence of the thing is private.</p>
+<h2 id="passwords">Passwords</h2>
+<h3 id="store-a-slow-salted-hash">Store a slow, salted hash</h3>
+<p>The server must check a password without keeping it. It stores a <a href="../tls/#hash">hash</a> and compares hashes at login. A plain fast hash is not enough, for two reasons:</p>
+<ul>
+<li>The same password gives the same hash. One guess is checked against every user at once, and tables of precomputed hashes work.</li>
+<li>Fast hashes are built to be fast, so an attacker with the stolen table can try enormous numbers of guesses.</li>
+</ul>
+<p>A <strong>salt</strong> is a random value, different for each password, stored beside the hash and mixed into it. It answers the first problem: each account must be attacked on its own. It is not secret.</p>
+<p>A <strong>password hashing function</strong> answers the second. It is deliberately slow, and the better ones need much memory for each guess, which makes attacks on graphics cards costly. The OWASP <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">password storage advice</a>, as of December 2026:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Minimum settings</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Argon2id</strong> (first choice)</td>
+<td>19 MiB of memory, 2 iterations, parallelism 1</td>
+</tr>
+<tr>
+<td><strong>scrypt</strong></td>
+<td>cost N = 2^17, block size 8, parallelism 1</td>
+</tr>
+<tr>
+<td>bcrypt (older systems)</td>
+<td>work factor 10; reads at most 72 bytes</td>
+</tr>
+<tr>
+<td>PBKDF2 (when FIPS rules require)</td>
+<td>600,000 iterations of HMAC-SHA-256</td>
+</tr>
+</tbody></table></div>
+<p>A round example, not a measurement: a list of 100 million likely passwords, tried against one hash. At 10 billion guesses a second (fast hash) that takes 0.01 seconds. At 10,000 a second (slow hash) it takes 10,000 seconds, nearly 3 hours, <strong>for each account</strong>. Slowness buys time to detect the theft and reset passwords. It does not save <code>123456</code>.</p>
+<p>A <strong>pepper</strong> is one more secret, the same for all users, kept <strong>outside the database</strong>, for example in a <a href="../security-basics/#keys">secrets manager or KMS</a>. An attacker with only a database dump cannot test guesses at all. The price: changing a leaked pepper requires users to reset, unless you planned versions in advance.</p>
+<h3 id="what-to-ask-of-users">What to ask of users</h3>
+<p>The US standard NIST <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">SP 800-63B, revision 4</a>, reverses much old practice:</p>
+<ul>
+<li>At least 15 characters where the password is the only factor, and at least 8 where it is one of several.</li>
+<li>No composition rules (&quot;one digit, one symbol&quot;).</li>
+<li>No forced periodic changes. Require a change when there is evidence of compromise.</li>
+<li>Refuse passwords on a <strong>blocklist</strong> of common and breached ones.</li>
+<li>Limit failed attempts: no more than 100 consecutive failures on an account before that login method is disabled.</li>
+</ul>
+<p>The attempt limit has its own danger (a stranger can lock your account), which <a href="../abuse-ddos/">abuse prevention</a> deals with.</p>
+<h3 id="do-not-reveal-who-has-an-account">Do not reveal who has an account</h3>
+<p><strong>User enumeration</strong> means learning which names exist. &quot;No such user&quot; does it openly. Timing does it quietly: if unknown names skip the slow hash, they answer much faster. Return the same message and do the same work, by hashing against a dummy record. Registration and password reset leak the same way: answer &quot;if that address has an account, we sent a message&quot;. Compare secrets with a <strong>constant-time</strong> function, whose duration does not depend on how many bytes match.</p>
+<p>Password reset deserves as much care as login, because it <strong>is</strong> a login: a random, single-use, short-lived token sent to a channel already on the account, and existing sessions ended afterwards.</p>
+<h2 id="more-than-one-factor">More than one factor</h2>
+<p><strong>Multi-factor authentication</strong> (MFA) asks for two different kinds of proof: something you know, something you have, something you are.</p>
+<p><strong>TOTP</strong> is the six-digit code in an authenticator app. Server and app share a secret key at enrolment. Each computes an HMAC over the current time divided into <a href="https://www.rfc-editor.org/rfc/rfc6238.txt">steps of 30 seconds by default</a>, and shortens it to digits. The server may accept a neighbouring step for clock drift, and must not accept the same code twice. Its limits: the server&#39;s copy of the key can be stolen, and a fake site can ask you for the code and use it at once. NIST says codes that a person types in <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">are not phishing-resistant</a>. Codes by SMS add the risk of the phone number being taken over.</p>
+<p>A <strong>passkey</strong> uses a key pair, through the <a href="https://www.w3.org/TR/webauthn-3/">WebAuthn</a> browser standard.</p>
+<ol>
+<li>At registration, the device creates a key pair <strong>for this site</strong>. The server stores only the public key.</li>
+<li>At login, the server sends a fresh random challenge.</li>
+<li>The user unlocks the device (fingerprint, face or PIN), and it signs the challenge.</li>
+<li>The server verifies the signature with the stored public key.</li>
+</ol>
+<p>Nothing secret is on the server, and nothing reusable is typed. <strong>Phishing resistance</strong> comes from step 1: each credential is <a href="https://www.w3.org/TR/webauthn-3/">scoped to one site</a>, and the browser will not use it for a look-alike domain. The hard part is recovery. A passkey may be synchronised between a person&#39;s devices or live on one hardware key, and whatever recovery you offer is the real strength of the account. If an email link restores access, the account is as safe as the mailbox.</p>
+<h2 id="sessions">Sessions</h2>
+<p>HTTP is <a href="../http/">stateless</a>, so after login every request must carry proof. In a <strong>server-side session</strong> the browser holds a long random identifier in a cookie, and the server looks it up in a <a href="../stateless-scaling/">shared session store</a>. The identifier means nothing by itself. Logging out deletes the record.</p>
+<p>Set the cookie like this (shown on two lines to fit):</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>Set-Cookie: __Host-session=9fQ2...; Path=/; Secure; HttpOnly;
+  SameSite=Lax</code></pre></figure>
+<p><code>Secure</code> sends it over HTTPS only. <code>HttpOnly</code> hides it from scripts, though the browser still attaches it to requests that a script makes, so <a href="../security-basics/#cross-site-scripting">cross-site scripting</a> can still <strong>act</strong> as the user. The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"><code>__Host-</code> prefix</a> makes the browser insist on <code>Secure</code>, <code>Path=/</code> and no <code>Domain</code>, so a subdomain cannot set it. Give sessions both an idle timeout and a hard maximum age.</p>
+<h3 id="session-fixation">Session fixation</h3>
+<p>An attacker first obtains a session identifier from the site, then gets it into the victim&#39;s browser. The victim logs in, the server marks <strong>that</strong> identifier as logged in, and the attacker already knows it. The repair is one rule: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">issue a new identifier at login</a> and at every change of privilege, and kill the old one.</p>
+<h3 id="cross-site-request-forgery">Cross-site request forgery</h3>
+<p>A browser attaches cookies according to the destination, not according to the page that made the request. So a page on an evil site can contain a form that posts to <code>shop.example/transfer</code>, and the victim&#39;s cookie may go with it. The attacker cannot read the reply, but the action happens. This is <strong>CSRF</strong>.</p>
+<p>Defences, used together:</p>
+<ul>
+<li><strong>A CSRF token</strong>: a random value tied to the session, placed in your pages and required in every state-changing request. Another site cannot read it.</li>
+<li><strong>Check <code>Sec-Fetch-Site</code></strong>, a header the browser sets itself to say whether the request is <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">same-origin, same-site or cross-site</a>. Old browsers do not send it, so decide what a missing header means.</li>
+<li><strong><code>SameSite</code></strong> on the cookie, as <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF">an extra layer</a>. <code>Lax</code> leaves the cookie off cross-site POSTs but sends it when a link takes the whole page to your site. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie">Only some browsers default to <code>Lax</code></a>, so set it explicitly. &quot;Site&quot; is wider than &quot;origin&quot;: a taken-over subdomain is same-site.</li>
+<li>Never change state on a GET.</li>
+</ul>
+<p>Cross-site scripting defeats these defences. WebSockets need their own check of <a href="../realtime/"><code>Origin</code></a>. An API that authenticates only with an <code>Authorization</code> header that your code adds is not exposed to CSRF, because browsers do not add it by themselves.</p>
+<h2 id="signed-tokens">Signed tokens</h2>
+<p>A <strong>signed token</strong> carries the facts itself, so that a service can check it without a lookup. The common form, the JWT, has three base64url parts joined by dots: <strong>header</strong> (algorithm and key identifier), <strong>payload</strong> (the claims) and <strong>signature</strong>. The payload is <strong>encoded, not encrypted</strong>: anyone holding the token can read it. (An encrypted form, JWE, exists and is less common.)</p>
+<h3 id="who-can-sign">Who can sign</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Keys</th>
+<th>A service that verifies can also</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>HS256</strong> (HMAC)</td>
+<td>One shared secret</td>
+<td>Create any token</td>
+</tr>
+<tr>
+<td><strong>RS256</strong>, <strong>ES256</strong> (signatures)</td>
+<td>Private signs, public verifies</td>
+<td>Nothing more</td>
+</tr>
+</tbody></table></div>
+<p>With HS256 across ten services, a leak from the weakest one forges tokens for all. Use signatures when issuer and verifiers are different parties. The issuer publishes its public keys as a <a href="https://www.rfc-editor.org/rfc/rfc7517.txt"><strong>JWKS</strong></a> (JSON Web Key Set), each with a key identifier, <code>kid</code>, and the token header names the one that signed it.</p>
+<p><strong>Key rotation</strong> then follows the <a href="../security-basics/#rotation-with-two-valid-secrets">add, spread, remove</a> order: publish the new public key, wait longer than verifiers cache the set, start signing with it, wait for the last old token to expire, remove the old key. If a private key leaks, you remove it at once, and every token it signed stops working.</p>
+<h3 id="two-classic-mistakes">Two classic mistakes</h3>
+<p>The header is written by whoever made the token, so it must not decide how the token is checked. The JWT best-practice document, <a href="https://www.rfc-editor.org/rfc/rfc8725.txt">RFC 8725</a>, describes both attacks:</p>
+<ul>
+<li><code>alg: none</code> says &quot;unsigned&quot;. Some libraries then &quot;validated&quot; it.</li>
+<li><strong>Algorithm confusion</strong>: the service expects RS256. The attacker sends HS256, using the <strong>public</strong> key, which everyone has, as the HMAC secret. A verifier that follows the header checks an HMAC with it, and it matches.</li>
+</ul>
+<p>The rule is that the verifier holds the list of allowed algorithms, and each key is used with one algorithm only. Then check issuer, audience and expiry, <a href="../api-gateways/#who-is-calling">as the gateway did</a>, with a maintained library.</p>
+<h2 id="access-refresh-and-revocation">Access, refresh and revocation</h2>
+<p>A token that is checked without a lookup cannot be cancelled by deleting anything. The usual design splits the job.</p>
+<ul>
+<li>An <strong>access token</strong> is sent to APIs and lives for minutes.</li>
+<li>A <strong>refresh token</strong> lives much longer, is sent <strong>only</strong> to the authorization server, and is exchanged there for a new access token. The server keeps a record of it, so it can be revoked.</li>
+</ul>
+<h3 id="rotation-with-reuse-detection">Rotation with reuse detection</h3>
+<p>A browser or phone app cannot keep a secret, so a stolen refresh token would work for the thief as well as for the app. <a href="https://www.rfc-editor.org/rfc/rfc9700.txt">RFC 9700</a>, the current OAuth security best practice, requires that such clients&#39; refresh tokens be <strong>sender-constrained</strong> (usable only with a key that the client holds) or <strong>rotated</strong>.</p>
+<p>With <strong>rotation</strong>, each use returns a new refresh token and spends the old one. A spent token that appears again means two parties hold copies. The server cannot tell which is the thief, so it revokes the whole <strong>family</strong>, every token descended from that login, and the real user signs in again. The <a href="../auth/#refresh-token-rotation">program below</a> shows the catch: if the thief uses the token first, the theft is noticed only when the real app next refreshes. If that app is never opened again, it is not noticed. Also plan for honest reuse: an app that loses a reply and retries looks like a thief. Some servers allow a few seconds of grace, which also gives the thief those seconds.</p>
+<h3 id="how-fast-can-you-take-it-back">How fast can you take it back?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Design</th>
+<th>Longest a revoked access token works</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Short life only, 10 minutes</td>
+<td>10 minutes</td>
+<td>None at request time</td>
+</tr>
+<tr>
+<td>Deny list of token or session IDs</td>
+<td>The time to spread the list</td>
+<td>A lookup, and a list to distribute</td>
+</tr>
+<tr>
+<td><strong>Introspection</strong> (ask the issuer)</td>
+<td>Zero without a cache</td>
+<td>A call per request</td>
+</tr>
+<tr>
+<td>Server-side session</td>
+<td>Zero</td>
+<td>A store lookup per request</td>
+</tr>
+</tbody></table></div>
+<p><a href="https://www.rfc-editor.org/rfc/rfc7662.txt">Introspection</a> is the standard way to ask the issuer whether a token is still active. Its replies may be cached, &quot;at the cost of liveness&quot;: a 60-second cache means up to 60 seconds of exposure. With example figures of 10,000 requests a second from 5,000 active tokens, no cache means 10,000 calls a second. One shared cache with a 60-second life means at most 5,000 ÷ 60, about 83.</p>
+<p>A deny list stays small, because an entry can be dropped when its token would have expired anyway. At 100 revocations a minute and 10-minute tokens it holds about 1,000 entries. Decide what happens when the list cannot be fetched: accepting everything, or refusing everything (<a href="../rate-limiting/">fail open or closed</a>). Revoking a refresh token <a href="https://www.rfc-editor.org/rfc/rfc7009.txt">does not by itself stop access tokens</a> already issued, unless the server can and does revoke them.</p>
+<h2 id="oauth-2-0">OAuth 2.0</h2>
+<p>A budgeting app wants to read your bank transactions. Giving it your bank password gives it everything, for ever. <strong>OAuth 2.0</strong> is a framework for <strong>delegated authorisation</strong>: you let an application do some things on your behalf without giving it your password. It is not a login protocol.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>In the example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Resource owner</strong></td>
+<td>You</td>
+</tr>
+<tr>
+<td><strong>Client</strong></td>
+<td>The budgeting app</td>
+</tr>
+<tr>
+<td><strong>Authorization server</strong></td>
+<td>The bank&#39;s login and consent service</td>
+</tr>
+<tr>
+<td><strong>Resource server</strong></td>
+<td>The bank&#39;s API</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>scope</strong> names what is being granted, such as <code>transactions:read</code>.</p>
+<h3 id="authorization-code-flow-with-pkce">Authorization code flow with PKCE</h3>
+<ol>
+<li>The client invents two random values: a <code>state</code>, and a <strong>code verifier</strong>. It hashes the verifier into a <strong>code challenge</strong> and remembers both values for this browser.</li>
+<li>It redirects the browser to the authorization server with its client ID, redirect URI, scope, state and challenge.</li>
+<li><strong>You log in at the bank</strong>, not in the app, and approve the scopes.</li>
+<li>The server redirects back to the registered URI with a short-lived, single-use <strong>authorization code</strong>.</li>
+<li>The client checks that <code>state</code> is the one it sent.</li>
+<li>The client sends the code <strong>and the verifier</strong> directly to the token endpoint.</li>
+<li>The server hashes the verifier, compares it with the challenge from step 2, and only then returns tokens. The client sends the access token with each call to the bank&#39;s API.</li>
+</ol>
+<p>Why two legs? The redirect travels through the browser, where a code can leak through history, logs or a hostile app. <strong>PKCE</strong> (Proof Key for Code Exchange, <a href="https://www.rfc-editor.org/rfc/rfc7636.txt">RFC 7636</a>) makes a stolen code useless: only whoever started the flow has the verifier. Use the <code>S256</code> method. With <code>plain</code> the challenge <strong>is</strong> the verifier, so whoever sees the first redirect has it. RFC 9700 requires PKCE for public clients and recommends it for confidential ones, those that hold a secret on a server.</p>
+<p><code>state</code> stops an attacker from completing <strong>their own</strong> flow in <strong>your</strong> browser, which would link your app session to their account. (PKCE also protects against this when the server supports it.) <strong>Exact redirect URI matching</strong> stops a server from sending codes to an address an attacker chose: RFC 9700 says the server must compare <a href="https://www.rfc-editor.org/rfc/rfc9700.txt">the strings exactly</a>, with an exception for port numbers on a native app&#39;s localhost address. Wildcards and prefix matching are how codes escape.</p>
+<h3 id="other-grants">Other grants</h3>
+<p>For a job with no user, such as a nightly report, the <strong>client credentials</strong> grant exchanges the service&#39;s own credential for a token. The token stands for the service, so give it only that service&#39;s rights.</p>
+<p>Two older grants should not be used. In the <strong>implicit</strong> grant the token came back in the redirect address; RFC 9700 says clients should not use it. In the <strong>password</strong> grant the client collected your password; RFC 9700 says it <a href="https://www.rfc-editor.org/rfc/rfc9700.txt">must not be used</a>. <strong>OAuth 2.1</strong>, which gathers these rules and leaves both grants out, was <a href="https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/">still an Internet-Draft</a> in December 2026.</p>
+<h3 id="openid-connect">OpenID Connect</h3>
+<p>An access token grants the bearer certain actions. It does not tell the client who logged in, or when. <strong>OpenID Connect</strong> (OIDC) is an <a href="https://openid.net/specs/openid-connect-core-1_0.html">identity layer on top of OAuth 2.0</a>. Asking for the scope <code>openid</code> also returns an <strong>ID token</strong>: a signed JWT about the login.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>ID token</th>
+<th>Access token</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read by</td>
+<td>The client</td>
+<td>The API</td>
+</tr>
+<tr>
+<td>Audience</td>
+<td>The client&#39;s ID</td>
+<td>The API</td>
+</tr>
+<tr>
+<td>Says</td>
+<td>Who logged in, when, how</td>
+<td>What may be done</td>
+</tr>
+<tr>
+<td>Format</td>
+<td>Always a JWT</td>
+<td>Anything, often a JWT</td>
+</tr>
+</tbody></table></div>
+<p>Never send an ID token to an API as proof of permission. Its audience is the client, so an API that accepts it will also accept tokens minted for other purposes. The client checks signature, issuer, audience, expiry and the <code>nonce</code> it sent, and identifies the user by the pair of issuer and <code>sub</code>, not by email address, which can change or be reassigned.</p>
+<h2 id="where-a-browser-app-keeps-tokens">Where a browser app keeps tokens</h2>
+<p>Any script running in your page can read <code>localStorage</code>. So one cross-site scripting flaw, or one bad dependency, can copy the tokens and use them from elsewhere. Keeping them only in memory shortens the theft window but does not stop a script that can run a new login flow itself.</p>
+<p><a href="https://datatracker.ietf.org/doc/rfc10017/">RFC 10017</a>, on OAuth for browser apps, describes a <strong>Backend for Frontend</strong> (BFF): a small server of yours does the OAuth exchange, <strong>keeps the tokens</strong>, and gives the browser only a session cookie. It forwards API calls and attaches the access token. It strongly recommends this for business and sensitive applications.</p>
+<p>Be precise about what this buys. Injected script can still send requests through the BFF while the page is open. It cannot carry tokens away and use them later. The BFF brings back cookies, so it needs the CSRF defences above, and it is one more service to run. Native mobile apps use the flow with PKCE in the system browser and the platform&#39;s secure storage.</p>
+<h2 id="authorisation">Authorisation</h2>
+<p>Knowing who is calling answers nothing about what they may do.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>The rule reads</th>
+<th>Fits</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>RBAC</strong> (roles)</td>
+<td>&quot;Support staff may view orders&quot;</td>
+<td>Organisations with stable job types</td>
+<td>Roles multiply for every exception</td>
+</tr>
+<tr>
+<td><strong>ABAC</strong> (attributes)</td>
+<td>&quot;Same region, office hours, under 500&quot;</td>
+<td>Rules about context</td>
+<td>Hard to answer &quot;who can see this?&quot;</td>
+</tr>
+<tr>
+<td><strong>ReBAC</strong> (relationships)</td>
+<td>&quot;Editors of the folder may edit its files&quot;</td>
+<td>Sharing, teams, nesting</td>
+<td>Needs a graph of relationships</td>
+</tr>
+</tbody></table></div>
+<p><a href="https://csrc.nist.gov/glossary/term/abac">ABAC</a> decides from attributes of the requester and the object. <strong>Relationship-based</strong> access control stores facts such as <code>doc:7 editor user:ana</code> and <code>doc:7 parent folder:2</code>, then follows them. Google&#39;s <a href="https://research.google/pubs/zanzibar-googles-consistent-global-authorization-system/">Zanzibar</a> is the well-known design. Systems often combine the three.</p>
+<p><strong>Object-level checks</strong> are the point where many real failures happen: not &quot;may users read orders?&quot; but &quot;may <strong>this</strong> user read <strong>order 103</strong>?&quot; Make the ownership part of the query, as in <a href="../security-basics/#injection-and-access-control">the injection program</a>, and apply it to lists, exports, search and background jobs too.</p>
+<h3 id="where-the-decision-is-made">Where the decision is made</h3>
+<p>A gateway can reject callers with no valid token or a missing scope. It does not know that order 103 belongs to Ben. So the <strong>service that holds the data</strong> must decide, even for <a href="../service-communication/">calls from your own services</a>. A central policy service can hold the rules so they are written once: the service asks &quot;may Ana view order 103?&quot; and enforces the answer. That adds latency, and if it fails, deny.</p>
+<h3 id="stale-permissions">Stale permissions</h3>
+<p>Every copy of a permission goes stale. A role written into a token stays until the token expires: the dismissed employee from the opening. Put slow-changing facts in tokens, look up the sensitive ones at the time of use, and set cache lifetimes from how long a wrong &quot;yes&quot; may last. Order matters too: if Ana is removed from a folder and <strong>then</strong> a secret file is added, a check that sees the new file with the old list leaks it. <a href="https://github.com/authzed/spicedb">SpiceDB</a>, open source and inspired by Zanzibar, calls this the <a href="https://authzed.com/docs/spicedb/concepts/consistency">new enemy problem</a> and lets a caller demand data at least as fresh as a given version.</p>
+<h3 id="single-sign-on">Single sign-on</h3>
+<p>With <strong>single sign-on</strong> (SSO) one <strong>identity provider</strong> authenticates people for many applications, which trust its signed statements. OIDC does this with JWTs. <strong>SAML 2.0</strong>, an older <a href="https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0.html">XML-based standard</a> common in companies, does it with signed XML assertions. Gains: one place for MFA and for disabling a leaver. Catch: sessions already open in each application do not end by themselves, and the provider is now a single point of failure.</p>
+<h2 id="build-it">Build it</h2>
+<p>Four small programs. They show mechanisms; in production, use maintained libraries.</p>
+<h3 id="passwords-and-one-time-codes">Passwords and one-time codes</h3>
+<p>Save this as <code>passwords.py</code>. It needs a Python built with scrypt, which the python.org builds are.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib, hmac, secrets, struct
+
+N, R, P = 2**17, 8, 1          # OWASP's minimum for scrypt
+PEPPER = secrets.token_bytes(32)    # real one: from a secrets manager
+calls = 0
+
+
+def slow_hash(password, salt, pepper):
+    global calls
+    calls += 1
+    key = hashlib.scrypt(password.encode(), salt=salt, n=N, r=R, p=P,
+                         maxmem=256 * 1024 * 1024, dklen=32)
+    return hmac.new(pepper, key, &quot;sha256&quot;).digest()
+
+
+def make_record(password):
+    salt = secrets.token_bytes(16)
+    return salt, slow_hash(password, salt, PEPPER)
+
+
+users = {name: make_record(&quot;correct horse battery staple&quot;)
+         for name in (&quot;ana&quot;, &quot;ben&quot;)}
+DUMMY = make_record(secrets.token_hex(16))
+
+
+def login(name, password, pepper=PEPPER):
+    salt, stored = users.get(name, DUMMY)   # same work if unknown
+    found = slow_hash(password, salt, pepper)
+    ok = hmac.compare_digest(found, stored)
+    return ok and name in users
+
+
+print(&quot;same password, same record?&quot;, users[&quot;ana&quot;] == users[&quot;ben&quot;])
+for label, args in [
+        (&quot;right password&quot;, (&quot;ana&quot;, &quot;correct horse battery staple&quot;)),
+        (&quot;wrong password&quot;, (&quot;ana&quot;, &quot;Tr0ub4dor&amp;3&quot;)),
+        (&quot;unknown user&quot;, (&quot;zoe&quot;, &quot;Tr0ub4dor&amp;3&quot;)),
+        (&quot;stolen table, no pepper&quot;,
+         (&quot;ana&quot;, &quot;correct horse battery staple&quot;, b&quot;guess&quot;))]:
+    before = calls
+    print(f&quot;{label:24} {login(*args)!s:5}&quot;
+          f&quot;  slow hashes: {calls - before}&quot;)
+
+
+def totp(key, now, digits=6, step=30):
+    counter = struct.pack(&quot;&gt;Q&quot;, now // step)
+    mac = hmac.new(key, counter, &quot;sha1&quot;).digest()
+    offset = mac[-1] &amp; 0x0F
+    number = struct.unpack(&quot;&gt;I&quot;, mac[offset:offset + 4])[0]
+    number &amp;= 0x7FFFFFFF
+    return str(number % 10**digits).zfill(digits)
+
+
+print(&quot;\nRFC 6238 test value:&quot;, totp(b&quot;12345678901234567890&quot;, 59, 8))
+key, last_used = secrets.token_bytes(20), -1
+
+
+def check_code(code, now):
+    global last_used
+    for step in (now // 30, now // 30 - 1):      # allow one step late
+        if step &gt; last_used and hmac.compare_digest(
+                totp(key, step * 30), code):
+            last_used = step
+            return True
+    return False
+
+
+code = totp(key, 1_000_000)
+print(&quot;code used once: &quot;, check_code(code, 1_000_005))
+print(&quot;same code again:&quot;, check_code(code, 1_000_010))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>same password, same record? False
+right password           True   slow hashes: 1
+wrong password           False  slow hashes: 1
+unknown user             False  slow hashes: 1
+stolen table, no pepper  False  slow hashes: 1
+
+RFC 6238 test value: 94287082
+code used once:  True
+same code again: False</code></pre></figure>
+<p><code>maxmem</code> matters: these settings need 128 MiB (128 × 8 × 2^17 bytes), and Python&#39;s default limit is lower, so without it the call fails. That memory is also a capacity limit for you: 20 logins at the same moment need 2.5 GiB, so limit concurrent hashing and rate limit the endpoint. The unknown user cost one slow hash, like a wrong password. The stored values include no pepper, so a guesser with only the table gets nowhere.</p>
+<h3 id="verifying-a-token">Verifying a token</h3>
+<p>Save this as <code>signing.mjs</code> and run <code>node signing.mjs</code>. It needs public-key signatures, which Python&#39;s standard library lacks. <code>naive</code> contains the flaws on purpose.</p>
+<figure class="code"><figcaption><span>js</span></figcaption><pre><code>import {
+  createHmac, generateKeyPairSync, sign, verify, timingSafeEqual,
+} from 'node:crypto';
+
+const b64 = x =&gt; Buffer.from(x).toString('base64url');
+const json = s =&gt; JSON.parse(Buffer.from(s, 'base64url'));
+const newKey = () =&gt;
+  generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const p1363 = key =&gt; ({ key, dsaEncoding: 'ieee-p1363' });
+const hmac = (secret, text) =&gt;
+  createHmac('sha256', secret).update(text).digest();
+
+const jwks = new Map();                 // key id -&gt; public key
+const k1 = newKey();
+jwks.set('k1', k1.publicKey);
+
+function issue(claims, kid, privateKey) {
+  const head = b64(JSON.stringify({ alg: 'ES256', kid }));
+  const body = `${head}.${b64(JSON.stringify(claims))}`;
+  const sig = sign('sha256', Buffer.from(body), p1363(privateKey));
+  return `${body}.${b64(sig)}`;
+}
+
+function naive(token) {                 // WRONG: the token picks
+  const [h, p, s] = token.split('.');
+  const { alg, kid } = json(h);
+  if (alg === 'none') return json(p);
+  const key = jwks.get(kid);
+  const data = Buffer.from(`${h}.${p}`);
+  const sig = Buffer.from(s, 'base64url');
+  if (alg === 'HS256') {
+    const pem = key.export({ type: 'spki', format: 'pem' });
+    const want = hmac(pem, data);
+    if (sig.length === want.length &amp;&amp; timingSafeEqual(sig, want))
+      return json(p);
+  } else if (verify('sha256', data, p1363(key), sig)) return json(p);
+  throw new Error('bad signature');
+}
+
+function strict(token, now = 1000) {    // the server picks
+  const [h, p, s] = token.split('.');
+  const { alg, kid } = json(h);
+  if (alg !== 'ES256') throw new Error('algorithm not allowed');
+  const key = jwks.get(kid);
+  if (!key) throw new Error('unknown key id');
+  if (!verify('sha256', Buffer.from(`${h}.${p}`), p1363(key),
+    Buffer.from(s, 'base64url'))) throw new Error('bad signature');
+  const c = json(p);
+  if (c.iss !== 'https://login.shop.example')
+    throw new Error('wrong issuer');
+  if (c.aud !== 'orders-api') throw new Error('wrong audience');
+  if (now &gt;= c.exp) throw new Error('expired');
+  return c;
+}
+
+function show(label, check, token) {
+  let result;
+  try { result = `accepted, sub=${check(token).sub}`; }
+  catch (e) { result = `rejected: ${e.message}`; }
+  console.log(label.padEnd(26), result);
+}
+
+const claims = { iss: 'https://login.shop.example',
+  aud: 'orders-api', sub: 'ana', exp: 1600 };
+const good = issue(claims, 'k1', k1.privateKey);
+console.log('payload, no key needed:',
+  json(good.split('.')[1]).sub, '\n');
+show('good token', strict, good);
+
+const evil = b64(JSON.stringify({ ...claims, sub: 'admin' }));
+const none = `${b64('{&quot;alg&quot;:&quot;none&quot;,&quot;kid&quot;:&quot;k1&quot;}')}.${evil}.`;
+const head = b64('{&quot;alg&quot;:&quot;HS256&quot;,&quot;kid&quot;:&quot;k1&quot;}');
+const pem = jwks.get('k1').export({ type: 'spki', format: 'pem' });
+const confused =
+  `${head}.${evil}.${b64(hmac(pem, `${head}.${evil}`))}`;
+for (const [name, t] of [['alg none', none],
+  ['HS256 with public key', confused]]) {
+  show(`naive: ${name}`, naive, t);
+  show(`strict: ${name}`, strict, t);
+}
+show('another service\'s token', strict,
+  issue({ ...claims, aud: 'mail-api' }, 'k1', k1.privateKey));
+show('expired', t =&gt; strict(t, 1700), good);
+
+console.log('\nrotation: publish k2, then sign with it');
+const k2 = newKey();
+jwks.set('k2', k2.publicKey);
+const fresh = issue(claims, 'k2', k2.privateKey);
+show('old token', strict, good);
+show('new token', strict, fresh);
+jwks.delete('k1');
+console.log('k1 removed');
+show('old token', strict, good);</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>payload, no key needed: ana 
+
+good token                 accepted, sub=ana
+naive: alg none            accepted, sub=admin
+strict: alg none           rejected: algorithm not allowed
+naive: HS256 with public key accepted, sub=admin
+strict: HS256 with public key rejected: algorithm not allowed
+another service's token    rejected: wrong audience
+expired                    rejected: expired
+
+rotation: publish k2, then sign with it
+old token                  accepted, sub=ana
+new token                  accepted, sub=ana
+k1 removed
+old token                  rejected: unknown key id</code></pre></figure>
+<p>The naive function accepted a token that nobody signed, and one &quot;signed&quot; with public information. The strict one differs in one decision: <strong>it chose the algorithm, not the token</strong>. The last lines show rotation: the old token stayed good while both keys were published.</p>
+<h3 id="the-code-flow">The code flow</h3>
+<p>Save this as <code>oauth_toy.py</code>. It is a toy that listens on <code>127.0.0.1:18231</code>: user &quot;ana&quot; is treated as already logged in and consenting, it speaks plain HTTP, and its tokens are random strings looked up in memory.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import base64, hashlib, hmac, json, secrets, threading
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+PORT = 18231
+CALLBACK = &quot;http://127.0.0.1:9/callback&quot;     # never actually opened
+CLIENTS = {&quot;web&quot;: {&quot;redirect&quot;: CALLBACK},
+           &quot;report-job&quot;: {&quot;secret&quot;: &quot;s3cr3t-for-the-demo&quot;}}
+codes, tokens = {}, {}
+
+
+def s256(verifier):
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b&quot;=&quot;).decode()
+
+
+def new_token(who):
+    token = secrets.token_urlsafe(24)
+    tokens[token] = who
+    return token
+
+
+class Server(BaseHTTPRequestHandler):
+    def reply(self, status, body=None, location=None):
+        data = json.dumps(body or {}).encode()
+        self.send_response(status)
+        if location:
+            self.send_header(&quot;Location&quot;, location)
+        self.send_header(&quot;Content-Length&quot;, str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path == &quot;/authorize&quot;:    # &quot;ana&quot; has already agreed
+            client = CLIENTS.get(q.get(&quot;client_id&quot;), {})
+            if q.get(&quot;redirect_uri&quot;) != client.get(&quot;redirect&quot;):
+                return self.reply(400, {&quot;error&quot;: &quot;bad redirect_uri&quot;})
+            if q.get(&quot;code_challenge_method&quot;) != &quot;S256&quot;:
+                return self.reply(400, {&quot;error&quot;: &quot;PKCE S256 needed&quot;})
+            code = secrets.token_urlsafe(16)
+            codes[code] = dict(q, user=&quot;ana&quot;, used=None,
+                               challenge=q[&quot;code_challenge&quot;])
+            back = urlencode({&quot;code&quot;: code, &quot;state&quot;: q[&quot;state&quot;]})
+            return self.reply(302, location=f&quot;{CALLBACK}?{back}&quot;)
+        bearer = self.headers.get(&quot;Authorization&quot;, &quot;&quot;)[7:]
+        if bearer in tokens:
+            return self.reply(200, {&quot;orders_of&quot;: tokens[bearer]})
+        self.reply(401, {&quot;error&quot;: &quot;invalid_token&quot;})
+
+    def do_POST(self):
+        size = int(self.headers[&quot;Content-Length&quot;])
+        f = {k: v[0] for k, v in
+             parse_qs(self.rfile.read(size).decode()).items()}
+        if f[&quot;grant_type&quot;] == &quot;client_credentials&quot;:
+            known = CLIENTS.get(f[&quot;client_id&quot;], {}).get(&quot;secret&quot;, &quot;&quot;)
+            given = f[&quot;client_secret&quot;]
+            if known and hmac.compare_digest(known, given):
+                token = new_token(f[&quot;client_id&quot;])
+                return self.reply(200, {&quot;access_token&quot;: token})
+            return self.reply(401, {&quot;error&quot;: &quot;invalid_client&quot;})
+        grant = codes.get(f[&quot;code&quot;])
+        if grant and grant[&quot;used&quot;]:          # a second use: revoke
+            tokens.pop(grant[&quot;used&quot;], None)
+            return self.reply(400, {&quot;error&quot;: &quot;code used twice&quot;})
+        if (not grant or f[&quot;client_id&quot;] != grant[&quot;client_id&quot;]
+                or f[&quot;redirect_uri&quot;] != grant[&quot;redirect_uri&quot;]
+                or s256(f[&quot;code_verifier&quot;]) != grant[&quot;challenge&quot;]):
+            return self.reply(400, {&quot;error&quot;: &quot;invalid_grant&quot;})
+        grant[&quot;used&quot;] = new_token(grant[&quot;user&quot;])
+        self.reply(200, {&quot;access_token&quot;: grant[&quot;used&quot;]})
+
+    def log_message(self, *args):
+        pass
+
+
+def call(method, path, form=None, token=None):
+    conn = HTTPConnection(&quot;127.0.0.1&quot;, PORT, timeout=5)
+    headers = {&quot;Authorization&quot;: f&quot;Bearer {token}&quot;} if token else {}
+    conn.request(method, path, urlencode(form) if form else None,
+                 headers)
+    r = conn.getresponse()
+    result = r.status, json.loads(r.read()), r.getheader(&quot;Location&quot;)
+    conn.close()
+    return result
+
+
+def start_login(redirect=CALLBACK):
+    state = secrets.token_urlsafe(16)
+    verifier = secrets.token_urlsafe(32)
+    query = urlencode({
+        &quot;response_type&quot;: &quot;code&quot;, &quot;client_id&quot;: &quot;web&quot;,
+        &quot;redirect_uri&quot;: redirect, &quot;state&quot;: state,
+        &quot;code_challenge&quot;: s256(verifier),
+        &quot;code_challenge_method&quot;: &quot;S256&quot;})
+    status, body, location = call(&quot;GET&quot;, f&quot;/authorize?{query}&quot;)
+    back = parse_qs(urlsplit(location or &quot;&quot;).query)
+    return state, verifier, back, (status, body)
+
+
+def exchange(code, verifier):
+    return call(&quot;POST&quot;, &quot;/token&quot;, {
+        &quot;grant_type&quot;: &quot;authorization_code&quot;, &quot;client_id&quot;: &quot;web&quot;,
+        &quot;redirect_uri&quot;: CALLBACK, &quot;code&quot;: code,
+        &quot;code_verifier&quot;: verifier})[:2]
+
+
+server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, PORT), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+state, verifier, back, _ = start_login()
+code = back[&quot;code&quot;][0]
+print(&quot;state matches:&quot;, back[&quot;state&quot;][0] == state)
+print(&quot;thief has the code, no verifier:&quot;,
+      exchange(code, &quot;a-guess&quot;)[1][&quot;error&quot;])
+status, body = exchange(code, verifier)
+token = body[&quot;access_token&quot;]
+print(&quot;client with the verifier:&quot;, status)
+print(&quot;call the API:&quot;, call(&quot;GET&quot;, &quot;/orders&quot;, token=token)[1])
+print(&quot;code used again:&quot;, exchange(code, verifier)[1][&quot;error&quot;])
+print(&quot;that token now:&quot;, call(&quot;GET&quot;, &quot;/orders&quot;, token=token)[0])
+
+print(&quot;changed redirect_uri:&quot;,
+      start_login(CALLBACK + &quot;/../evil&quot;)[3][1][&quot;error&quot;])
+state, *_ = start_login()
+_, _, planted, _ = start_login()       # someone else's callback
+print(&quot;planted callback accepted:&quot;, planted[&quot;state&quot;][0] == state)
+
+status, body, _ = call(&quot;POST&quot;, &quot;/token&quot;, {
+    &quot;grant_type&quot;: &quot;client_credentials&quot;, &quot;client_id&quot;: &quot;report-job&quot;,
+    &quot;client_secret&quot;: CLIENTS[&quot;report-job&quot;][&quot;secret&quot;]})
+print(&quot;service token acts as:&quot;,
+      call(&quot;GET&quot;, &quot;/orders&quot;, token=body[&quot;access_token&quot;])[1])
+server.shutdown()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>state matches: True
+thief has the code, no verifier: invalid_grant
+client with the verifier: 200
+call the API: {'orders_of': 'ana'}
+code used again: code used twice
+that token now: 401
+changed redirect_uri: bad redirect_uri
+planted callback accepted: False
+service token acts as: {'orders_of': 'report-job'}</code></pre></figure>
+<p>The telling line is the <strong>second</strong> use of the code: it was refused and the first token was revoked too, since one of the two users must be an intruder. The <code>planted callback</code> line shows the client rejecting a callback that carries another flow&#39;s <code>state</code>.</p>
+<h3 id="refresh-token-rotation">Refresh token rotation</h3>
+<p>Save this as <code>refresh.py</code>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import secrets
+
+live, spent, dead_families = {}, {}, set()
+
+
+def issue(family):
+    token = secrets.token_urlsafe(16)
+    live[token] = family
+    return token
+
+
+def refresh(token):
+    &quot;&quot;&quot;Return the next refresh token, or say why not.&quot;&quot;&quot;
+    if token in spent:                      # someone used it before
+        dead_families.add(spent[token])
+        return &quot;REUSE: whole family revoked&quot;
+    family = live.pop(token, None)
+    if family is None or family in dead_families:
+        return &quot;refused&quot;
+    spent[token] = family
+    return issue(family)
+
+
+def works(result):
+    return &quot;new tokens&quot; if result in live else result
+
+
+print(&quot;The thief is second&quot;)
+r1 = issue(&quot;phone&quot;)
+print(&quot;  app refreshes: &quot;, works(r2 := refresh(r1)))
+print(&quot;  thief tries r1:&quot;, works(refresh(r1)))
+print(&quot;  app tries r2:  &quot;, works(refresh(r2)))
+
+print(&quot;The thief is first&quot;)
+r1 = issue(&quot;laptop&quot;)
+print(&quot;  thief uses r1: &quot;, works(stolen := refresh(r1)))
+print(&quot;  thief again:   &quot;, works(stolen := refresh(stolen)))
+print(&quot;  app tries r1:  &quot;, works(refresh(r1)))
+print(&quot;  thief goes on: &quot;, works(refresh(stolen)))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>The thief is second
+  app refreshes:  new tokens
+  thief tries r1: REUSE: whole family revoked
+  app tries r2:   refused
+The thief is first
+  thief uses r1:  new tokens
+  thief again:    new tokens
+  app tries r1:   REUSE: whole family revoked
+  thief goes on:  refused</code></pre></figure>
+<p>In story two the thief got two new tokens before anyone noticed. Rotation <strong>detects</strong> theft when both parties use the token; it does not prevent the first use. It also does not touch access tokens already issued.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The shop from the opening redesigns. Each caller gets its own answer.</p>
+<p><strong>Customers in the browser.</strong> Passkeys offered first; passwords at least 15 characters with a breached-password check, hashed with Argon2id, and MFA offered. The web app uses a server-side session in a <code>__Host-</code> cookie. No tokens reach the browser, and logout deletes one record.</p>
+<p><strong>The mobile app.</strong> Authorization code with PKCE. Access tokens of 10 minutes, rotating refresh tokens with reuse detection.</p>
+<p><strong>The partner integration.</strong> Client credentials, scope <code>orders:read</code>, <strong>and</strong> a rule that the partner may read only orders that came through that partner. The scope limits the kind of action; the object check limits which rows.</p>
+<p><strong>Support staff.</strong> SSO with required MFA. Role <code>support</code> allows viewing an order when a support case refers to it, and each view goes to the <a href="../security-basics/#supply-chain-audit-logs-and-private-data">audit log</a>. Because 10 minutes is too long after a dismissal, the support tool checks a deny list of disabled staff. The list is pushed on change, and reloaded every 30 seconds in case a push is lost, so the window is at most 30 seconds while the reload works. If the list is older than 5 minutes, the tool refuses staff requests.</p>
+<p><strong>Between services.</strong> The gateway verifies the user&#39;s token. Services authenticate each other with <a href="../tls/">mutual TLS</a>, and the order service receives the user&#39;s identity and applies the ownership rule itself.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gains</th>
+<th>Pays with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Server-side sessions</td>
+<td>Instant logout, small cookie</td>
+<td>A store on every request</td>
+</tr>
+<tr>
+<td>Signed access tokens</td>
+<td>Local checks, works across services</td>
+<td>Revocation waits, key management</td>
+</tr>
+<tr>
+<td>Your own login</td>
+<td>Full control</td>
+<td>Recovery, MFA, breaches are yours</td>
+</tr>
+<tr>
+<td>External identity provider</td>
+<td>Expert operation, SSO</td>
+<td>Cost, dependency, lock-in</td>
+</tr>
+<tr>
+<td>Central authorisation service</td>
+<td>One rulebook, auditable</td>
+<td>Latency; its outage stops requests</td>
+</tr>
+</tbody></table></div>
+<p>Most teams should not build an authorization server. And one web application with one server side needs no JWT and no OAuth for its own users: a session cookie is simpler and easier to revoke.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<ul>
+<li><strong>Auth0</strong> implements <a href="https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation">refresh token rotation with automatic reuse detection</a>: presenting a spent token invalidates the whole token family.</li>
+<li><strong>Google&#39;s Zanzibar</strong> serves authorisation for many Google products. Its paper reports trillions of access control lists and a <a href="https://research.google/pubs/zanzibar-googles-consistent-global-authorization-system/">95th-percentile latency under 10 milliseconds</a>, with attention to the order of permission and content changes.</li>
+<li><strong>SpiceDB</strong> lets each check <a href="https://authzed.com/docs/spicedb/concepts/consistency">choose its consistency</a>, trading fresher data against speed with a version token it calls a ZedToken.</li>
+<li><strong>Go</strong> has since version 1.25 a built-in <a href="https://pkg.go.dev/net/http#CrossOriginProtection">CrossOriginProtection</a> type, a CSRF defence based on the browser&#39;s <code>Sec-Fetch-Site</code> header.</li>
+</ul>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Using a fast hash, or your own scheme, for passwords.</strong> A stolen table falls fast.</p>
+<p><strong>Treating a JWT as secret.</strong> Its payload is readable by anyone who sees it.</p>
+<p><strong>Accepting whatever algorithm the header names.</strong> That is forgery.</p>
+<p><strong>Long-lived access tokens &quot;to avoid refresh complexity&quot;.</strong> The lifetime is your revocation delay.</p>
+<p><strong>&quot;We use OAuth for login.&quot;</strong> Without OIDC, a client that treats any valid access token as &quot;this user logged in&quot; can be handed a token issued to another application.</p>
+<p><strong>&quot;HttpOnly cookies make XSS harmless.&quot;</strong> The script cannot read the cookie and can still use it.</p>
+<p><strong>Checking permission on the detail page but not the export or the list.</strong> Every path to the data needs the rule.</p>
+<p><strong>Disabling an account and forgetting its sessions, refresh tokens and API keys.</strong> The door is shut and the windows are open.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-mechanism">1. Which mechanism?</h3>
+<p>Choose for each: (a) a cron job uploads reports to your API; (b) a third-party app posts to a user&#39;s calendar; (c) your web shop&#39;s own customers; (d) an app wants to know who the user is, using their work account.</p>
+<details><summary>Solution</summary><p>(a) Client credentials, or a <a href="../security-basics/#the-first-secret">workload identity</a> if the platform offers one. (b) Authorization code with PKCE and a narrow scope. (c) A server-side session cookie after your own login (or OIDC with a provider); no need to expose tokens. (d) OpenID Connect (or SAML), and identify the person by issuer and subject.</p>
+</details><h3 id="2-change-the-verifier">2. Change the verifier</h3>
+<p>In <code>signing.mjs</code>, delete the line in <code>strict</code> that checks the audience. Which output line changes, and what could an attacker do in a real system?</p>
+<details><summary>Solution</summary><p>The line for another service&#39;s token becomes <code>accepted, sub=ana</code>. Anyone holding a token that was issued for the mail service, including a dishonest or breached mail service itself, can call the orders API as that user. The signature is genuine, so nothing else catches it.</p>
+</details><h3 id="3-exposure-window">3. Exposure window</h3>
+<p>Access tokens live 15 minutes. Verifiers cache the signing key set for 1 hour. A private key is stolen. You publish a new key and remove the old one at once. What happens, and how long can the thief forge tokens?</p>
+<details><summary>Solution</summary><p>A verifier with a cached set still trusts the old key for up to 1 hour, and the thief can mint new tokens with any expiry, so the token lifetime does <strong>not</strong> limit this. Exposure lasts up to the cache time. Meanwhile new genuine tokens carry an unknown <code>kid</code>; verifiers should refetch on an unknown <code>kid</code>, but must rate limit that, or random <code>kid</code> values become a way to flood the issuer. To shorten exposure, shorten the cache or push an immediate reload.</p>
+</details><h3 id="4-forge-a-request">4. Forge a request</h3>
+<p>A site accepts <code>POST /email</code> with a form body and authenticates by a session cookie with no <code>SameSite</code> attribute and no token. Describe the attack and two independent fixes.</p>
+<details><summary>Solution</summary><p>Another site hosts a form pointing at <code>/email</code> with the attacker&#39;s address and submits it by script. In a browser that does not default to <code>Lax</code>, the victim&#39;s cookie goes too, and the address changes. Then &quot;reset password&quot; gives the account to the attacker. Fixes: require a CSRF token tied to the session; reject requests whose <code>Sec-Fetch-Site</code> is <code>cross-site</code>; also set <code>SameSite=Lax</code> explicitly. Requiring the current password to change the email address limits the damage even if a defence fails.</p>
+</details><h3 id="5-design-challenge">5. Design challenge</h3>
+<p>A document tool lets owners share folders with people and teams; folders nest. Some documents must be visible to nobody outside legal, whatever the sharing says. Design the authorisation.</p>
+<details><summary>Solution</summary><p>Relationships for sharing: <code>viewer</code>, <code>editor</code>, <code>owner</code> and <code>parent</code> edges, and team membership, so that access follows the folder tree. An attribute rule on top for the legal label, evaluated as a <strong>deny</strong> that overrides any relationship. Decide in the document service, or ask a central service from it, and apply the same check to search results, previews, exports and notifications. Caching: short, and after a permission change require data at least as fresh as that change. When the check cannot be made, deny. Record who was granted what.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Authentication</strong> establishes who; <strong>authorisation</strong> decides what. Both are needed on every request.</li>
+<li>Store passwords with a <strong>salt</strong> and a <strong>slow, memory-hard</strong> hash, optionally a <strong>pepper</strong>. Reveal nothing about which accounts exist. <strong>Passkeys</strong> resist phishing; typed codes do not.</li>
+<li>Sessions need a fresh ID at login and <strong>CSRF</strong> defences.</li>
+<li>A <strong>JWT</strong> is readable by anyone. The verifier chooses the algorithm and checks issuer, audience and expiry. Rotate keys through a <strong>JWKS</strong>.</li>
+<li>Short <strong>access tokens</strong> plus rotated <strong>refresh tokens</strong> bound the exposure window; a deny list or introspection shortens it at a price.</li>
+<li><strong>OAuth 2.0</strong> delegates access; the <strong>code flow with PKCE</strong> is the one to use; <strong>OpenID Connect</strong> adds identity.</li>
+<li>Authorise <strong>each object</strong>, in the service that holds it, and treat every cached permission as possibly stale.</li>
+</ul>
+<p>All of this decides who may do what. An attacker can also send millions of perfectly valid requests: guessing passwords, creating accounts, or simply drowning the service. That is <a href="../abuse-ddos/">abuse prevention and DDoS</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can say which settings to use for password hashing and why it must be slow and salted.</li><li>I can explain why passkeys resist phishing and TOTP codes do not.</li><li>I can protect a cookie session against fixation and CSRF, and say what HttpOnly does not stop.</li><li>I can list the checks a token verifier must make and describe the two algorithm attacks.</li><li>I can choose lifetimes and a revocation method and state the exposure window.</li><li>I can draw the code flow with PKCE and explain state, the verifier and exact redirect matching.</li><li>I can choose RBAC, ABAC or relationships and place the object check correctly.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#an-everyday-comparison">An everyday comparison</a></li><li><a href="#passwords">Passwords</a></li><li><a href="#more-than-one-factor">More than one factor</a></li><li><a href="#sessions">Sessions</a></li><li><a href="#signed-tokens">Signed tokens</a></li><li><a href="#access-refresh-and-revocation">Access, refresh and revocation</a></li><li><a href="#oauth-2-0">OAuth 2.0</a></li><li><a href="#where-a-browser-app-keeps-tokens">Where a browser app keeps tokens</a></li><li><a href="#authorisation">Authorisation</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

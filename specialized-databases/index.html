@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wide-Column, Graph and Time-Series Databases · System Design Academy</title>
+<meta name="description" content="Wide-column databases, Graph databases, Time-series databases. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wide-Column, Graph and Time-Series Databases">
+<meta property="og:description" content="Wide-column databases, Graph databases, Time-series databases. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/specialized-databases/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/specialized-databases/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Wide-Column, Graph and Time-Series Databases","learningResourceType":"Chapter","teaches":["Wide-column databases","Graph databases","Time-series databases"],"url":"https://sanoy24.github.io/system-design-academy-site/specialized-databases/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="specialized-databases"><article class="page"><header class="ch-head"><p class="ch-part">Part 3: Data Storage and Databases</p><h1><span class="num">3.11</span> Wide-Column, Graph and Time-Series Databases</h1><p class="ch-meta"><span>Builds on <a href="../key-value-document/">NoSQL, Key-Value and Document Stores</a>, <a href="../consistent-hashing/">Consistent Hashing</a></span></p></header>
+<div class="prose"><p>A chat service stores every message ever sent: billions of rows, always read as &quot;the latest fifty in this room&quot;. A bank looks for fraud by asking whether two accounts are connected through any chain of shared phones, cards and addresses. A factory collects a temperature from each of 10,000 sensors every few seconds, and nobody ever changes a reading.</p>
+<p>All three could go into a relational database, and for a long while that may be right. Yet each has a shape that general tables handle with effort: a huge sorted list, a web of connections, an endless stream. What does a database do differently when it is built for one of these shapes, and what does it stop doing?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Design a wide-column table from its queries, with partition and clustering keys, and explain large partitions and tombstones.</li>
+<li>Say how a graph database stores connections, and judge when recursive SQL is enough.</li>
+<li>Explain how time-series databases use time chunks, compression, retention and downsampling, and why high cardinality hurts.</li>
+<li>For each of the three, say when it wins and when PostgreSQL will do.</li>
+</ul>
+<p>You need <a href="../key-value-document/">key-value and document stores</a>, especially modelling by access pattern, and <a href="../consistent-hashing/">consistent hashing</a>. The <a href="../storage-engines/">LSM tree</a> returns here.</p>
+<h2 id="three-rooms-in-a-library">Three rooms in a library</h2>
+<p>A library keeps its old newspapers in boxes, one row of shelves for each title, the boxes in date order. Ask for last week&#39;s issues of one paper and a librarian walks to one spot and takes a run of neighbouring boxes. Ask which papers mentioned your grandfather and they would have to open everything. That is the <strong>wide-column</strong> room.</p>
+<p>A detective&#39;s wall has photographs joined by strings. To find who is connected to a suspect, you follow strings from photo to photo. You never search the whole wall. That is the <strong>graph</strong> room.</p>
+<p>A weather station&#39;s logbook gets a line every hour, always at the end. Old pages are summarised into monthly averages and then thrown away. That is the <strong>time-series</strong> room.</p>
+<p>The comparison is weak about size. None of these rooms is one room: the shelves and the logbook can be spread over many machines. The strings are much harder to spread, as you will see.</p>
+<h2 id="wide-column-databases">Wide-column databases</h2>
+<h3 id="the-model">The model</h3>
+<p>A <strong>wide-column database</strong> stores rows in <strong>partitions</strong>. The primary key has two parts:</p>
+<ul>
+<li>The <strong>partition key</strong> decides which machines hold the partition.</li>
+<li>The <strong>clustering key</strong> decides the order of rows inside the partition.</li>
+</ul>
+<p>These are the partition key and sort key of the last chapter. Apache Cassandra is a widely used example. Its design <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/overview.html">took distribution and replication from Amazon&#39;s Dynamo and its data and storage model from Google&#39;s Bigtable</a>.</p>
+<p>Within a partition the rows are kept sorted, so &quot;the newest 50&quot; or &quot;everything between 10:00 and 11:00&quot; is one seek and a short read. Across partitions there is no useful order and there are no joins. You design one table for each query, and write the same message into several tables if it must be found several ways.</p>
+<p>The name confuses people. A <strong>column-oriented</strong> database, used for analytics, stores each column separately on disk so that a sum over one column of a billion rows reads little else. A wide-column store keeps the values of a row together and is built for reading a slice of one partition. They are different tools. <a href="../design-analytics/">Real-time analytics</a> uses the other one.</p>
+<h3 id="see-it-in-cassandra">See it in Cassandra</h3>
+<p>Start one node with a small memory limit, and wait a minute or two until the shell connects:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name wc-cass -e MAX_HEAP_SIZE=1G \
+  -e HEAP_NEWSIZE=200M cassandra:5
+docker exec -it wc-cass cqlsh</code></pre></figure>
+<p>The language, CQL, looks like SQL. These were run on Cassandra 5.0.9. A table of chat messages:</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>CREATE KEYSPACE chat WITH replication =
+  {'class': 'SimpleStrategy', 'replication_factor': 1};
+USE chat;
+CREATE TABLE messages (
+  room    text,
+  day     date,
+  sent_at timestamp,
+  sender  text,
+  body    text,
+  PRIMARY KEY ((room, day), sent_at)
+) WITH CLUSTERING ORDER BY (sent_at DESC);
+INSERT INTO messages (room, day, sent_at, sender, body) VALUES
+('lunch', '2026-12-24', '2026-12-24 12:00:00+0000', 'amina', 'soup?');
+INSERT INTO messages (room, day, sent_at, sender, body) VALUES
+('lunch', '2026-12-25', '2026-12-25 11:58:00+0000', 'bilal', 'pizza');
+INSERT INTO messages (room, day, sent_at, sender, body) VALUES
+('lunch', '2026-12-25', '2026-12-25 12:01:00+0000', 'amina', 'yes');
+INSERT INTO messages (room, day, sent_at, sender, body) VALUES
+('lunch', '2026-12-25', '2026-12-25 12:00:00+0000', 'carla', 'ok');</code></pre></figure>
+<p>In <code>PRIMARY KEY ((room, day), sent_at)</code>, the inner brackets hold the partition key, and <code>sent_at</code> is the clustering key. The keyspace line asks for one copy of each partition. A real cluster would ask for three, and how copies agree is <a href="../quorums/">quorums</a>, in Part 5.</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>SELECT sent_at, sender, body FROM messages
+  WHERE room = 'lunch' AND day = '2026-12-25' LIMIT 2;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> sent_at                         | sender | body
+---------------------------------+--------+------
+ 2026-12-25 12:01:00.000000+0000 |  amina |  yes
+ 2026-12-25 12:00:00.000000+0000 |  carla |   ok</code></pre></figure>
+<p>The rows were inserted in a different order and come back newest first, because that is how they are stored. Now ask two questions the key was not designed for:</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>SELECT body FROM messages WHERE sender = 'amina';
+SELECT body FROM messages WHERE room = 'lunch';</code></pre></figure>
+<p>Both are refused, each with this message (wrapped here):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>InvalidRequest: ... &quot;Cannot execute this query as it might involve
+data filtering and thus may have unpredictable performance. If you
+want to execute this query despite the performance unpredictability,
+use ALLOW FILTERING&quot;</code></pre></figure>
+<p>The first names no partition. The second names only half of the partition key, and the hash needs all of it. Cassandra <a href="https://cassandra.apache.org/doc/latest/cassandra/developing/cql/dml.html">refuses by default</a> rather than quietly read everything. <code>ALLOW FILTERING</code> is rarely the right answer. A new table is.</p>
+<p>Now one more insert, from another user at the same instant as Carla:</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>INSERT INTO messages (room, day, sent_at, sender, body) VALUES
+('lunch', '2026-12-25', '2026-12-25 12:00:00+0000', 'dawit', 'hi');
+SELECT sent_at, sender, body FROM messages
+  WHERE room = 'lunch' AND day = '2026-12-25';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> sent_at                         | sender | body
+---------------------------------+--------+-------
+ 2026-12-25 12:01:00.000000+0000 |  amina |   yes
+ 2026-12-25 12:00:00.000000+0000 |  dawit |    hi
+ 2026-12-25 11:58:00.000000+0000 |  bilal | pizza</code></pre></figure>
+<p><strong>Carla&#39;s message is gone, and no error was raised.</strong> An <code>INSERT</code> here means <a href="https://cassandra.apache.org/doc/latest/cassandra/developing/cql/dml.html">create or overwrite</a>, and two rows with the same full primary key are one row. A clustering key must be unique. Use a <code>timeuuid</code> type, which is a time plus enough extra bits to be unique, or add a message id as a second clustering column.</p>
+<h3 id="large-partitions-and-time-bucketing">Large partitions and time bucketing</h3>
+<p>Why is <code>day</code> in the key? Without it, one room&#39;s whole history would be one partition, on one set of machines, growing for ever. A partition has a hard limit of <a href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/data-modeling_refining.html">2 billion cells</a>, and the documentation says trouble usually starts well before that.</p>
+<p>Adding a time unit to the partition key is called <strong>time bucketing</strong>. It bounds each partition. The cost: &quot;the last 50 messages&quot; of a quiet room may need today&#39;s bucket, then yesterday&#39;s, then older ones. So choose the bucket by the write rate. Take an example busy room with 2 messages a second at 200 bytes each:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Bucket</th>
+<th>Messages</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Month (30 days)</td>
+<td>5,184,000</td>
+<td>about 1 GB</td>
+</tr>
+<tr>
+<td>Day</td>
+<td>172,800</td>
+<td>about 35 MB</td>
+</tr>
+<tr>
+<td>Hour</td>
+<td>7,200</td>
+<td>about 1.4 MB</td>
+</tr>
+</tbody></table></div>
+<p>A day is reasonable here. For a room with ten messages a day it would mean many nearly empty buckets to search. One rule rarely fits all rooms, and some designs record which buckets have data.</p>
+<p>A bucket does not cure a <a href="../partitioning-sharding/">hot partition</a>: all of today&#39;s writes for the room still go to the same machines.</p>
+<h3 id="writes-and-the-lsm-engine-underneath">Writes, and the LSM engine underneath</h3>
+<p>Cassandra uses an <a href="../storage-engines/">LSM tree</a>. A write is <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/storage-engine.html">appended to a commit log, put in a memtable</a> in memory, and later flushed to an immutable sorted file, an SSTable. Compaction merges the files. That is why writes are cheap and sustained write rates are high: nothing is updated in place. It is also why a read may have to combine several files.</p>
+<h3 id="tombstones">Tombstones</h3>
+<p>A file is never edited, so a delete is a new record that says &quot;this is gone&quot;: a <strong>tombstone</strong>. Reads must step over tombstones until compaction removes them. Here is what that costs. Create a table used as a queue of jobs:</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>CREATE TABLE queue (q text, id int, job text, PRIMARY KEY (q, id));</code></pre></figure>
+<p>This short Python program prints 1,000 inserts, then deletes for the first 990, as if the jobs had been done:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>insert = &quot;INSERT INTO queue (q, id, job) VALUES&quot;
+print(&quot;USE chat;&quot;)
+for i in range(1, 1001):
+    print(f&quot;{insert} ('mail', {i}, 'send');&quot;)
+for i in range(1, 991):
+    print(f&quot;DELETE FROM queue WHERE q = 'mail' AND id = {i};&quot;)</code></pre></figure>
+<p>Save it as <code>jobs.py</code>, run it into the shell, and ask for the next job with tracing on:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python jobs.py | docker exec -i wc-cass cqlsh
+docker exec -it wc-cass cqlsh -k chat</code></pre></figure>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>TRACING ON;
+SELECT id, job FROM queue WHERE q = 'mail' LIMIT 1;</code></pre></figure>
+<p>The answer is job 991. Among the lines of the trace is this one:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Read 1 live rows and 990 tombstone cells</code></pre></figure>
+<p>To find one row, the server walked past 990 dead ones. With the defaults in Cassandra 5.0, a query <a href="https://raw.githubusercontent.com/apache/cassandra/cassandra-5.0/conf/cassandra.yaml">logs a warning above 1,000 tombstones and fails above 100,000</a>. A queue is therefore one of the worst uses of this kind of store.</p>
+<p>Tombstones cannot be dropped at once. A copy on a machine that was down during the delete still holds the old row. If everyone else had forgotten the deletion, that old row would <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/compaction/tombstones.html">come back to life</a>. So a tombstone is kept for a grace period, <code>gc_grace_seconds</code>, ten days by default, and removed by a later compaction.</p>
+<p>Remove the server with <code>docker rm -f wc-cass</code>.</p>
+<h3 id="when-it-wins-and-when-not">When it wins, and when not</h3>
+<p>It wins when the write rate or the data is far beyond one machine, the queries are few and known, and each reads a slice of one partition: messages, activity feeds, event histories, per-device logs. It has no single primary, so with several copies of each partition it can be set to keep accepting writes while a machine is down.</p>
+<p><strong>PostgreSQL is enough</strong> when one primary can take the writes. A table with an index on <code>(room_id, sent_at)</code> answers &quot;latest 50&quot; quickly at very large sizes, and <a href="https://www.postgresql.org/docs/current/ddl-partitioning.html">partitioning by time</a> makes old data cheap to remove. You keep joins, transactions and any query you like.</p>
+<h2 id="graph-databases">Graph databases</h2>
+<h3 id="nodes-and-edges">Nodes and edges</h3>
+<p>A <strong>graph</strong> is a set of <strong>nodes</strong> (things) joined by <strong>edges</strong> (connections). A <strong>graph database</strong> stores both directly. In the common <a href="https://neo4j.com/docs/getting-started/appendix/graphdb-concepts/">property graph model</a>, a node can have labels and properties, such as <code>Person {name: &quot;Amina&quot;}</code>, and an edge has a type, a direction and properties of its own, such as <code>FOLLOWS {since: 2025}</code>.</p>
+<p>A <strong>traversal</strong> starts at some nodes and follows edges outward: friends, then friends of friends. The query language describes a shape to find. In Cypher, the language of Neo4j:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>MATCH (a:Person {id: 1})-[:FOLLOWS*1..3]-&gt;(b) RETURN DISTINCT b</code></pre></figure>
+<p>It reads: start at person 1, follow between one and three <code>FOLLOWS</code> edges forward, and return each node reached, once.</p>
+<h3 id="the-same-thing-in-sql">The same thing in SQL</h3>
+<p>A graph fits in two tables, or here in one table of edges:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE follows (src int, dst int, PRIMARY KEY (src, dst));
+SELECT setseed(0.42);
+INSERT INTO follows
+SELECT p, 1 + floor(random() * 100000)::int
+FROM generate_series(1, 100000) AS p, generate_series(1, 20) AS n
+ON CONFLICT DO NOTHING;
+ANALYZE follows;</code></pre></figure>
+<p>That gives 100,000 people who each follow about 20 others at random: 1,999,821 edges after duplicates are dropped. A <strong>recursive query</strong> walks it:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH RECURSIVE reach(person, depth) AS (
+    SELECT 1, 0
+  UNION
+    SELECT f.dst, r.depth + 1
+    FROM reach r JOIN follows f ON f.src = r.person
+    WHERE r.depth &lt; 3
+)
+SELECT count(DISTINCT person) FROM reach;</code></pre></figure>
+<p>Step by step, as <a href="https://www.postgresql.org/docs/current/queries-with.html">PostgreSQL evaluates it</a>:</p>
+<ol>
+<li>Start with one row: person 1 at depth 0.</li>
+<li>Join the newest rows to <code>follows</code>, giving the people one step further.</li>
+<li><code>UNION</code> drops rows already seen. Keep the rest.</li>
+<li>Repeat from step 2 until no new rows appear. The <code>WHERE</code> stops it at depth 3.</li>
+</ol>
+<p>With cycles in a graph, the depth limit matters. A person reached at depth 2 and again at depth 3 gives two different rows, so <code>UNION</code> alone does not stop a walk without a limit.</p>
+<h3 id="index-free-adjacency">Index-free adjacency</h3>
+<p>In the table, each step looks up a person&#39;s edges in an index on <code>src</code>. A B-tree lookup is short, but its cost grows slowly with the size of the table, and it is paid at every step.</p>
+<p>Neo4j describes its own storage as <strong>index-free adjacency</strong>: each node holds direct references to its neighbouring edges, so <a href="https://neo4j.com/blog/cypher-and-gql/native-vs-non-native-graph-technology/">following one needs no index lookup</a>. The cost of a step depends on how many edges that node has, not on how big the graph is. An index is still used to find the starting node.</p>
+<h3 id="a-measured-comparison">A measured comparison</h3>
+<p>The same edges were loaded into Neo4j 5.26, and both databases counted the distinct people within 1 to 4 steps of person 1, including the start. Each query ran several times on one laptop and the table shows a typical time after warming up, as reported by the server. PostgreSQL 18.4 used the query above, Neo4j the pattern shown earlier with <code>*0..n</code> and <code>count(DISTINCT b)</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Steps</th>
+<th>People reached</th>
+<th>PostgreSQL</th>
+<th>Neo4j</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>21</td>
+<td>about 1 ms</td>
+<td>about 5 ms</td>
+</tr>
+<tr>
+<td>2</td>
+<td>421</td>
+<td>about 15 ms</td>
+<td>about 5 ms</td>
+</tr>
+<tr>
+<td>3</td>
+<td>8,095</td>
+<td>about 130 ms</td>
+<td>about 14 ms</td>
+</tr>
+<tr>
+<td>4</td>
+<td>80,120</td>
+<td>about 1,500 ms</td>
+<td>about 180 ms</td>
+</tr>
+</tbody></table></div>
+<p>At one step PostgreSQL was faster: the whole job is one short index lookup, and Neo4j&#39;s time there is mostly fixed overhead for each query. From two steps on Neo4j was ahead, by about eight to ten times at three and four steps. Part of that comes from the storage, and part from the plan: Neo4j&#39;s <code>PROFILE</code> showed a pruning breadth-first expansion, which does not revisit people, while the SQL query keeps a row for each person at each depth.</p>
+<p>Do not read these as a verdict on the two products. It is one shape of graph, one query, default settings and a single user. What it does show is the thing that matters for design: <strong>the work grows with the number of edges followed, roughly twenty times per step here, in any database.</strong> A graph engine can make each step cheaper. It cannot make the fourth step small.</p>
+<h3 id="supernodes">Supernodes</h3>
+<p>A <strong>supernode</strong> is a node with a huge number of edges: a celebrity with 10 million followers, a country that every user &quot;lives in&quot;. A traversal that passes through one has to consider all of its edges, and the frontier explodes. The defences are in the model and the query: do not turn a common attribute into a node, separate edge types, filter edges early, limit the depth, and treat the biggest nodes specially.</p>
+<h3 id="why-graphs-are-hard-to-shard">Why graphs are hard to shard</h3>
+<p>Every other store in this chapter splits cleanly because a query stays inside one partition. A traversal does not. Wherever you cut the graph, edges cross the cut, and following one means a network call. A read from memory takes about 100 nanoseconds, and a round trip inside a data center about 500 microseconds: <a href="../inside-a-server/">thousands of times more</a>. Finding a split with few crossing edges is a hard problem, and the best split changes as the graph does. So graph databases are often scaled up, with <a href="../replication/">replicas</a> for reads, and distributed graph systems pay for the crossings.</p>
+<h3 id="when-it-wins-and-when-not-2">When it wins, and when not</h3>
+<p>It wins when the questions are about <strong>paths</strong>: of unknown length, over several kinds of connection, where the pattern is what you are looking for. Fraud rings, access permissions that are inherited through groups, dependency analysis, routes and recommendations. Cypher also states these far more briefly than SQL does.</p>
+<p><strong>PostgreSQL is enough</strong> when the depth is small and fixed (friends, or friends of friends), the graph is one part of a larger relational system, or the walk is a simple tree such as categories or a management chain. A second database that must be kept in step has a real price. For follower lists at social-network size, the usual need is one step, which is a key lookup, not a graph problem.</p>
+<h2 id="time-series-databases">Time-series databases</h2>
+<h3 id="the-shape-of-the-data">The shape of the data</h3>
+<p>A <strong>time series</strong> is a sequence of measurements of one thing over time. In a <strong>time-series database</strong>, each point has a time, a value, and a few <strong>labels</strong> (also called tags) that say what was measured:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>temperature{site=&quot;a&quot;, machine=&quot;7&quot;}  2026-12-25 12:00:00  21.5</code></pre></figure>
+<p>The workload is unusual, and that is the opportunity:</p>
+<ul>
+<li>Almost all writes are new points, near &quot;now&quot;. Updates are rare.</li>
+<li>Reads ask for a time range, usually recent, usually as averages or maximums.</li>
+<li>Old data loses value, and is deleted in bulk.</li>
+</ul>
+<h3 id="chunks-by-time">Chunks by time</h3>
+<p>The data is cut into <strong>chunks</strong>, each holding one stretch of time, such as a day. Writes go to the newest chunk, whose indexes stay small and in memory. A query for last week opens only last week&#39;s chunks. Deleting old data means deleting whole chunks, which is nearly free compared with deleting rows one by one and cleaning up afterwards.</p>
+<h3 id="compression">Compression</h3>
+<p>Points arrive in order, at regular intervals, with values that change slowly. That is easy to compress. Take timestamps. Storing each in 8 bytes wastes space when they are 10 seconds apart. Store the difference, <code>10, 10, 10, 10</code>, and then the difference of the differences, <code>0, 0, 0</code>. This is <strong>delta-of-delta</strong> encoding. A zero can be written in one bit.</p>
+<p>Facebook&#39;s in-memory time-series store, Gorilla, <a href="https://www.vldb.org/pvldb/vol8/p1816-teller.pdf">used this scheme</a>: one bit for zero, then longer codes for larger changes. Its authors report that about 96% of their timestamps fitted in a single bit. Values were compressed by a second method, and points shrank from 16 bytes to 1.37 bytes on average.</p>
+<p>This program counts the bits for one day of timestamps, in four patterns. Save it as <code>gorilla.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+
+def bits_for(change):
+    &quot;&quot;&quot;Bits to store one delta of delta, in the Gorilla scheme.&quot;&quot;&quot;
+    if change == 0:
+        return 1
+    if -63 &lt;= change &lt;= 64:
+        return 2 + 7            # the marker &quot;10&quot;, then 7 bits
+    if -255 &lt;= change &lt;= 256:
+        return 3 + 9
+    if -2047 &lt;= change &lt;= 2048:
+        return 4 + 12
+    return 4 + 32
+
+
+def compressed_bits(times):
+    total = 64 + 14             # first time, then first difference
+    previous = times[1] - times[0]
+    for before, now in zip(times[1:], times[2:]):
+        delta = now - before
+        total += bits_for(delta - previous)
+        previous = delta
+    return total
+
+
+def report(label, times):
+    bits = compressed_bits(times)
+    print(f&quot;{label:&lt;22}{bits / len(times):&gt;7.2f} bits each, &quot;
+          f&quot;{len(times) * 64 / bits:&gt;5.1f} times smaller&quot;)
+
+
+random.seed(1)
+start = 1_798_200_000           # seconds since 1970
+exact = [start + 10 * i for i in range(8640)]      # one day
+now_and_then = [t + (random.random() &lt; 0.05) for t in exact]
+jitter = [t + random.randint(-2, 2) for t in exact]
+irregular = sorted(random.sample(range(start, start + 86400), 8640))
+
+report(&quot;exactly every 10 s&quot;, exact)
+report(&quot;1 in 20 is 1 s late&quot;, now_and_then)
+report(&quot;always a bit early/late&quot;, jitter)
+report(&quot;random moments&quot;, irregular)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>exactly every 10 s       1.01 bits each,  63.4 times smaller
+1 in 20 is 1 s late      2.20 bits each,  29.1 times smaller
+always a bit early/late   8.13 bits each,   7.9 times smaller
+random moments           8.58 bits each,   7.5 times smaller</code></pre></figure>
+<p>Regularity is everything. A clock that is exact gets 63 times smaller. Small constant jitter loses most of that, because every change is now non-zero and costs 9 bits.</p>
+<h3 id="retention-and-downsampling">Retention and downsampling</h3>
+<p><strong>Retention</strong> says how long data is kept. <strong>Downsampling</strong> replaces old detail with summaries: keep raw points for a week, one-minute summaries for three months, hourly ones for two years. (Example numbers.)</p>
+<p>Summaries need care. The average of hourly averages is wrong when the hours have different numbers of points, so store the <strong>sum and the count</strong> and divide at the end. Keep the minimum and maximum too, or a short spike disappears. A percentile, such as p99, cannot be worked out from other percentiles: keep the raw data or a histogram.</p>
+<p>PostgreSQL can show all three ideas. This table is partitioned by day, filled with 100 sensors reporting every 10 seconds for two days, and then summarised by hour:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE reading (
+  sensor int         NOT NULL,
+  at     timestamptz NOT NULL,
+  value  real        NOT NULL
+) PARTITION BY RANGE (at);
+CREATE TABLE reading_dec24 PARTITION OF reading
+  FOR VALUES FROM ('2026-12-24+00') TO ('2026-12-25+00');
+CREATE TABLE reading_dec25 PARTITION OF reading
+  FOR VALUES FROM ('2026-12-25+00') TO ('2026-12-26+00');
+INSERT INTO reading
+SELECT s, t, 20 + s % 5 + random()
+FROM generate_series(1, 100) AS s,
+     generate_series('2026-12-24 00:00+00'::timestamptz,
+                     '2026-12-25 23:59:50+00', '10 seconds') AS t;
+
+CREATE TABLE reading_hourly AS
+SELECT sensor, date_trunc('hour', at, 'UTC') AS hour,
+       count(*) AS n, sum(value) AS total,
+       min(value) AS low, max(value) AS high
+FROM reading GROUP BY sensor, hour;
+
+SELECT (SELECT count(*) FROM reading) AS raw_rows,
+       (SELECT pg_size_pretty(sum(pg_total_relation_size(inhrelid)))
+          FROM pg_inherits
+         WHERE inhparent = 'reading'::regclass) AS raw_size,
+       (SELECT count(*) FROM reading_hourly) AS hourly_rows,
+       pg_size_pretty(pg_total_relation_size('reading_hourly'))
+         AS hourly_size;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> raw_rows | raw_size | hourly_rows | hourly_size
+----------+----------+-------------+-------------
+  1728000 | 86 MB    |        4800 | 512 kB</code></pre></figure>
+<p>The raw rows cost about 52 bytes each, against Gorilla&#39;s 1.37 bytes a point, though the two hold different things and the table has no index at all. The summary is 1/360 as many rows. Retention is then one statement, <a href="https://www.postgresql.org/docs/current/ddl-partitioning.html">much faster than deleting rows</a>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DROP TABLE reading_dec24;</code></pre></figure>
+<p>On this laptop it took well under a tenth of a second for 864,000 rows. A real system creates the next partition ahead of time and drops old ones on a schedule, and both jobs need monitoring: a missing partition makes inserts fail.</p>
+<h3 id="high-cardinality">High cardinality</h3>
+<p><strong>Cardinality</strong> here is the number of different series, one for each distinct combination of label values. A time-series database keeps an index entry, and usually memory, for every series. Count an example metric for web requests:</p>
+<ul>
+<li>4 methods × 6 statuses × 50 paths × 20 servers = <strong>24,000</strong> series. Fine.</li>
+<li>Add a <code>user_id</code> label with 100,000 users: up to <strong>2.4 billion</strong> series.</li>
+</ul>
+<p>Each series then holds very few points, so compression stops working, and the index outgrows memory. The Prometheus monitoring system&#39;s guidance is direct: <a href="https://prometheus.io/docs/practices/naming/">do not use labels for unbounded values</a> such as user IDs or email addresses. Put those in logs or in a database built to scan them.</p>
+<h3 id="when-it-wins-and-when-not-3">When it wins, and when not</h3>
+<p>It wins at high, steady ingest of measurements, where compression decides the storage bill, and where time functions, retention and downsampling should be built in: infrastructure monitoring, sensors, market prices. <a href="../observability/">Metrics</a> are the most common case.</p>
+<p><strong>PostgreSQL is enough</strong> at modest rates, as above, especially when the readings must be joined to customers or devices. TimescaleDB is an <a href="https://github.com/timescale/timescaledb">extension that adds time partitioning and compression</a> to PostgreSQL, a middle way before a separate system.</p>
+<h2 id="choosing-among-the-three">Choosing among the three</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>If yes, consider</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Huge writes, read by key in time order?</td>
+<td>Wide-column</td>
+</tr>
+<tr>
+<td>Questions about paths of any length?</td>
+<td>Graph</td>
+</tr>
+<tr>
+<td>Numbers over time, summarised and expired?</td>
+<td>Time-series</td>
+</tr>
+<tr>
+<td>None of these strongly?</td>
+<td>Stay relational</td>
+</tr>
+</tbody></table></div>
+<p>Each specialised store is another system to back up, upgrade, secure and monitor, with data that must be fed to it and can drift from the source. Use one when a measured need, not a resemblance, calls for it.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Discord</strong> <a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">described</a> keeping messages in Cassandra with the channel and a time bucket as the partition key. They later moved those messages to ScyllaDB, a Cassandra-compatible database, after trouble that included hot partitions and compaction falling behind.</p>
+<p><strong>Meta</strong> built a system called <a href="https://files.usenix.org/s3fs-public/cdn/atc13-bronson.pdf">TAO</a> to serve its social graph. It offers objects and associations (nodes and edges) through its own cache, and keeps the data in MySQL: a reminder that a graph <em>model</em> does not require a graph <em>database</em>.</p>
+<p><strong>Gorilla</strong>, above, <a href="https://www.vldb.org/pvldb/vol8/p1816-teller.pdf">holds the most recent 26 hours of monitoring data in memory</a>, as a write-through cache in front of a slower disk-based store, because queries on recent data had to be fast.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Modelling Cassandra like SQL.</strong> Normalised tables need joins that do not exist.</p>
+<p><strong>Unbounded partitions.</strong> It works in testing and fails a year later.</p>
+<p><strong>Deleting as a way of life.</strong> Queues and constantly expiring rows pile up tombstones.</p>
+<p><strong>Buying a graph database for one-step questions.</strong> &quot;Who does this user follow?&quot; is an indexed lookup.</p>
+<p><strong>Identifiers as metric labels.</strong> One innocent <code>request_id</code> creates a series per request.</p>
+<p><strong>Averaging averages.</strong> Keep sums and counts.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-a-second-query">1. A second query</h3>
+<p>The chat must also show &quot;my recent messages&quot; for a sender. Design the table.</p>
+<details><summary>Solution</summary><p>A second table, written together with the first:</p>
+<figure class="code"><figcaption><span>cql</span></figcaption><pre><code>CREATE TABLE messages_by_sender (
+  sender  text,
+  month   text,
+  sent_at timeuuid,
+  room    text,
+  body    text,
+  PRIMARY KEY ((sender, month), sent_at)
+) WITH CLUSTERING ORDER BY (sent_at DESC);</code></pre></figure>
+<p>A month is a reasonable bucket for one person, who writes far less than a whole room. <code>timeuuid</code> avoids the overwrite you saw. The program now writes twice, and must cope when one write succeeds and the other fails, for example by retrying both. Create the <code>timeuuid</code> once and reuse it, so that a repeated insert changes nothing.</p>
+</details><h3 id="2-choose-a-bucket">2. Choose a bucket</h3>
+<p>A sensor sends one reading of 50 bytes per second. You want partitions under about 100 MB (an example target). Which bucket?</p>
+<details><summary>Solution</summary><p>One day is 86,400 readings × 50 bytes = 4.3 MB. A week is about 30 MB, a month of 30 days about 130 MB. A week fits, and a day is also fine and makes retention finer. Since queries usually ask for a few hours, a day is a good choice.</p>
+</details><h3 id="3-growth-of-a-walk">3. Growth of a walk</h3>
+<p>Each person follows 200 others. Roughly how many edges might a three-step walk follow? What does that tell you?</p>
+<details><summary>Solution</summary><p>Up to 200 + 200² + 200³ = 200 + 40,000 + 8,000,000, about 8 million, less for people reached twice. Far too much for a web request in any database. Compute suggestions ahead of time, limit the edges taken at each step, or use two steps.</p>
+</details><h3 id="4-spoil-the-compression">4. Spoil the compression</h3>
+<p>Suppose the times are in milliseconds, one reading every 10 seconds, with up to 0.2 seconds of jitter. In <code>gorilla.py</code>, use <code>10_000 * i</code> in the line that builds <code>exact</code>, and <code>randint(-200, 200)</code> for <code>jitter</code>. Predict the &quot;bits each&quot; for that line, then run it.</p>
+<details><summary>Solution</summary><p>A run of this change gave <strong>13.11 bits</strong> each, 4.9 times smaller, against 8.13 bits before. A change between gaps can now be several hundred, so many points need the 12-bit or 16-bit codes. Coarser timestamps, or code ranges designed for the unit, help. Choose the time unit that your questions really need.</p>
+</details><h3 id="5-feed-the-specialist">5. Feed the specialist</h3>
+<p>Your orders are in PostgreSQL and you add a graph database for fraud checks. What must you now build and watch?</p>
+<details><summary>Solution</summary><p>A way to carry changes across (from a change stream or a job), a way to load history, handling for deletions, a measure of how far behind the graph is, and a check that compares the two. PostgreSQL stays the source of truth, so the graph can be rebuilt from it. Decide what a fraud check does when the graph is stale or down.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>wide-column</strong> store splits data by <strong>partition key</strong> and sorts it by <strong>clustering key</strong>. You design tables from queries. <strong>Bucket</strong> to bound partitions, keep clustering keys unique, and fear <strong>tombstones</strong>.</li>
+<li>A <strong>graph</strong> database stores connections directly and makes each step cheap. The number of steps still multiplies. <strong>Supernodes</strong> and sharding are the hard parts.</li>
+<li>A <strong>time-series</strong> database uses time <strong>chunks</strong>, <strong>delta-of-delta</strong> and value compression, <strong>retention</strong> and <strong>downsampling</strong>. <strong>High cardinality</strong> is its enemy.</li>
+<li>PostgreSQL handles modest versions of all three.</li>
+</ul>
+<p>You have now met five kinds of database besides the relational one, and every one of them looks attractive on the page written about it. How do you choose, without choosing by fashion? The last chapter of this part gives a method: <a href="../choosing-a-database/">choosing the right database</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can choose partition and clustering keys for a time-ordered query</li><li>I can size a time bucket with a short calculation</li><li>I can explain why deletes slow reads, and why tombstones must be kept</li><li>I can write a recursive query and say when it stops being enough</li><li>I can explain why graphs are hard to split across machines</li><li>I can explain delta-of-delta and why jitter hurts it</li><li>I can estimate the cardinality of a metric</li><li>I can argue for staying with PostgreSQL, and say what would change my mind</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#three-rooms-in-a-library">Three rooms in a library</a></li><li><a href="#wide-column-databases">Wide-column databases</a></li><li><a href="#graph-databases">Graph databases</a></li><li><a href="#time-series-databases">Time-series databases</a></li><li><a href="#choosing-among-the-three">Choosing among the three</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

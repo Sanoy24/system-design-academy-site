@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caching Patterns · System Design Academy</title>
+<meta name="description" content="Cache-aside, Read-through and write-through, Write-behind caching. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Caching Patterns">
+<meta property="og:description" content="Cache-aside, Read-through and write-through, Write-behind caching. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/caching-patterns/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/caching-patterns/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Caching Patterns","learningResourceType":"Chapter","teaches":["Cache-aside","Read-through and write-through","Write-behind caching"],"url":"https://sanoy24.github.io/system-design-academy-site/caching-patterns/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="caching-patterns"><article class="page"><header class="ch-head"><p class="ch-part">Part 4: Caching Systems</p><h1><span class="num">4.4</span> Caching Patterns</h1><p class="ch-meta"><span>Builds on <a href="../redis/">Redis Fundamentals</a></span></p></header>
+<div class="prose"><p>A shop adds a cache in front of its database. The product pages become fast, and everyone is pleased. A week later three complaints arrive. A price was changed and the page still shows the old one. The cache server was restarted at noon and the whole site stopped. And fifty orders that customers were told were &quot;received&quot; are not in the database at all.</p>
+<p>No component was broken. Each complaint follows from a decision that was made without noticing: who loads data into the cache, when a write reaches the database, and what the code does when one of the two is missing. Those decisions have names. This chapter is about them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Draw and explain <strong>cache-aside</strong>, <strong>read-through</strong>, <strong>write-through</strong> and <strong>write-behind</strong>, and say what each does on a miss, on a write, and on a failure.</li>
+<li>Say exactly what write-behind can lose, and when.</li>
+<li>Choose between deleting and updating a cache entry after a write.</li>
+<li>Write a cache-aside program that keeps working when the cache is down.</li>
+<li>Protect the database from the load that arrives when the cache disappears.</li>
+<li>Design cache keys and values that survive a new release.</li>
+</ul>
+<p>You need <a href="../caching-basics/">why caching works</a>, <a href="../eviction/">expiration and eviction</a> and <a href="../redis/">Redis</a>. A <strong>cache</strong> is a fast store holding copies of data whose real home is somewhere slower. That real home is called the <strong>source of truth</strong> here, and it is usually a database.</p>
+<h2 id="start-with-a-desk-drawer">Start with a desk drawer</h2>
+<p>An accountant keeps client files in an archive room down the hall. To save the walk, copies of the files in use sit in a desk drawer.</p>
+<p>Who fetches a missing file? The accountant may walk to the archive, or an assistant may do it, so that the accountant only ever asks the drawer. When a figure changes, is the archive corrected at once, or is the change noted on the drawer copy and carried over on Friday? And if the drawer is stolen on Thursday, what is gone?</p>
+<p>Those are the patterns. The comparison fails in one place: there is one accountant and one drawer. A real service has many copies of the program using the same cache at the same instant, and that causes problems a single desk never has. The <a href="../invalidation-consistency/">next chapter</a> is about them.</p>
+<h2 id="two-questions-define-a-pattern">Two questions define a pattern</h2>
+<ol>
+<li><strong>Who loads on a miss?</strong> Either your application code, or the cache itself (or a library that looks like the cache).</li>
+<li><strong>When does a write reach the source of truth?</strong> Before the writer is told &quot;done&quot;, or some time after.</li>
+</ol>
+<p>Reading and writing are separate choices. A system may load with cache-aside and write with write-through.</p>
+<h2 id="cache-aside">Cache-aside</h2>
+<p>In <strong>cache-aside</strong>, also called <strong>look-aside</strong> or <strong>lazy loading</strong>, the application talks to the cache and to the database itself. The cache knows nothing about the database.</p>
+<ol>
+<li>The application asks the cache first. A <strong>hit</strong> ends here.</li>
+<li>On a <strong>miss</strong>, the application queries the database.</li>
+<li>It stores the result in the cache with a <a href="../eviction/">TTL</a>, a time after which the entry disappears, and returns it.</li>
+<li>To write, it changes the database, and only after the commit it <strong>deletes</strong> the cache entry. The next read misses and loads the new value.</li>
+</ol>
+<p><strong>What goes wrong.</strong></p>
+<ul>
+<li><em>The cache is down.</em> Reads can go to the database, if the code says so. It will not happen by itself: an unhandled connection error turns into an error page.</li>
+<li><em>The database is down.</em> Hits still work until their TTL ends. Misses fail. Writes fail.</li>
+<li><em>The delete fails after the commit.</em> The database has the new value and the cache keeps the old one until the TTL ends. The next chapter treats this.</li>
+</ul>
+<p>Cache-aside is the common default because it needs nothing special from the cache, and only data that someone asked for takes up room. Microsoft&#39;s description of the <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside">cache-aside pattern</a> gives the same order of steps and warns that it does not guarantee consistency. Its cost is that loading logic sits in application code, and every place that reads or writes the data must follow the rules.</p>
+<h2 id="read-through">Read-through</h2>
+<p>In <strong>read-through</strong>, the application only asks the cache. On a miss, the cache calls a <strong>loader</strong>, a function you wrote that knows how to fetch that key, stores the result, and returns it.</p>
+<ol>
+<li>The application asks for a value and does not know whether it was stored.</li>
+<li>The cache layer finds nothing and runs the loader.</li>
+<li>It keeps the result and returns it.</li>
+</ol>
+<p>The picture is almost cache-aside. The difference is <strong>who owns the loading logic</strong>. With read-through it is written once, inside the cache layer, and every caller gets it. The layer is also the one place where many requests for one missing key can be made to share a single load, which <a href="../distributed-caching/">distributed caching</a> builds.</p>
+<p>A plain Redis or Memcached server does not call your database by itself. Read-through comes from a library inside your program, or from a caching product with a plug-in for loading. Oracle Coherence, for example, <a href="https://docs.oracle.com/en/middleware/standalone/coherence/14.1.1.0/develop-applications/caching-data-sources.html">calls a <code>CacheStore</code> you provide</a>.</p>
+<p><strong>What goes wrong.</strong> A loader that raises an error must not be cached as if it were a value. A &quot;not found&quot; answer needs its own decision, taken in the distributed caching chapter. And if the layer is a separate server and it is down, the application may have no code at all for reading the database, so reads fail.</p>
+<h2 id="write-through">Write-through</h2>
+<p>In <strong>write-through</strong>, a write goes to the cache layer, which writes to the database <strong>before</strong> reporting success.</p>
+<ol>
+<li>The application writes to the layer, not to the database.</li>
+<li>The layer writes to the database and waits for it.</li>
+<li>Only then does it keep the new value and answer.</li>
+</ol>
+<p>A read just after a write finds the new value in the cache. The price is that every write pays both costs, and data nobody will read is cached too. AWS&#39;s <a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html">guide to caching strategies</a> calls that second problem cache churn and suggests a TTL.</p>
+<p><strong>What goes wrong.</strong> Two stores are being changed and there is no transaction covering both. If the database write fails, the layer must not keep the new value. If the database write succeeds and storing in the cache fails, the cache holds the old value: the layer should delete the entry, and if it cannot, only a TTL will help. A new, empty cache node holds nothing until something is written again, so write-through is normally combined with cache-aside or read-through for reads.</p>
+<p>Some code calls &quot;write the database, then set the cache&quot; write-through. It is the same idea done by the application, with the same failure cases, and with a race between two writers that the next chapter shows.</p>
+<h2 id="write-behind">Write-behind</h2>
+<p>In <strong>write-behind</strong>, also called <strong>write-back</strong>, a write is put in the cache and answered at once. The database is updated later, by a background worker.</p>
+<ol>
+<li>The write is stored in the layer, which also marks it as <strong>dirty</strong>: newer than the database.</li>
+<li>The application is told &quot;done&quot;. The database has not heard of it.</li>
+<li>Later a worker writes dirty entries in a batch. Two changes to one key become one database write.</li>
+</ol>
+<p>The gain is real: writes are as fast as the cache, many updates to a hot key collapse into one, and a short database outage is hidden. The cost is that, until the flush, <strong>the only copy of acknowledged data is in the cache</strong>. The cache has become the source of truth for those seconds, and it was chosen for speed, not for keeping things.</p>
+<h3 id="what-can-be-lost">What can be lost</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>What is lost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The process holding the buffer crashes</td>
+<td>Every write not yet flushed</td>
+</tr>
+<tr>
+<td>The buffer is in Redis and Redis restarts</td>
+<td>What its <a href="../redis/">persistence</a> settings had not saved</td>
+</tr>
+<tr>
+<td>A dirty entry is <a href="../eviction/">evicted</a> or expires</td>
+<td>That write, silently</td>
+</tr>
+<tr>
+<td>The database refuses the write later</td>
+<td>That write; the caller was already told &quot;done&quot;</td>
+</tr>
+<tr>
+<td>The flusher takes a batch, then crashes</td>
+<td>The batch, unless it is removed only after commit</td>
+</tr>
+</tbody></table></div>
+<p>A replica of the cache does not close the gap: Redis <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">replication is asynchronous by default</a>, so the newest writes may not have reached the replica when the primary dies.</p>
+<p>Three more things follow. The database may receive changes in a different order than they were made, so constraints between rows can fail. A retried flush may write twice, so each write must be safe to repeat, for example an insert that becomes an update if the row already exists, keyed by an identifier. And anyone who reads the database directly, such as a report, sees old data. Coherence&#39;s documentation lists these requirements, and says write-behind <a href="https://docs.oracle.com/en/middleware/standalone/coherence/14.1.1.0/develop-applications/caching-data-sources.html">makes the cache the system of record</a> until the queue is written.</p>
+<p>Use it for data you can afford to lose a little of, or rebuild: view counts, &quot;last seen&quot; times, metrics. Do not use it for orders or payments. If you need a fast acknowledgement <em>and</em> no loss, put the write in a durable log or queue, which is Part 6, not in a cache.</p>
+<h2 id="two-more-write-around-and-refresh-ahead">Two more: write-around and refresh-ahead</h2>
+<p><strong>Write-around</strong> means a write goes straight to the database and does not put the value in the cache. It suits data that is written often and read rarely, such as log entries. If an older copy may already be cached, the write must still delete it.</p>
+<p><strong>Refresh-ahead</strong> means the cache reloads a popular entry shortly <strong>before</strong> it expires, so no user waits for the reload. The Java library Caffeine does this with <a href="https://github.com/ben-manes/caffeine/wiki/Refresh"><code>refreshAfterWrite</code></a>: when an eligible entry is asked for, the old value is returned at once and the new one is loaded in the background. It costs extra database work for entries that will never be asked for again.</p>
+<h2 id="delete-or-update-on-write">Delete or update on write?</h2>
+<p>After changing the database, cache-aside can either delete the entry or set the new value.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Delete</th>
+<th>Update</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Next read</td>
+<td>Misses and loads</td>
+<td>Hits</td>
+</tr>
+<tr>
+<td>Unread keys</td>
+<td>No work wasted</td>
+<td>Cached for nothing</td>
+</tr>
+<tr>
+<td>Repeating it</td>
+<td>Harmless</td>
+<td>Harmful if it is older</td>
+</tr>
+<tr>
+<td>Value built from several rows</td>
+<td>Simple: drop it</td>
+<td>Writer must rebuild it</td>
+</tr>
+</tbody></table></div>
+<p>Delete is the usual choice. Facebook&#39;s engineers wrote that they <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">delete rather than update because deletes are idempotent</a>: doing one twice has the same effect as doing it once. Updates from two writers can also reach the cache in the wrong order. Update when a miss is very expensive on a very busy key and you can order the updates, which the next chapter shows how to do.</p>
+<h2 id="cache-down-must-not-mean-site-down">Cache down must not mean site down</h2>
+<p>A cache is an optimisation. Losing it should make the service slower, not broken. That needs three things in the code.</p>
+<ol>
+<li><strong>A short timeout on every cache call.</strong> A cache that hangs is worse than one that refuses. A hit usually takes about a millisecond, so waiting seconds for it makes no sense.</li>
+<li><strong>Catch the error and treat it as a miss.</strong> A failed <code>set</code> or <code>delete</code> is logged and counted, not shown to the user.</li>
+<li><strong>Stop asking for a while</strong> after failures, so that each request does not pay the timeout. This is a simple <a href="../connections-timeouts/">circuit breaker</a>.</li>
+</ol>
+<p>And then the second half of the sentence, which is easy to forget: <strong>the database must survive it</strong>. Take a service with 4,000 reads per second and a 95% hit ratio, as example numbers. The database sees the misses: 4,000 × 0.05 = <strong>200</strong> queries per second. Remove the cache and it sees <strong>4,000</strong>, twenty times more. If it was sized for a few hundred, falling back to it takes it down, and then the cache being down <em>does</em> mean the site is down.</p>
+<p>So limit the fallback. Let only so many requests at once go to the database without the cache, and refuse the rest quickly, with a <code>503</code> or a page without that section. Refusing some users keeps the service alive for the others. You will run this below.</p>
+<h2 id="keys-and-values">Keys and values</h2>
+<h3 id="keys">Keys</h3>
+<p>A key must contain <strong>everything that changes the answer</strong>. A useful shape:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>shop:v2:product:42:en:EUR</code></pre></figure>
+<ul>
+<li><code>shop</code> is a namespace, so two services sharing a cache cannot collide.</li>
+<li><code>v2</code> is the version of the value&#39;s format.</li>
+<li><code>product:42</code> names the thing.</li>
+<li><code>en:EUR</code> is language and currency, because the stored value depends on them.</li>
+</ul>
+<p>Leaving out an input is how one user gets another&#39;s answer. If a result depends on the user, their permissions or their tenant (the customer account in a shared system), that must be in the key, or the result must not be cached.</p>
+<p>Keep keys short, since each one takes memory. If a key is built from long input, such as a search query, tidy it first (trim, lower case, sort the parameters) and store a hash of it.</p>
+<h3 id="values">Values</h3>
+<p><strong>Serialization</strong> is turning an object into bytes and back. JSON is readable and works across languages. Binary formats such as Protocol Buffers are smaller. Do not use Python&#39;s <code>pickle</code> for a shared cache: its own documentation says it <a href="https://docs.python.org/3/library/pickle.html">is not secure</a>, because loading crafted bytes can run any code, so anyone who can write to the cache could take over the application.</p>
+<p>Cache what you will actually read. A 200 KB object stored to show one name costs memory, network and parsing on every hit.</p>
+<h3 id="versioned-keys">Versioned keys</h3>
+<p>Suppose a release renames the field <code>price</code> to <code>price_cents</code>. During the release, old and new copies of the service run together. New code reading an old value fails, and old code reading a new value fails too.</p>
+<p>Putting a <strong>format version</strong> in the key avoids it: old code reads <code>shop:v1:...</code> and new code reads <code>shop:v2:...</code>. Neither sees the other&#39;s values, and rolling back is safe. The old entries leave through their TTL. The cost is that the new version starts empty, so the database takes extra load during the release. A write must delete <strong>both</strong> versions while both kinds of code are running.</p>
+<h2 id="build-it">Build it</h2>
+<p>Three programs, standard library only. They need a Redis server. With Docker:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --rm -d --name cache-redis -p 127.0.0.1:6379:6379 redis:8</code></pre></figure>
+<p>The programs use <code>127.0.0.1:6379</code>, or the address in the environment variable <code>REDIS_ADDR</code>.</p>
+<h3 id="a-very-small-redis-client">A very small Redis client</h3>
+<p>Redis speaks a simple protocol called <a href="../redis/">RESP</a>. Real services use a client library, but this is enough to see what happens. It is a stricter version of the client in the Redis chapter: it closes the connection after any network error, so that a late reply can never be read as the answer to another command. The next chapters use it too. Work in a <strong>new folder</strong>, because the file name is the same. Save as <code>resp.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;A tiny Redis client: one connection, one thread.&quot;&quot;&quot;
+import os
+import socket
+
+class Redis:
+    def __init__(self, address=None, timeout=0.2):
+        address = address or os.environ.get(&quot;REDIS_ADDR&quot;,
+                                            &quot;127.0.0.1:6379&quot;)
+        host, port = address.rsplit(&quot;:&quot;, 1)
+        self.address, self.timeout = (host, int(port)), timeout
+        self.sock = self.reader = None
+
+    def __call__(self, *args):
+        try:
+            if self.sock is None:
+                self.sock = socket.create_connection(
+                    self.address, timeout=self.timeout)
+                self.reader = self.sock.makefile(&quot;rb&quot;)
+            parts = [f&quot;*{len(args)}\r\n&quot;.encode()]
+            for arg in args:
+                data = (arg if isinstance(arg, bytes)
+                        else str(arg).encode())
+                parts.append(b&quot;$%d\r\n%s\r\n&quot; % (len(data), data))
+            self.sock.sendall(b&quot;&quot;.join(parts))
+            return self._read()
+        except OSError:
+            self.close()           # never reuse a connection in doubt
+            raise
+
+    def _read(self):
+        line = self.reader.readline()
+        if not line.endswith(b&quot;\r\n&quot;):
+            raise ConnectionError(&quot;connection closed&quot;)
+        kind, rest = line[:1], line[1:-2]
+        if kind == b&quot;+&quot;:
+            return rest.decode()
+        if kind == b&quot;:&quot;:
+            return int(rest)
+        if kind == b&quot;$&quot;:
+            size = int(rest)
+            if size &lt; 0:
+                return None        # no such key
+            return self.reader.read(size + 2)[:-2]
+        if kind == b&quot;*&quot;:
+            size = int(rest)
+            return None if size &lt; 0 else [self._read()
+                                          for _ in range(size)]
+        raise RuntimeError(rest.decode())
+
+    def close(self):
+        if self.sock:
+            self.reader.close()
+            self.sock.close()
+            self.sock = self.reader = None</code></pre></figure>
+<h3 id="cache-aside-against-a-real-database">Cache-aside against a real database</h3>
+<p>The source of truth is SQLite, a real database that comes with Python. Save as <code>cache_aside.py</code>, beside <code>resp.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+import sqlite3
+import time
+
+from resp import Redis
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.execute(&quot;CREATE TABLE product (id INTEGER PRIMARY KEY, &quot;
+           &quot;name TEXT, price INTEGER)&quot;)
+db.execute(&quot;INSERT INTO product VALUES (42, 'kettle', 30)&quot;)
+db.commit()
+
+class Products:
+    def __init__(self, cache):
+        self.cache, self.skip_until = cache, 0.0
+        self.queries = self.cache_errors = 0
+
+    def _try(self, *command):
+        &quot;&quot;&quot;A cache command that is never allowed to break a request.&quot;&quot;&quot;
+        if time.monotonic() &lt; self.skip_until:
+            return None
+        try:
+            return self.cache(*command)
+        except (OSError, RuntimeError):
+            self.cache_errors += 1
+            self.skip_until = time.monotonic() + 5     # leave it alone
+            return None
+
+    def key(self, number):
+        return f&quot;shop:v1:product:{number}&quot;
+
+    def get(self, number):
+        stored = self._try(&quot;GET&quot;, self.key(number))
+        if stored is not None:
+            return &quot;cache&quot;, json.loads(stored)
+        self.queries += 1
+        row = db.execute(&quot;SELECT name, price FROM product WHERE id=?&quot;,
+                         (number,)).fetchone()
+        if row is None:
+            return &quot;database&quot;, None
+        value = {&quot;name&quot;: row[0], &quot;price&quot;: row[1]}
+        self._try(&quot;SET&quot;, self.key(number), json.dumps(value), &quot;EX&quot;, 60)
+        return &quot;database&quot;, value
+
+    def set_price(self, number, price):
+        with db:                                        # commits here
+            db.execute(&quot;UPDATE product SET price=? WHERE id=?&quot;,
+                       (price, number))
+        self._try(&quot;DEL&quot;, self.key(number))              # then delete
+
+def show(shop, label):
+    source, value = shop.get(42)
+    print(f&quot;{label:&lt;20}{source:&lt;10}{value['price']}&quot;)
+
+shop = Products(Redis())
+shop.cache(&quot;DEL&quot;, shop.key(42))                 # start empty
+print(&quot;step                from      price&quot;)
+show(shop, &quot;first read&quot;)
+show(shop, &quot;second read&quot;)
+shop.set_price(42, 25)
+show(shop, &quot;after the change&quot;)
+show(shop, &quot;again&quot;)
+shop.cache(&quot;DEL&quot;, shop.key(42))
+
+broken = Products(Redis(&quot;127.0.0.1:1&quot;, timeout=0.2))  # nothing there
+for label in (&quot;cache down&quot;, &quot;cache still down&quot;):
+    show(broken, label)
+print(&quot;cache errors:&quot;, broken.cache_errors,
+      &quot; database queries:&quot;, broken.queries)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>step                from      price
+first read          database  30
+second read         cache     30
+after the change    database  25
+again               cache     25
+cache down          database  25
+cache still down    database  25
+cache errors: 1  database queries: 2</code></pre></figure>
+<ul>
+<li>The first read missed and filled the cache. The second did not touch the database.</li>
+<li>The write deleted the entry, so the next read loaded the new price.</li>
+<li>With no cache at all, the program still answered. It met <strong>one</strong> error and then stopped trying for 5 seconds, so only the first request paid for the failure.</li>
+<li><code>skip_until</code> is a very crude breaker, and <code>_try</code> also swallows a failed <code>DEL</code>. That keeps the request working, and leaves a stale entry behind: the next chapter&#39;s subject.</li>
+</ul>
+<h3 id="what-write-behind-loses">What write-behind loses</h3>
+<p>This program runs a child process that accepts 100 orders, buffers them in memory, and writes them to the database 40 at a time. Then it is killed. Save as <code>write_behind.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import sqlite3
+import subprocess
+import sys
+
+FILE = &quot;orders.db&quot;
+
+def worker():
+    db = sqlite3.connect(FILE)
+    buffer, accepted = [], 0
+
+    def flush():
+        for order in buffer:
+            try:
+                db.execute(&quot;INSERT INTO orders VALUES (?, ?)&quot;, order)
+            except sqlite3.IntegrityError as error:
+                print(f&quot;order {order[0]} refused later: {error}&quot;)
+        db.commit()
+        buffer.clear()
+
+    for number in range(1, 101):
+        quantity = 0 if number == 7 else 1
+        buffer.append((number, quantity))
+        accepted += 1            # the customer is told &quot;received&quot;
+        if len(buffer) == 40:
+            flush()
+    print(&quot;orders accepted:&quot;, accepted, flush=True)
+    os._exit(1)                  # the process dies: no last flush
+
+if sys.argv[1:] == [&quot;worker&quot;]:
+    worker()
+else:
+    if os.path.exists(FILE):
+        os.remove(FILE)
+    db = sqlite3.connect(FILE)
+    db.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY, &quot;
+               &quot;quantity INTEGER CHECK (quantity &gt; 0))&quot;)
+    db.commit()
+    subprocess.run([sys.executable, __file__, &quot;worker&quot;])
+    saved = db.execute(&quot;SELECT count(*) FROM orders&quot;).fetchone()[0]
+    print(&quot;orders in the database:&quot;, saved)
+    db.close()
+    os.remove(FILE)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>order 7 refused later: CHECK constraint failed: quantity &gt; 0
+orders accepted: 100
+orders in the database: 79</code></pre></figure>
+<p><strong>100 customers were told their order was received, and 79 orders exist.</strong> Twenty were still in the buffer when the process died. One was refused by the database long after its customer had gone. Nothing logged the twenty, because the only thing that knew of them was gone.</p>
+<p>A smaller batch or a timer makes the window shorter. It does not close it.</p>
+<h3 id="when-the-database-cannot-take-the-load">When the database cannot take the load</h3>
+<p>Here 50 requests arrive while the cache is down, and each needs the database. A <strong>semaphore</strong>, a counter of free places, lets 10 through at a time. Save as <code>fallback.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import threading
+
+PLACES, REQUESTS = 10, 50
+places = threading.Semaphore(PLACES)
+tried = threading.Semaphore(0)       # counts requests that decided
+finish = threading.Event()           # holds the slow queries open
+served, refused, lock = [], [], threading.Lock()
+
+def handle(number):
+    if not places.acquire(blocking=False):
+        with lock:
+            refused.append(number)     # answer 503 at once
+        tried.release()
+        return
+    try:
+        tried.release()
+        finish.wait()                  # the database query
+        with lock:
+            served.append(number)
+    finally:
+        places.release()
+
+threads = [threading.Thread(target=handle, args=(n,))
+           for n in range(REQUESTS)]
+for thread in threads:
+    thread.start()
+for _ in threads:
+    tried.acquire()                    # wait until all have decided
+finish.set()
+for thread in threads:
+    thread.join()
+print(f&quot;served {len(served)}, refused {len(refused)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>served 10, refused 40</code></pre></figure>
+<p>The <code>tried</code> and <code>finish</code> objects only make the demonstration repeatable: every query is held open until all 50 requests have arrived. In a real service the places are freed as queries end, and more requests get through. What matters is that the database <strong>never has more than 10</strong> of these queries at once, however many requests arrive.</p>
+<h2 id="worked-example-choosing-for-one-shop">Worked example: choosing for one shop</h2>
+<p>Four kinds of data, with example numbers.</p>
+<p><strong>Product details.</strong> Read 2,000 times a second, changed a few times a day, a few seconds of old data is fine. Cache-aside with a TTL of 10 minutes and delete on write. With a 99% hit ratio the database sees 2,000 × 0.01 = <strong>20</strong> queries per second.</p>
+<p><strong>Product view counts.</strong> 500 increments a second, mostly on a few popular products. Losing a few seconds of counts is acceptable. Write-behind: increment in Redis, flush every 5 seconds. Each flush covers 2,500 views. If they fall on 200 products, that is <strong>40</strong> database writes per second in place of 500. The most that a lost cache takes with it is what is waiting, about 2,500 views, if the flusher is keeping up.</p>
+<p><strong>Stock level at checkout.</strong> Must be right, or two people buy the last kettle. Do not cache it for the decision: read and change it in a database <a href="../transactions/">transaction</a>. The page may show a cached &quot;in stock&quot; label, since checkout checks again.</p>
+<p><strong>Orders.</strong> Written to the database before the customer is told anything. No cache in the write path.</p>
+<p>The point of the exercise is that <strong>one service uses several patterns</strong>, chosen per kind of data.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cache-aside</td>
+<td>Simple, only asked-for data</td>
+<td>Logic in every caller</td>
+<td>Most read-heavy data</td>
+</tr>
+<tr>
+<td>Read-through</td>
+<td>Loading written once</td>
+<td>Needs a layer that loads</td>
+<td>Many callers, one rule</td>
+</tr>
+<tr>
+<td>Write-through</td>
+<td>Fresh after writes</td>
+<td>Slower writes, unused data cached</td>
+<td>Read soon after writing</td>
+</tr>
+<tr>
+<td>Write-behind</td>
+<td>Fast writes, fewer of them</td>
+<td>Can lose acknowledged data</td>
+<td>Counters, metrics</td>
+</tr>
+<tr>
+<td>Write-around</td>
+<td>No churn from writes</td>
+<td>First read misses</td>
+<td>Written often, read rarely</td>
+</tr>
+<tr>
+<td>Refresh-ahead</td>
+<td>No wait on popular keys</td>
+<td>Extra loads</td>
+<td>Very hot, expensive keys</td>
+</tr>
+</tbody></table></div>
+<p>Sometimes the right choice is <strong>no cache</strong>: the data changes about as often as it is read, every read is different, or a wrong value costs more than a slow one. An <a href="../indexing/">index</a> or a better query may be all that is needed.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Facebook</strong> described using memcached as a <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">demand-filled look-aside cache</a>: a read asks the cache, falls back to the database and fills the cache; a write goes to the database and then deletes the key.</p>
+<p><strong>AWS</strong> documents lazy loading and write-through for its ElastiCache service, and points out that with lazy loading a <a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Strategies.html">failed node is not fatal</a>, though latency rises while its replacement fills.</p>
+<p><strong>Your operating system</strong> does write-behind: a file write returns once the data is in the <a href="../inside-a-server/">page cache</a>, and reaches the disk later. That is why databases call <a href="../inside-a-server/">fsync</a> before they promise that something is saved.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>No plan for a cache error.</strong> The first restart of the cache becomes an outage.</p>
+<p><strong>A long or missing timeout on cache calls.</strong> A slow cache then slows every request by that much.</p>
+<p><strong>Deleting the entry before writing the database.</strong> A reader in between loads the old value and stores it again.</p>
+<p><strong>Updating the cache instead of deleting</strong> without any ordering. The older of two updates can arrive last and stay.</p>
+<p><strong>No TTL.</strong> Every missed delete then lives for ever. A TTL is the backstop for all the mistakes you have not found yet.</p>
+<p><strong>Write-behind for data that matters.</strong> The loss is silent, and appears as a support ticket weeks later.</p>
+<p><strong>Keys without a version, language or user.</strong> Wrong answers after a release, or one person&#39;s data shown to another.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-name-the-pattern">1. Name the pattern</h3>
+<p>For each, name the pattern: (a) your code checks Redis, then PostgreSQL, then stores the result; (b) your code calls <code>cache.get(id)</code>, and a function you registered fetches the row on a miss; (c) a score is written to Redis and copied to the database each minute; (d) an import job writes a million rows to the database and nothing to the cache.</p>
+<details><summary>Solution</summary><p>(a) Cache-aside. (b) Read-through. (c) Write-behind: ask what happens to the last minute if Redis restarts. (d) Write-around. If any of those rows were cached before, the job must delete those entries.</p>
+</details><h3 id="2-the-fallback-number">2. The fallback number</h3>
+<p>A service has 6,000 reads per second and a hit ratio of 90%. The database can handle 1,500 queries per second. How many queries does it see now? What happens if the cache is lost, and what should the code do?</p>
+<details><summary>Solution</summary><p>Now: 6,000 × 0.10 = <strong>600</strong> per second. Without the cache: <strong>6,000</strong>, four times the capacity. The code must cap the fallback so that the database gets at most about what it can handle, serve roughly a quarter of the reads that way, and refuse or degrade the rest quickly. Writes should be protected too, so reads must not use the whole capacity. Also reduce the chance of losing the whole cache at once, by spreading it over several nodes.</p>
+</details><h3 id="3-break-the-order">3. Break the order</h3>
+<p>In <code>cache_aside.py</code>, move the <code>DEL</code> in <code>set_price</code> before the database update. Run it. Does the output change? Explain what that tells you about testing.</p>
+<details><summary>Solution</summary><p>The output is identical, because nothing reads between the delete and the update in a single-threaded program. The program is now wrong all the same: a concurrent reader in that gap would load the old price and cache it for 60 seconds. Ordering bugs between concurrent operations do not show in a test that runs one thing at a time. The next chapter forces the interleaving on purpose.</p>
+</details><h3 id="4-make-write-behind-lose-less">4. Make write-behind lose less</h3>
+<p>Change <code>write_behind.py</code> to flush every 10 orders. Predict both numbers, then run it. Then describe a design that loses nothing and still answers without waiting for the <code>orders</code> table.</p>
+<details><summary>Solution</summary><p>With a batch of 10, all 100 orders are in flushed batches, so 99 rows are saved and order 7 is still refused. That the loss fell to zero is luck: it was 100 orders, a multiple of 10. In general up to 9 are lost.</p>
+<p>To lose nothing, the answer must wait until the order is on <strong>durable</strong> storage somewhere: append it to a durable queue or log, confirm, then process it into the table with a repeat-safe consumer (Part 6). Validate the quantity <strong>before</strong> accepting, so that the later step has no reason to refuse. At that point the queue is a source of truth, not a cache.</p>
+</details><h3 id="5-design-a-key">5. Design a key</h3>
+<p>A search page shows results that depend on the query text, the page number, the user&#39;s country, and whether the user is a paying member. Design the key.</p>
+<details><summary>Solution</summary><p>For example <code>shop:v1:search:{country}:{member}:{page}:{hash of the tidied query}</code>. Tidy the query first (trim, lower case, collapse spaces) only if the search itself treats those as equal. Hash it to bound the length, using a cryptographic hash so that two queries cannot be made to share a key. Put <em>membership</em>, not the user&#39;s id, in the key: that way all members share entries. If results ever depend on the individual user, this key is wrong.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Two questions define a pattern: who loads on a miss, and when a write reaches the source of truth.</li>
+<li><strong>Cache-aside</strong> puts both jobs in your code. <strong>Read-through</strong> moves loading into the cache layer. <strong>Write-through</strong> writes both before answering. <strong>Write-behind</strong> answers first and can lose acknowledged data.</li>
+<li>After a write, <strong>delete</strong> rather than update, and commit to the database first.</li>
+<li>A cache failure must be caught, with a short timeout, and the fallback load on the database must be <strong>limited</strong>.</li>
+<li>Keys carry every input that changes the answer, and a format version.</li>
+</ul>
+<p>One thing was waved away again and again in this chapter: &quot;the old value stays until the TTL ends&quot;. How old can a cached value be? Why can deleting after every write still leave wrong data behind? That is <a href="../invalidation-consistency/">cache invalidation and consistency</a>, next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can draw cache-aside, read-through, write-through and write-behind</li><li>I can say for each what happens on a miss, a write, and a failure</li><li>I can list what write-behind can lose</li><li>I can explain why deleting is safer than updating</li><li>I can write cache-aside code that survives the cache being down</li><li>I can calculate the database load when a cache disappears</li><li>I can design a key and a value format that survive a release</li><li>I ran the three programs and can explain their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-desk-drawer">Start with a desk drawer</a></li><li><a href="#two-questions-define-a-pattern">Two questions define a pattern</a></li><li><a href="#cache-aside">Cache-aside</a></li><li><a href="#read-through">Read-through</a></li><li><a href="#write-through">Write-through</a></li><li><a href="#write-behind">Write-behind</a></li><li><a href="#two-more-write-around-and-refresh-ahead">Two more: write-around and refresh-ahead</a></li><li><a href="#delete-or-update-on-write">Delete or update on write?</a></li><li><a href="#cache-down-must-not-mean-site-down">Cache down must not mean site down</a></li><li><a href="#keys-and-values">Keys and values</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-choosing-for-one-shop">Worked example: choosing for one shop</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

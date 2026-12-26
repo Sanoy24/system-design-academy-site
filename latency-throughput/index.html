@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latency, Throughput and Concurrency · System Design Academy</title>
+<meta name="description" content="Latency, throughput, and concurrency, percentiles and tail latency, Little's law, queueing and utilization. A free chapter with examples, exercises and a...">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Latency, Throughput and Concurrency">
+<meta property="og:description" content="Latency, throughput, and concurrency, percentiles and tail latency, Little's law, queueing and utilization. A free chapter with examples, exercises and a...">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/latency-throughput/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/latency-throughput/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Latency, Throughput and Concurrency","learningResourceType":"Chapter","teaches":["Latency, throughput, and concurrency","percentiles and tail latency","Little's law","queueing and utilization"],"url":"https://sanoy24.github.io/system-design-academy-site/latency-throughput/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="latency-throughput"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.4</span> Latency, Throughput and Concurrency</h1><p class="ch-meta"><span>Builds on <a href="../inside-a-server/">Inside a Server: CPU, Memory, Disk and Threads</a></span></p></header>
+<div class="prose"><p>The dashboard is green. Average response time: 90 milliseconds, the same as last month. The server&#39;s processor is 90% busy, which someone calls &quot;good use of the hardware&quot;. Yet customers keep writing in to say that the site hangs for a second or more, and last Friday it stopped responding altogether although traffic had risen only a little.</p>
+<p>Every number on that dashboard is true. They answer the wrong questions. To see what is going on you need three measurements that people often mix up, one better way of summarising them than the average, and one surprising fact: a server becomes slow long before it is fully busy.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Define latency, throughput and concurrency, and keep them apart.</li>
+<li>Split the time a request takes into service and waiting.</li>
+<li>Read p50, p95 and p99, and say why the average misleads.</li>
+<li>Explain why slow requests matter more when one page needs many of them.</li>
+<li>Use Little&#39;s law to get any one of rate, time and number in progress from the other two.</li>
+<li>Explain why waiting grows sharply as a server approaches full use.</li>
+</ul>
+<p>You need <a href="../inside-a-server/">chapter 1.2</a>: threads, cores, and the difference between computing and waiting. The programs are Python. The arithmetic is multiplication and division.</p>
+<h2 id="a-road">A road</h2>
+<p>Think of a motorway between two towns.</p>
+<ul>
+<li>How long <strong>your</strong> journey takes is one thing.</li>
+<li>How many cars arrive at the far town <strong>each hour</strong> is another.</li>
+<li>How many cars are <strong>on the road right now</strong> is a third.</li>
+</ul>
+<p>The three are connected but not the same. A second lane lets more cars arrive each hour without making your journey any shorter on a quiet night. And when the road fills up, journeys do not get slightly worse. Traffic goes from flowing to crawling.</p>
+<p>A server behaves in a similar way, with one difference that matters. Drivers see a jam and take another route or stay at home. Requests usually do not. They keep arriving, their senders often retry when nothing happens, and a queue inside a computer is invisible unless you decided to measure it.</p>
+<h2 id="three-measurements">Three measurements</h2>
+<p><strong>Latency</strong> is the time taken by one request. Unless stated otherwise, it means the time <strong>as the client sees it</strong>: from sending the request until the answer has arrived, including travel. You will also hear &quot;response time&quot;. A latency measured inside the server is a different, smaller number, so say which you mean.</p>
+<p><strong>Throughput</strong> is the number of requests <strong>completed</strong> per second. It is often written req/s. Note &quot;completed&quot;: requests that are arriving but piling up do not count.</p>
+<p><strong>Concurrency</strong> is the number of requests <strong>in progress at one moment</strong>: received and not yet answered. It includes those being worked on and those waiting.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Measurement</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>How long did mine take?</td>
+<td>Latency</td>
+<td>seconds, ms</td>
+</tr>
+<tr>
+<td>How many get done?</td>
+<td>Throughput</td>
+<td>requests per second</td>
+</tr>
+<tr>
+<td>How many are in here now?</td>
+<td>Concurrency</td>
+<td>requests</td>
+</tr>
+</tbody></table></div>
+<p>They can move independently. A batch system may have excellent throughput while each item takes an hour. A server with one user has low latency and tiny throughput, because nobody is asking for more.</p>
+<h3 id="service-time-and-waiting-time">Service time and waiting time</h3>
+<p>Inside the server, a request&#39;s time has two parts. <strong>Service time</strong> is the time spent actually being handled: computing, and waiting for the things the handling needs, such as a database. <strong>Waiting time</strong> is the time spent queuing before that can start, because every thread or core is taken.</p>
+<ol>
+<li>The request travels to the server.</li>
+<li>If all workers are busy, it sits in a queue. This is waiting time.</li>
+<li>A worker takes it and handles it. This is service time.</li>
+<li>The response travels back.</li>
+</ol>
+<p>Latency is the sum of all four. The distinction matters because the cures differ. A long service time means the work itself must get cheaper or faster. A long waiting time means there is not enough capacity for the rate of arrival, and the work itself may be perfectly quick.</p>
+<p>Where is the queue? Often in several places you did not create: in the operating system&#39;s list of connections not yet accepted, in a thread pool, in a database&#39;s list of clients. If you time only the worker, all of that is invisible.</p>
+<h2 id="averages-hide-the-pain">Averages hide the pain</h2>
+<p>Response times are not spread evenly around a middle. Most are quick and a few are far slower: a request waited behind a big one, a cache did not have the answer, a program paused to tidy its memory. To describe such a shape we use percentiles.</p>
+<p>A <strong>percentile</strong> is the value that a given share of the measurements do not exceed. The <strong>p95</strong> is the latency that 95% of requests are at or below, and 5% are above. The <strong>p50</strong>, also called the <strong>median</strong>, is the middle: half are faster. The <strong>p99</strong> leaves 1 request in 100 above it.</p>
+<p>To compute one, sort the values and take the one the chosen share of the way along. Here is a program that makes 1,000 imaginary response times, about 1 in 20 of them slow, and summarises them. Save it as <code>percentiles.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math
+import random
+
+random.seed(7)
+# 1,000 response times in milliseconds: most are quick,
+# about 1 in 20 is stuck behind something slow.
+times = []
+for _ in range(1000):
+    if random.random() &lt; 0.05:
+        times.append(random.uniform(400, 1200))
+    else:
+        times.append(random.uniform(20, 60))
+
+def percentile(values, p):
+    &quot;&quot;&quot;The smallest value that p% of the values do not exceed.&quot;&quot;&quot;
+    ordered = sorted(values)
+    return ordered[math.ceil(p / 100 * len(ordered)) - 1]
+
+print(f&quot;mean {sum(times) / len(times):6.1f} ms&quot;)
+for p in (50, 90, 95, 99):
+    print(f&quot;p{p}  {percentile(times, p):6.1f} ms&quot;)
+print(&quot;max &quot;, f&quot;{max(times):6.1f} ms&quot;)</code></pre></figure>
+<p>The seed fixes the &quot;random&quot; numbers, so you should see the same output:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>mean   89.9 ms
+p50    40.9 ms
+p90    58.7 ms
+p95   611.3 ms
+p99  1066.6 ms
+max  1192.3 ms</code></pre></figure>
+<p>Look at the mean, 89.9 ms. <strong>No request took anything like it.</strong> The quick ones took 20 to 60 ms and the slow ones 400 ms or more. The average is a blend of two groups that describes neither. The median says what a typical user gets (41 ms), and the p99 says what the unlucky ones get (over a second). The dashboard at the start of this chapter showed only the blend.</p>
+<p>Notice too how p90 is 59 ms and p95 is 611 ms. In this run 65 of the 1,000 requests were slow, which is 6.5%, so the 95% line falls inside the slow group. A percentile near such a cliff can jump a long way when the share of slow requests changes only a little. Look at several.</p>
+<p>Two practical warnings. You <strong>cannot average percentiles</strong>: the p99 of ten servers is not the mean of their ten p99s; you need the underlying measurements, or counts of how many fell into each range of latencies. And a p99 over 50 requests is just the slowest one, which means little.</p>
+<h3 id="tail-latency">Tail latency</h3>
+<p><strong>Tail latency</strong> is the latency of the slowest few requests, the far end of that sorted list: p99, p99.9 and beyond. It deserves attention because &quot;1 in 100&quot; is not rare when you count how often a person meets it. A user who makes 100 requests in a visit should expect to hit it about once.</p>
+<p>It gets worse when one page needs many back-end calls at once and must wait for all of them. This is called <strong>fan-out</strong>.</p>
+<ol>
+<li>One page request sends 100 calls in parallel (three are drawn).</li>
+<li>Each call is usually quick and occasionally slow.</li>
+<li>The page cannot be finished until <strong>all</strong> have answered.</li>
+<li>So one slow call out of 100 makes the whole page slow.</li>
+</ol>
+<p>If each call is slow with probability 1 in 100, and they are independent, the chance that all 100 are fast is 0.99¹⁰⁰ = 37%. So <strong>63% of pages are slow</strong>. Jeff Dean and Luiz André Barroso give this example in <a href="https://www.barroso.org/publications/TheTailAtScale.pdf">The Tail at Scale</a> (Communications of the ACM, 2013). With 10 calls it is 9.6%. The rare case of one server becomes the normal case of the page.</p>
+<h2 id="little-s-law">Little&#39;s law</h2>
+<p>The three measurements are tied together by one rule.</p>
+<p><strong>Little&#39;s law</strong> says: <strong>L = λW</strong>. The average number of requests in the system (L) equals the average rate at which they arrive (λ, the Greek letter lambda) multiplied by the average time each spends in it (W). In this chapter&#39;s words:</p>
+<blockquote>
+<p>concurrency = throughput × latency</p>
+</blockquote>
+<p>It holds for a <strong>stable</strong> system, meaning one where requests are not piling up without end, so that over a long period as many leave as arrive. Then the arrival rate and the throughput are the same. It applies to averages over time, not to any one moment.</p>
+<p>Why it is true: imagine each request pays one coin for every second it spends inside. In one second, the system collects as many coins as there are requests inside (L). Count the same money the other way: λ requests arrive each second, and each will pay W coins in total. Over a long time the two counts must agree.</p>
+<p>What makes the law useful is how little it assumes. It does not care whether requests arrive evenly or in bursts, whether they are served in order, or how many workers there are. (<a href="https://people.cs.umass.edu/~emery/classes/cmpsci691st/readings/OS/Littles-Law-50-Years-Later.pdf">John Little&#39;s own review, 50 years after his 1961 proof</a>)</p>
+<p>You can watch it with real threads. Here <code>time.sleep(0.05)</code> plays a server that takes 50 ms per request, and we send 200 requests with 1, 10 and 50 allowed at once. Save it as <code>concurrency.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import time
+from concurrent.futures import ThreadPoolExecutor
+
+REQUESTS = 200
+
+def request():
+    start = time.perf_counter()
+    time.sleep(0.05)             # a server that takes 50 ms
+    return time.perf_counter() - start
+
+for concurrency in (1, 10, 50):
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        start = time.perf_counter()
+        running = [pool.submit(request) for _ in range(REQUESTS)]
+        latencies = [item.result() for item in running]
+        took = time.perf_counter() - start
+    rate = REQUESTS / took
+    latency = sum(latencies) / REQUESTS
+    print(f&quot;{concurrency:2} at once: {rate:6.1f} requests/s, &quot;
+          f&quot;latency {latency * 1000:.1f} ms, &quot;
+          f&quot;rate x latency = {rate * latency:.1f}&quot;)</code></pre></figure>
+<p>On a Windows 11 laptop with Python 3.13:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> 1 at once:   19.7 requests/s, latency 50.5 ms, rate x latency = 1.0
+10 at once:  197.1 requests/s, latency 50.5 ms, rate x latency = 10.0
+50 at once:  939.2 requests/s, latency 50.5 ms, rate x latency = 47.4</code></pre></figure>
+<p>Your figures will differ slightly. Rate times latency gives back the concurrency. In the last line it is 47, not 50: starting threads and handing out jobs takes a little time, so on average fewer than 50 requests were actually asleep. Little&#39;s law reports what really happened, not what you configured.</p>
+<p>The latency stayed at 50 ms while throughput rose fifty times, because this pretend server never gets busy: sleeping costs no core. Real servers do run out. That is next.</p>
+<h2 id="queues-and-utilization">Queues and utilization</h2>
+<p><strong>Utilization</strong> is the fraction of capacity in use. A single worker that is busy for 700 ms of every second is at 70%. If each request needs S seconds of service and λ arrive per second, one worker&#39;s utilization is λ × S.</p>
+<p>Suppose a request needs exactly 10 ms and one arrives exactly every 11 ms. The worker is 91% busy and <strong>nothing ever waits</strong>. Queues come from unevenness. Real requests arrive in clumps with gaps between, and some need more work than others. A clump must wait. A gap cannot be saved up for later: an idle moment is lost. The busier the worker, the fewer gaps there are to drain a queue before the next clump.</p>
+<p>The standard simplest model of this is called <strong>M/M/1</strong>: one worker, serving in order of arrival, with arrivals at random moments, independent of each other, and service times that vary randomly in a particular way (both follow the <em>exponential</em> distribution). Under <a href="https://en.wikipedia.org/wiki/M/M/1_queue">those assumptions</a>, and with utilization below 1:</p>
+<blockquote>
+<p>average latency at the server = S ÷ (1 − utilization)</p>
+</blockquote>
+<p>This program simulates such a queue and compares the result with the formula and with Little&#39;s law. Save it as <code>queue_sim.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math
+import random
+
+SERVICE = 0.010             # average work per request: 10 ms
+REQUESTS = 200_000
+
+def simulate(rate):
+    &quot;&quot;&quot;One server, one queue, in order. Times are in seconds.&quot;&quot;&quot;
+    rng = random.Random(42)
+    arrive = 0.0
+    free_at = 0.0           # when the server is next free
+    arrivals, departures = [], []
+    for _ in range(REQUESTS):
+        arrive += rng.expovariate(rate)      # random arrivals
+        start = max(arrive, free_at)         # wait if busy
+        free_at = start + rng.expovariate(1 / SERVICE)  # random work
+        arrivals.append(arrive)
+        departures.append(free_at)
+    return arrivals, departures
+
+def average_present(arrivals, departures, samples=100_000):
+    &quot;&quot;&quot;Look at random moments and count how many requests are inside.&quot;&quot;&quot;
+    rng = random.Random(1)
+    end = arrivals[-1]
+    moments = sorted(rng.uniform(0, end) for _ in range(samples))
+    came = left = total = 0
+    for moment in moments:
+        while came &lt; len(arrivals) and arrivals[came] &lt;= moment:
+            came += 1
+        while left &lt; len(departures) and departures[left] &lt;= moment:
+            left += 1
+        total += came - left
+    return total / samples
+
+print(&quot;busy  req/s  mean ms  formula  p99 ms   in system  rate x time&quot;)
+for busy in (0.50, 0.80, 0.90, 0.95):
+    rate = busy / SERVICE
+    arrivals, departures = simulate(rate)
+    spent = sorted(d - a for a, d in zip(arrivals, departures))
+    mean = sum(spent) / len(spent)
+    p99 = spent[math.ceil(0.99 * len(spent)) - 1]
+    done_per_second = REQUESTS / departures[-1]
+    print(f&quot;{busy:4.0%}  {done_per_second:5.1f}  {mean * 1000:7.1f}  &quot;
+          f&quot;{SERVICE / (1 - busy) * 1000:7.1f}  {p99 * 1000:6.0f}  &quot;
+          f&quot;{average_present(arrivals, departures):9.2f}  &quot;
+          f&quot;{done_per_second * mean:11.2f}&quot;)</code></pre></figure>
+<p>Its output:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>busy  req/s  mean ms  formula  p99 ms   in system  rate x time
+ 50%   50.0     20.1     20.0      93       1.01         1.01
+ 80%   80.0     49.9     50.0     221       3.99         3.99
+ 90%   89.9    101.3    100.0     447       9.12         9.12
+ 95%   94.9    197.9    200.0     944      18.79        18.79</code></pre></figure>
+<p>The last two columns are measured in different ways, one by counting heads at random moments and one by multiplying, and they agree: Little&#39;s law again.</p>
+<p>Now read down the &quot;mean ms&quot; column. The work is 10 ms every time.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Utilization</th>
+<th>Average latency</th>
+<th>of which waiting</th>
+<th>Requests in the system</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>50%</td>
+<td>20 ms</td>
+<td>10 ms</td>
+<td>1</td>
+</tr>
+<tr>
+<td>80%</td>
+<td>50 ms</td>
+<td>40 ms</td>
+<td>4</td>
+</tr>
+<tr>
+<td>90%</td>
+<td>100 ms</td>
+<td>90 ms</td>
+<td>9</td>
+</tr>
+<tr>
+<td>95%</td>
+<td>200 ms</td>
+<td>190 ms</td>
+<td>19</td>
+</tr>
+<tr>
+<td>99%</td>
+<td>1,000 ms</td>
+<td>990 ms</td>
+<td>99</td>
+</tr>
+</tbody></table></div>
+<p>(These are the formula&#39;s values.) Going from 50% to 80% busy gets you 60% more work and 2.5 times the latency. Going from 90% to 99% gets you 10% more work and <strong>ten times</strong> the latency. The curve is gentle and then nearly vertical. This is why the server at the start of the chapter, at 90%, fell over after a small rise in traffic.</p>
+<p>The p99 column is between four and five times the mean at every level, so the tail climbs the same cliff, only higher.</p>
+<h3 id="saturation">Saturation</h3>
+<p><strong>Saturation</strong> is the state in which a resource has as much work as it can do, or more, and work is queuing for it. At or beyond 100% utilization there is no average to quote: the queue grows for as long as the overload lasts, and latency grows with it. Throughput stays flat at the capacity, so a graph of throughput looks calm while users wait longer every second.</p>
+<p>Saturation can strike any limited resource: cores, memory, a thread pool, database connections, a disk, a network link. The first one to saturate sets the capacity of the whole, and is called the <strong>bottleneck</strong>.</p>
+<h3 id="what-the-formula-does-not-say">What the formula does not say</h3>
+<p>M/M/1 is a model. Real servers have several workers sharing a queue, which copes noticeably better with clumps: with many workers, high utilization is less painful than with one. Arrivals may be burstier than random (everyone at 09:00) or smoother. Service times may vary far more than the model assumes, which makes waiting worse. Use the formula for the <strong>shape</strong> of the curve, and measure your own system for the numbers.</p>
+<h2 id="worked-example-sizing-an-api">Worked example: sizing an API</h2>
+<p>An API receives <strong>400 requests a second</strong>. Each takes <strong>250 ms</strong> on average, almost all of it waiting. Each server has a pool of <strong>50 threads</strong>.</p>
+<p><strong>How many are in progress?</strong> L = 400 × 0.25 = <strong>100 requests</strong>.</p>
+<p><strong>How many database connections?</strong> Apply the law to a smaller system: just the database. Each request holds a connection for 20 ms. 400 × 0.02 = <strong>8 connections</strong> busy on average. Allow more for clumps, but 500 would be a sign of confusion.</p>
+<p><strong>How many servers?</strong> A thread is held for the whole 250 ms, so one thread does 4 a second and 50 threads do 200 a second. Two servers would run at 100%, which the table above says is no place to be. Aim for, say, 70% (a rule of thumb you should test, not a law): 400 ÷ (200 × 0.7) = 2.9, so <strong>3 servers</strong>, each about 67% used.</p>
+<p><strong>What if the database slows down</strong> so that each request takes 1 second? Three servers hold at most 150 requests at once, and each now stays 1 s, so throughput drops to <strong>150 a second</strong>. The other 250 a second join a queue. After 10 seconds there are 2,500 waiting, and a newcomer is about 2,500 ÷ 150 ≈ 17 seconds from being served. Nothing about the traffic changed. <strong>Latency in a dependency became lost capacity in you.</strong> This is why servers set timeouts and limit their queues, and refuse work they cannot do in time. Parts 2 and 8 cover how.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<p><strong>Throughput against latency.</strong> Collecting requests into batches, for example writing 100 records with one disk sync, raises throughput, but the first request must wait for the batch to form.</p>
+<p><strong>Utilization against latency.</strong> Idle capacity looks like waste on a bill. It is what absorbs clumps. Systems where people wait should run with room to spare; a nightly job where nobody waits can sensibly run at nearly 100%.</p>
+<p><strong>Concurrency limits against errors.</strong> Accepting every request keeps the error rate low for a moment and lets latency grow without bound. Refusing some early keeps the rest fast. Which is better depends on whether a late answer is worth anything.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Amazon</strong> set its service targets by the tail. The <a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">Dynamo paper</a> explains that targets based on the mean or median ignore customers with long histories, whose requests cost more, so services there measure at the 99.9th percentile. In its 30-day measurements the 99.9th percentile latencies were around 200 ms, an order of magnitude above the averages.</p>
+<p><strong>Google&#39;s</strong> site reliability book <a href="https://sre.google/sre-book/service-level-objectives/">recommends percentiles over the mean</a> for latency. Its example shows a typical request at about 50 ms while 5% of requests are 20 times slower, a change an average would not reveal.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Quoting an average latency alone.</strong> It can stay still while the tail doubles.</p>
+<p><strong>Timing only inside the handler.</strong> The queue in front of it is often the largest part.</p>
+<p><strong>Aiming for 100% utilization.</strong> With uneven arrivals, a nearly full resource means long queues.</p>
+<p><strong>Confusing concurrency with throughput.</strong> &quot;We handle 1,000 users at once&quot; says nothing about how many requests finish each second.</p>
+<p><strong>Load testing with a fixed set of callers and no more.</strong> If each test client waits for an answer before sending again, a slow server automatically gets fewer requests, and the test hides the queue that real, independent users would build.</p>
+<p><strong>Applying the formulas to a system that is overloaded.</strong> Little&#39;s law and S ÷ (1 − utilization) describe stable systems. While a queue is still growing they do not give you its final size, because there is none.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-name-the-numbers">1. Name the numbers</h3>
+<p>A shop&#39;s server finished 120 requests in the last minute. Each took 0.5 s on average, and the load was steady. What are the throughput, the latency and the average concurrency?</p>
+<details><summary>Solution</summary><p>Throughput: 120 ÷ 60 = <strong>2 requests a second</strong>. Latency: <strong>0.5 s</strong>. Concurrency, by Little&#39;s law: 2 × 0.5 = <strong>1 request</strong> on average. One in progress on average does not mean never more than one: at some moments there will be three and at others none.</p>
+</details><h3 id="2-read-the-tail">2. Read the tail</h3>
+<p>Twenty latencies, in ms: 12, 14, 15, 15, 16, 17, 18, 18, 19, 20, 21, 22, 23, 25, 27, 30, 34, 48, 310, 900. Find the p50, p90, p95 and p99 using the chapter&#39;s rule, and the mean. What would you report?</p>
+<details><summary>Solution</summary><p>The list is sorted. p50 is the 10th value: <strong>20 ms</strong>. p90 is the 18th: <strong>48 ms</strong>. p95 is the 19th: <strong>310 ms</strong>. p99 needs position 19.8, rounded up to the 20th: <strong>900 ms</strong>. The mean is <strong>80.2 ms</strong>, four times the median and matching no request.</p>
+<p>Report p50 and p95 or p99 together. And say that 20 samples are far too few: the p99 here is simply the worst single value.</p>
+</details><h3 id="3-a-little-more-traffic">3. A little more traffic</h3>
+<p>One worker needs 4 ms per request on average and receives 200 requests a second, with M/M/1 conditions. Find the utilization, average latency, waiting time and average number in the system. Traffic then rises to 225 a second. What happens?</p>
+<details><summary>Solution</summary><p>Utilization: 200 × 0.004 = <strong>80%</strong>. Latency: 4 ÷ 0.2 = <strong>20 ms</strong>, of which <strong>16 ms</strong> is waiting. Number in the system: 200 × 0.020 = <strong>4</strong>.</p>
+<p>At 225 a second: utilization <strong>90%</strong>, latency 4 ÷ 0.1 = <strong>40 ms</strong>. Traffic 12.5% higher doubled the latency, and the number in the system went from 4 to 9.</p>
+</details><h3 id="4-a-page-of-twenty-calls">4. A page of twenty calls</h3>
+<p>A page makes 20 independent calls in parallel. Each has a p99 of 100 ms. What share of pages wait more than 100 ms? If you want only 1 page in 100 to do so, what percentile of each call must be under 100 ms?</p>
+<details><summary>Solution</summary><p>All 20 are under 100 ms with probability 0.99²⁰ ≈ 0.818, so <strong>about 18%</strong> of pages wait longer.</p>
+<p>For 99% of pages: each call must satisfy q²⁰ = 0.99, so q = 0.99^(1/20) ≈ 0.9995. Each call needs its <strong>p99.95</strong> under 100 ms. The alternatives are to make fewer calls, to show the page before the slow parts arrive, or to treat some results as optional.</p>
+<p>Real calls are often not independent: they can all be slow at once, for instance when they share one database. Then the arithmetic changes, so measure the page itself.</p>
+</details><h3 id="5-read-a-load-test">5. Read a load test</h3>
+<p>A load test keeps a fixed number of test clients busy, each sending its next request as soon as it gets an answer. With 10, 20, 40 and 80 clients, throughput is 200, 400, 500 and 500 requests a second. What is the latency at each step, what is the capacity, and what would you look for?</p>
+<details><summary>Solution</summary><p>Concurrency is set by the number of clients, so by Little&#39;s law latency = clients ÷ throughput: 10 ÷ 200 = <strong>50 ms</strong>, 20 ÷ 400 = <strong>50 ms</strong>, 40 ÷ 500 = <strong>80 ms</strong>, 80 ÷ 500 = <strong>160 ms</strong>. (This ignores any pause in the test client itself.)</p>
+<p>Capacity is about <strong>500 a second</strong>, reached somewhere between 20 and 40 clients. Beyond it, extra clients add only waiting. Look for the saturated resource: a core at 100%, a full thread pool, or every database connection in use. 500 a second means that, for instance, a pool of 10 connections each held 20 ms would explain it exactly.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Latency</strong> is the time for one request, <strong>throughput</strong> the number completed per second, <strong>concurrency</strong> the number in progress.</li>
+<li>Latency is <strong>service time</strong> plus <strong>waiting time</strong> plus travel. Each needs a different cure.</li>
+<li>Use <strong>percentiles</strong>, not the average alone. <strong>Tail latency</strong> matters more as users make more requests and pages fan out to more calls.</li>
+<li><strong>Little&#39;s law</strong>, L = λW, links concurrency, throughput and latency in any stable system.</li>
+<li>Waiting grows sharply as <strong>utilization</strong> approaches 100%, because arrivals are uneven. At <strong>saturation</strong> the queue grows without limit.</li>
+</ul>
+<p>Next, chapter 1.5 asks what to do when one machine is no longer enough.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can define latency, throughput and concurrency with an example of each</li><li>I can compute p50, p95 and p99 from a list and say what each tells me</li><li>I can explain why a page with many calls is slow more often than any one call</li><li>I can use Little's law to size a thread pool or a set of connections</li><li>I can sketch how latency changes with utilization and explain why</li><li>I ran queue_sim.py and concurrency.py and can explain every column</li><li>I can say which assumptions a queueing formula depends on</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-road">A road</a></li><li><a href="#three-measurements">Three measurements</a></li><li><a href="#averages-hide-the-pain">Averages hide the pain</a></li><li><a href="#little-s-law">Little's law</a></li><li><a href="#queues-and-utilization">Queues and utilization</a></li><li><a href="#worked-example-sizing-an-api">Worked example: sizing an API</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

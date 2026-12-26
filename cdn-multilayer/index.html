@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CDNs and Multi-Layer Caching · System Design Academy</title>
+<meta name="description" content="CDN caching, Multi-layer caching, HTTP cache headers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CDNs and Multi-Layer Caching">
+<meta property="og:description" content="CDN caching, Multi-layer caching, HTTP cache headers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/cdn-multilayer/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/cdn-multilayer/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CDNs and Multi-Layer Caching","learningResourceType":"Chapter","teaches":["CDN caching","Multi-layer caching","HTTP cache headers"],"url":"https://sanoy24.github.io/system-design-academy-site/cdn-multilayer/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="cdn-multilayer"><article class="page"><header class="ch-head"><p class="ch-part">Part 4: Caching Systems</p><h1><span class="num">4.7</span> CDNs and Multi-Layer Caching</h1><p class="ch-meta"><span>Builds on <a href="../distributed-caching/">Distributed Caching and Its Failure Modes</a>, <a href="../proxies-load-balancers/">Reverse Proxies and Load Balancers</a>, <a href="../dns/">DNS and Domain Resolution</a></span></p></header>
+<div class="prose"><p>A company publishes a new logo at noon. At three, some customers still see the old one. Support says &quot;clear your browser cache&quot;. Some do, and still see it. The developers purge the content delivery network, and a few still see it an hour later.</p>
+<p>Between your server and a person&#39;s screen there may be five or six caches. You run some of them, you rent some, and one is inside a device you will never touch. Each decides for itself whether to ask you again, using a few lines of text that you sent along with the response, perhaps weeks ago.</p>
+<p>This chapter is about those lines, the caches that read them, and what happens when they are wrong. Wrong can mean slow, out of date, or one customer&#39;s account shown to another.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain what a <strong>CDN</strong> is and follow a request through its layers.</li>
+<li>Set <code>Cache-Control</code>, <code>ETag</code> and <code>Vary</code> so that each kind of response is cached correctly.</li>
+<li>Explain freshness, age, revalidation, stale-while-revalidate and heuristic caching.</li>
+<li>Choose between purging and versioned URLs.</li>
+<li>Recognise the ways a shared cache leaks private data, and prevent them.</li>
+<li>Combine the layers from browser to database, and debug which one answered.</li>
+</ul>
+<p>You need <a href="../distributed-caching/">distributed caching</a>, <a href="../proxies-load-balancers/">reverse proxies</a>, <a href="../http/">HTTP</a> and <a href="../dns/">DNS</a>.</p>
+<h2 id="start-with-a-newspaper">Start with a newspaper</h2>
+<p>A newspaper is printed once and delivered to shops all over the country. You buy it two streets away, not at the printing works. That is fast, and the works is not crowded.</p>
+<p>It has two weaknesses. A mistake that has been printed is in ten thousand shops, and correcting it means collecting every copy. And the copies at people&#39;s homes cannot be collected at all. The printed date is all a reader has to judge how old the news is.</p>
+<p>On the web the date is replaced by rules sent with each copy: how long it may be used, and how to check whether it is still right.</p>
+<h2 id="private-and-shared-caches">Private and shared caches</h2>
+<p>HTTP caching is defined in <a href="https://www.rfc-editor.org/rfc/rfc9111.html">RFC 9111</a>. It separates two kinds of cache, and the difference matters for safety.</p>
+<ul>
+<li>A <strong>private cache</strong> serves one user. The cache inside a browser is one.</li>
+<li>A <strong>shared cache</strong> serves many users. A reverse proxy or a CDN is one. What it stores for one person it may give to the next.</li>
+</ul>
+<p>The server that has the real content is the <strong>origin</strong>.</p>
+<h2 id="cdns">CDNs</h2>
+<p>A <strong>content delivery network (CDN)</strong> is a set of cache servers in many places, run so that users are served from one near them. Each place is a <strong>point of presence (PoP)</strong>, and the servers that face users are <strong>edge</strong> servers. A user is led to a near one by <a href="../dns/">DNS</a> answers or by <strong>anycast</strong>, where many places share one network address.</p>
+<ol>
+<li>The browser connects to a nearby edge. The TLS connection ends there, so the handshake is short.</li>
+<li>If the edge holds a fresh copy, it answers. Your servers never hear of the request.</li>
+<li>If not, it asks a <strong>shield</strong>: one chosen cache between all the edges and the origin.</li>
+<li>Only if the shield also misses does the request reach the origin.</li>
+</ol>
+<p>The shield matters because each PoP has its own cache. With 200 PoPs, a new or purged file can be requested from the origin up to 200 times. With a shield, all of them ask one place, which can collapse them into one request. Amazon calls this <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html">Origin Shield</a>; Cloudflare calls its hierarchy <a href="https://developers.cloudflare.com/cache/how-to/tiered-cache/">Tiered Cache</a>. The price is one more hop on a miss.</p>
+<p>Even responses that cannot be cached often go through a CDN, for the near TLS handshake, kept-open connections to the origin, and filtering of hostile traffic.</p>
+<h3 id="pull-and-push">Pull and push</h3>
+<p>In a <strong>pull</strong> CDN, the edge fetches from the origin when first asked, as in the diagram. You upload nothing, and the first visitor in each place pays the delay. In a <strong>push</strong> setup, you upload files to the CDN&#39;s storage in advance. That suits large releases whose timing you know, and leaves you to manage what is stored. Most websites use pull.</p>
+<h3 id="the-cache-key">The cache key</h3>
+<p>A cache files each response under a <strong>cache key</strong>, usually built from the method, host, path and query string. Two requests with the same key get the same answer.</p>
+<p>Everything that changes the response must be in the key, or else the response must not be shared. In the other direction, everything in the key that does <em>not</em> change the response splits the cache: tracking parameters such as <code>?ref=mail42</code> can give each visitor a private copy and a hit ratio near zero. Most CDNs let you choose which parameters and headers count.</p>
+<p>A header that is <strong>not</strong> in the key but <strong>does</strong> change the response opens an attack called <strong>web cache poisoning</strong>. An attacker sends a crafted header, the origin echoes it into the page, and the cache serves that page <a href="https://portswigger.net/web-security/web-cache-poisoning">to everyone else</a>. Do not build responses from headers your key ignores.</p>
+<h2 id="the-headers-that-control-caching">The headers that control caching</h2>
+<h3 id="freshness-cache-control">Freshness: Cache-Control</h3>
+<p>A stored response is <strong>fresh</strong> for a period, and while it is fresh the cache may use it without asking anyone. After that it is <strong>stale</strong>.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Cache-Control: public, max-age=60, s-maxage=600</code></pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Directive</th>
+<th>Meaning for a response</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>max-age=N</code></td>
+<td>Fresh for N seconds</td>
+</tr>
+<tr>
+<td><code>s-maxage=N</code></td>
+<td>For shared caches: replaces <code>max-age</code>, and never serve stale</td>
+</tr>
+<tr>
+<td><code>public</code></td>
+<td>Shared caches may store it</td>
+</tr>
+<tr>
+<td><code>private</code></td>
+<td>Shared caches must not store it</td>
+</tr>
+<tr>
+<td><code>no-store</code></td>
+<td>No cache may store it</td>
+</tr>
+<tr>
+<td><code>no-cache</code></td>
+<td>May store, must check with the origin before each use</td>
+</tr>
+<tr>
+<td><code>must-revalidate</code></td>
+<td>Once stale, never use without checking</td>
+</tr>
+<tr>
+<td><code>immutable</code></td>
+<td>Will not change while fresh</td>
+</tr>
+</tbody></table></div>
+<p>The names mislead in one place. <strong><code>no-cache</code> does not mean &quot;do not cache&quot;.</strong> It means &quot;keep it, but ask me every time&quot;. To keep something out of caches, use <code>no-store</code>. RFC 9111 also warns that <code>no-store</code> is <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.5">not a reliable or sufficient mechanism for privacy</a>: it instructs well-behaved caches, and cannot force a bad one.</p>
+<p><code>immutable</code> comes from <a href="https://www.rfc-editor.org/rfc/rfc8246.html">RFC 8246</a>. It tells a browser that it need not check the file even when the user reloads. Not every browser or cache acts on it.</p>
+<p><code>Expires</code> is the older way to give an end time. <code>max-age</code> takes priority over it.</p>
+<h3 id="age">Age</h3>
+<p>A shared cache adds an <strong><code>Age</code></strong> header: the estimated seconds since the response was generated or last checked at the origin. The next cache counts it. A response with <code>max-age=600</code> that arrives with <code>Age: 500</code> has 100 seconds left, not 600. So HTTP caches in a chain do not simply add their lifetimes together.</p>
+<p>This has a side effect. With <code>max-age=30, s-maxage=300</code>, a CDN may hand out a copy that is already 200 seconds old. To the browser it is past its 30 seconds on arrival, so the browser checks again at its next use. That is safe, but the browser cache then saves less than the header suggests.</p>
+<h3 id="heuristic-freshness-silence-is-not-no">Heuristic freshness: silence is not &quot;no&quot;</h3>
+<p>If a response gives no lifetime at all, a cache <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2.2">may still keep it and guess one</a>, for status codes such as 200 that allow it. The RFC suggests no more than a fraction of the time since <code>Last-Modified</code>, typically 10%. A file last changed 100 days ago might be reused for 10 days.</p>
+<p>So <strong>say what you want on every response</strong>. No header is not the same as no caching.</p>
+<h3 id="revalidation-etag-and-304">Revalidation: ETag and 304</h3>
+<p>When a copy goes stale, it is often still right. The cache can ask &quot;has it changed?&quot; and receive only a short answer.</p>
+<ol>
+<li>The origin sends the response with an <strong><code>ETag</code></strong>, a label that changes when the content changes. You met it in <a href="../rest-apis/">API design</a>.</li>
+<li>When the copy is stale, the cache sends the label back in <code>If-None-Match</code>.</li>
+<li>If it still matches, the origin answers <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5"><code>304 Not Modified</code></a> with no body, and the copy is fresh again.</li>
+<li>If not, it answers <code>200</code> with the new content.</li>
+</ol>
+<p><code>Last-Modified</code> with <code>If-Modified-Since</code> works the same way, with a one-second resolution. Revalidation saves bandwidth, <strong>not the round trip</strong>, and the origin still does work unless making the label is cheap.</p>
+<p>Two practical points. A label that differs between your servers, for example one based on a file&#39;s local time, makes every revalidation fail behind a load balancer. And an ETag written <code>W/&quot;...&quot;</code> is <strong>weak</strong>: it means &quot;the same for practical purposes&quot;, not byte for byte.</p>
+<h3 id="vary">Vary</h3>
+<p>One address may have several forms: compressed or not, English or French. <strong><code>Vary</code></strong> names the request headers that the response depended on, and the cache may reuse a copy only for requests where those headers match.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Vary: Accept-Encoding, Accept-Language</code></pre></figure>
+<p>Each distinct value makes another copy. <code>Vary: User-Agent</code> or <code>Vary: Cookie</code> can produce so many that the cache is useless, and <code>Vary: *</code> means never reuse. CDNs do not all honour <code>Vary</code>: Cloudflare, for example, <a href="https://developers.cloudflare.com/cache/concepts/cache-control/">ignores it by default</a> except for <code>Accept-Encoding</code> unless you configure more. Check yours before relying on it for correctness.</p>
+<h3 id="serving-stale">Serving stale</h3>
+<p><a href="https://www.rfc-editor.org/rfc/rfc5861.html">RFC 5861</a> adds two directives:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Cache-Control: max-age=60, stale-while-revalidate=300</code></pre></figure>
+<p>With <strong><code>stale-while-revalidate</code></strong>, for 300 seconds after going stale the cache may answer at once with the old copy and check in the background. Nobody waits. <strong><code>stale-if-error</code></strong> allows the old copy when the origin fails. These are the <a href="../distributed-caching/#serve-stale">serve stale</a> idea written as headers. The person who triggers a refresh still receives the old copy.</p>
+<p>There is a trap. <code>s-maxage</code>, like <code>must-revalidate</code>, also <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.10">forbids a shared cache to serve a stale copy</a> before checking it. Cloudflare follows this and documents that <a href="https://developers.cloudflare.com/cache/concepts/cache-control/"><code>s-maxage</code> disables <code>stale-while-revalidate</code></a>. Vercel&#39;s CDN does the opposite and <a href="https://vercel.com/docs/caching/cache-control-headers">recommends the two together</a>. So read your CDN&#39;s page, and test what it does. Using <code>max-age</code> with <code>stale-while-revalidate</code> avoids the conflict.</p>
+<h2 id="purging-and-versioned-urls">Purging and versioned URLs</h2>
+<p>A <strong>purge</strong> tells a CDN to drop copies before they expire: by address, by a tag you attached to responses, by prefix, or everything. Products differ in which they offer, how fast they are, and how often you may call them (<a href="https://developers.cloudflare.com/cache/how-to/purge-cache/">Cloudflare&#39;s options</a>, for example).</p>
+<p>A purge <strong>cannot reach browsers</strong>. RFC 9111 makes a cache drop its own copy of an address when a successful <code>POST</code>, <code>PUT</code> or <code>DELETE</code> <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-4.4">passes through it</a>, and that affects only the caches on that path. A browser that was told <code>max-age=86400</code> will not ask you for a day.</p>
+<p>The way out is to change the address when the content changes. A <strong>versioned URL</strong> contains a version or a hash of the content:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>/assets/app.3f2a9c.js      Cache-Control: max-age=31536000, immutable
+/index.html                Cache-Control: no-cache</code></pre></figure>
+<p>The file under one name never changes, so it can be cached for a year. A new release has new names. The small HTML page that names them is checked every time. No purge is needed, and old and new pages each get matching files. Keep the old files available for a while, because open pages still ask for them.</p>
+<p>This is the <a href="../invalidation-consistency/#by-versioned-key">versioned key</a> again, and it works here because something fresh, the HTML, carries the current version.</p>
+<h2 id="what-must-never-be-cached-publicly">What must never be cached publicly</h2>
+<p>Treat a shared cache as something that will hand your response to a stranger.</p>
+<p>Never let a shared cache store: pages or API answers that depend on who is asking, responses that set a session cookie, tokens, password reset pages, and anything about a person. Send <code>Cache-Control: private, no-store</code> on them.</p>
+<p>How it goes wrong:</p>
+<ol>
+<li><strong>A personal response marked public</strong>, often by one rule applied to the whole site.</li>
+<li><strong>A CDN rule that overrides your headers</strong>, such as &quot;cache everything under this path for an hour&quot;. Cloudflare by default does not cache a response marked <code>private</code> or <code>no-store</code>, or one with <code>Set-Cookie</code>, but <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">an Edge Cache TTL rule can override</a> the origin&#39;s headers.</li>
+<li><strong>A key that ignores the login.</strong> nginx&#39;s <a href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_cache_key">default cache key</a> is the scheme, the backend name from <code>proxy_pass</code> and the path with its query. It holds no cookie, and not the host name the visitor typed.</li>
+<li><strong>Web cache deception.</strong></li>
+</ol>
+<p>RFC 9111 forbids a shared cache to reuse a response to a request with an <code>Authorization</code> header unless the response <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-3.5">explicitly allows it</a> (<code>public</code>, <code>s-maxage</code> or <code>must-revalidate</code>). That protects token-based APIs from conforming caches. It does <strong>nothing for cookies</strong>, which are how most websites know their users.</p>
+<h3 id="web-cache-deception">Web cache deception</h3>
+<p>Many CDNs cache by file extension: <code>.css</code>, <code>.js</code>, <code>.jpg</code> are assumed to be public. Cloudflare, for instance, <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">decides by extension by default</a> and does not cache HTML. Suppose your application is forgiving and serves the account page for <code>/account/anything</code>.</p>
+<ol>
+<li>The attacker sends the victim a link to <code>/account/x.css</code>.</li>
+<li>The victim, logged in, opens it. The origin ignores the extra part and returns <strong>their account page</strong>.</li>
+<li>The cache sees <code>.css</code> and stores it.</li>
+<li>The attacker requests the same address and receives the victim&#39;s page.</li>
+</ol>
+<p>The flaw is that the cache and the origin <a href="https://portswigger.net/web-security/web-cache-deception">read the same URL differently</a>. Defences, together: return <code>404</code> for paths that do not exist; send <code>private, no-store</code> on personal pages and make sure the CDN obeys it; and cache by the response&#39;s real content type, which Cloudflare offers as <a href="https://developers.cloudflare.com/cache/cache-security/cache-deception-armor/">Cache Deception Armor</a>. You will reproduce the attack below on your own machine.</p>
+<h3 id="on-the-user-s-device">On the user&#39;s device</h3>
+<p>A private cache is still a file on a computer that may be shared. Use <code>no-store</code> for sensitive pages. After logout you may send <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data"><code>Clear-Site-Data: &quot;cache&quot;</code></a> over HTTPS, and browsers differ in what exactly they clear, so it is an extra, not the protection.</p>
+<p>Browsers also differ in when they reuse a stored page, for example on the Back button, where <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control"><code>max-age</code> does not guarantee a new check</a>. Test security behaviour in the browsers you support.</p>
+<h2 id="dynamic-content">Dynamic content</h2>
+<p>&quot;Dynamic&quot; does not mean uncacheable.</p>
+<ul>
+<li><strong>Split the page.</strong> Cache the shared shell for long, and fetch the personal parts with separate <code>private</code> requests.</li>
+<li><strong>Cache for a very short time.</strong> One second on a public page asked for 5,000 times a second turns 5,000 origin requests into about one per second per cache, if the cache also <a href="../distributed-caching/#single-flight">collapses</a> simultaneous misses.</li>
+<li><strong>Revalidate</strong>, so that unchanged answers are small.</li>
+</ul>
+<p><strong>GraphQL</strong> usually sends queries with <code>POST</code>, which shared caches generally do not serve from store. With <strong>persisted queries</strong>, the client sends a short hash that stands for the query, in a <code>GET</code>. In Apollo&#39;s <a href="https://www.apollographql.com/docs/apollo-server/performance/apq">automatic persisted queries</a>, a server that does not know the hash says so, and the client sends the full query once. Caches can then work on the URL, and the response still needs correct headers: a query for &quot;my orders&quot; is as private as any other. The automatic form registers any query a client sends, so do not treat it as a list of permitted queries.</p>
+<h2 id="build-it">Build it</h2>
+<p>An origin and a small shared cache, standard library only. The cache handles only the parts of RFC 9111 that the demonstration needs: it is for learning, not for use.</p>
+<h3 id="the-origin">The origin</h3>
+<p>Save as <code>origin.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+product = {&quot;price&quot;: 30, &quot;version&quot;: 1}
+NAMES = {&quot;en&quot;: &quot;kettle&quot;, &quot;fr&quot;: &quot;bouilloire&quot;}
+
+class Origin(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == &quot;/assets/app.3f2a.js&quot;:
+            return self.reply(200, &quot;console.log('v1')&quot;, {
+                &quot;Cache-Control&quot;:
+                    &quot;public, max-age=31536000, immutable&quot;})
+        if self.path == &quot;/product&quot;:
+            language = self.headers.get(&quot;Accept-Language&quot;, &quot;en&quot;)
+            language = &quot;fr&quot; if language.startswith(&quot;fr&quot;) else &quot;en&quot;
+            headers = {
+                &quot;Cache-Control&quot;: &quot;public, max-age=3, &quot;
+                                 &quot;stale-while-revalidate=30&quot;,
+                &quot;ETag&quot;: f'&quot;{product[&quot;version&quot;]}-{language}&quot;',
+                &quot;Vary&quot;: &quot;Accept-Language&quot;}
+            if self.headers.get(&quot;If-None-Match&quot;) == headers[&quot;ETag&quot;]:
+                return self.reply(304, &quot;&quot;, headers)
+            text = f&quot;{NAMES[language]} {product['price']} EUR&quot;
+            return self.reply(200, text, headers)
+        if self.path.startswith(&quot;/account&quot;):     # too generous
+            cookie = self.headers.get(&quot;Cookie&quot;, &quot;&quot;)
+            user = cookie.removeprefix(&quot;user=&quot;) or &quot;nobody&quot;
+            return self.reply(200, f&quot;account of {user}&quot;,
+                              {&quot;Cache-Control&quot;: &quot;private, no-store&quot;})
+        self.reply(404, &quot;not found&quot;, {})
+
+    def do_POST(self):                           # a new price
+        size = int(self.headers.get(&quot;Content-Length&quot;, 0))
+        product[&quot;price&quot;] = int(self.rfile.read(size))
+        product[&quot;version&quot;] += 1
+        self.reply(200, &quot;saved&quot;, {})
+
+    def reply(self, status, text, headers):
+        body = (text + &quot;\n&quot;).encode() if text else b&quot;&quot;
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name, value)
+        if status != 304:
+            self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        tag = self.headers.get(&quot;If-None-Match&quot;)
+        note = f&quot; if-none-match {tag}&quot; if tag else &quot;&quot;
+        print(f&quot;origin: {self.command} {self.path}{note} -&gt; {args[2]}&quot;,
+              flush=True)
+
+ThreadingHTTPServer((&quot;127.0.0.1&quot;, 17741), Origin).serve_forever()</code></pre></figure>
+<p>It has four things to notice: a versioned script marked <code>immutable</code>; a product with a short lifetime, an <code>ETag</code> and <code>Vary</code>; an account page that wrongly answers for any path starting with <code>/account</code>; and a <code>POST</code> that changes the price.</p>
+<h3 id="the-shared-cache">The shared cache</h3>
+<p>Save as <code>edge.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ORIGIN = &quot;http://127.0.0.1:17741&quot;
+BY_EXTENSION = &quot;--by-extension&quot; in sys.argv      # a risky rule
+store, lock = {}, threading.Lock()         # path -&gt; list of copies
+COPIED = (&quot;Content-Type&quot;, &quot;Cache-Control&quot;, &quot;ETag&quot;, &quot;Vary&quot;)
+
+def directives(text):
+    pairs = (part.strip().partition(&quot;=&quot;) for part in text.split(&quot;,&quot;))
+    return {name.lower(): value for name, _, value in pairs if name}
+
+def fetch(path, headers, data=None):
+    request = urllib.request.Request(ORIGIN + path, data, headers)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as reply:
+            return reply.status, reply.headers, reply.read()
+    except urllib.error.HTTPError as error:      # includes 304
+        return error.code, error.headers, error.read()
+
+def lifetime(path, asked, status, got):
+    &quot;&quot;&quot;(fresh seconds, stale-while-revalidate), or None: keep out.&quot;&quot;&quot;
+    if status != 200:
+        return None
+    if BY_EXTENSION and path.endswith((&quot;.css&quot;, &quot;.js&quot;, &quot;.png&quot;)):
+        return 60, 0                    # ignores what origin says
+    rules = directives(got.get(&quot;Cache-Control&quot;, &quot;&quot;))
+    if &quot;private&quot; in rules or &quot;no-store&quot; in rules:
+        return None
+    if &quot;Set-Cookie&quot; in got or &quot;Authorization&quot; in asked:
+        return None
+    age = rules.get(&quot;s-maxage&quot;, rules.get(&quot;max-age&quot;))
+    if age is None:
+        return None
+    stale = int(rules.get(&quot;stale-while-revalidate&quot;, 0))
+    if {&quot;no-cache&quot;, &quot;must-revalidate&quot;, &quot;s-maxage&quot;} &amp; rules.keys():
+        stale = 0                       # must check before reuse
+    return 0 if &quot;no-cache&quot; in rules else int(age), stale
+
+def keep(path, asked, status, got, body):
+    life = lifetime(path, asked, status, got)
+    if life is None:
+        return None
+    names = [n.strip() for n in got.get(&quot;Vary&quot;, &quot;&quot;).split(&quot;,&quot;) if n]
+    copy = {&quot;vary&quot;: {n: asked.get(n) for n in names}, &quot;body&quot;: body,
+            &quot;headers&quot;: {n: got[n] for n in COPIED if n in got},
+            &quot;at&quot;: time.monotonic(), &quot;life&quot;: life, &quot;busy&quot;: False}
+    with lock:
+        others = [c for c in store.get(path, [])
+                  if c[&quot;vary&quot;] != copy[&quot;vary&quot;]]
+        store[path] = others + [copy]
+    return copy
+
+def revalidate(path, asked, copy):
+    &quot;&quot;&quot;Asks the origin whether the copy is still right.&quot;&quot;&quot;
+    headers = dict(asked)
+    headers.pop(&quot;If-None-Match&quot;, None)
+    if &quot;ETag&quot; in copy[&quot;headers&quot;]:
+        headers[&quot;If-None-Match&quot;] = copy[&quot;headers&quot;][&quot;ETag&quot;]
+    status, got, body = fetch(path, headers)
+    if status == 304:
+        copy.update(at=time.monotonic(), busy=False)
+        return &quot;REVALIDATED&quot;, copy, 200, copy[&quot;headers&quot;], copy[&quot;body&quot;]
+    new = keep(path, asked, status, got, body)
+    if new is None:
+        with lock:
+            store.pop(path, None)
+    shown = {n: got[n] for n in COPIED if n in got}
+    return &quot;MISS&quot;, new, status, shown, body
+
+class Edge(BaseHTTPRequestHandler):
+    def asked(self):
+        wanted = (&quot;Accept-Language&quot;, &quot;Authorization&quot;, &quot;Cookie&quot;,
+                  &quot;If-None-Match&quot;)
+        return {n: self.headers[n] for n in wanted
+                if n in self.headers}
+
+    def do_GET(self):
+        asked = self.asked()
+        with lock:
+            found = next((c for c in store.get(self.path, [])
+                          if all(asked.get(n) == v
+                                 for n, v in c[&quot;vary&quot;].items())), None)
+        if found is None:
+            origin_asked = dict(asked)
+            origin_asked.pop(&quot;If-None-Match&quot;, None)
+            status, got, body = fetch(self.path, origin_asked)
+            copy = keep(self.path, asked, status, got, body)
+            headers = {n: got[n] for n in COPIED if n in got}
+            label = &quot;MISS&quot; if copy else &quot;PASS&quot;
+            return self.send(label, status, headers, body, 0)
+        fresh, stale = found[&quot;life&quot;]
+        age = time.monotonic() - found[&quot;at&quot;]
+        if age &lt; fresh:
+            return self.send(&quot;HIT&quot;, 200, found[&quot;headers&quot;],
+                             found[&quot;body&quot;], age)
+        if age &lt; fresh + stale:           # answer now, check later
+            with lock:
+                start, found[&quot;busy&quot;] = not found[&quot;busy&quot;], True
+            self.send(&quot;STALE&quot;, 200, found[&quot;headers&quot;],
+                      found[&quot;body&quot;], age)
+            if start:
+                job = threading.Thread(target=revalidate,
+                                       args=(self.path, asked, found))
+                job.start()
+            return
+        label, _, status, headers, body = revalidate(
+            self.path, asked, found)
+        self.send(label, status, headers, body, 0)
+
+    def do_POST(self):
+        size = int(self.headers.get(&quot;Content-Length&quot;, 0))
+        status, _, body = fetch(self.path, self.asked(),
+                                self.rfile.read(size))
+        if status &lt; 400:
+            with lock:
+                store.pop(self.path, None)
+        self.send(&quot;PASS&quot;, status, {}, body, 0)
+
+    def send(self, label, status, headers, body, age):
+        tag = headers.get(&quot;ETag&quot;)
+        if tag and self.headers.get(&quot;If-None-Match&quot;) == tag:
+            status, body = 304, b&quot;&quot;
+        self.send_response(status)
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.send_header(&quot;Age&quot;, str(int(age)))
+        self.send_header(&quot;X-Cache&quot;, label)
+        if status != 304:
+            self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+ThreadingHTTPServer((&quot;127.0.0.1&quot;, 17742), Edge).serve_forever()</code></pre></figure>
+<ul>
+<li><code>lifetime</code> is the decision to store. It refuses <code>private</code>, <code>no-store</code>, cookies being set and authorized requests, and anything with no stated lifetime. (A real cache may guess one.)</li>
+<li><code>keep</code> files a copy under the path, with the request headers named by <code>Vary</code>.</li>
+<li><code>do_GET</code> answers from a fresh copy (<code>HIT</code>), from a stale one while checking (<code>STALE</code>), or by asking the origin.</li>
+<li><code>--by-extension</code> switches on the dangerous rule.</li>
+</ul>
+<h3 id="run-it">Run it</h3>
+<p>Start <code>python origin.py</code> in one terminal and <code>python edge.py</code> in a second. In a third, save a file named <code>w.txt</code> with exactly this line. It tells <code>curl</code> to add the status, the cache&#39;s verdict and the age after each body (<code>%header{...}</code> needs curl 7.84 or later):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>  [%{http_code} %header{x-cache}, age %header{age}]\n</code></pre></figure>
+<p>In Windows PowerShell type <code>curl.exe</code> wherever these commands say <code>curl</code>, and in the command with <code>If-None-Match</code> write <code>\&quot;1-en\&quot;</code>, because PowerShell 5.1 removes plain inner quotes. Dates and ages will differ on your machine.</p>
+<p><strong>A miss, then a hit.</strong> <code>-i</code> shows the headers:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -i 127.0.0.1:17742/product
+curl -s -w &quot;@w.txt&quot; 127.0.0.1:17742/product</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>HTTP/1.0 200 OK
+Server: BaseHTTP/0.6 Python/3.13.5
+Date: Fri, 25 Dec 2026 12:07:20 GMT
+Cache-Control: public, max-age=3, stale-while-revalidate=30
+ETag: &quot;1-en&quot;
+Vary: Accept-Language
+Age: 0
+X-Cache: MISS
+Content-Length: 14
+
+kettle 30 EUR
+kettle 30 EUR
+  [200 HIT, age 0]</code></pre></figure>
+<p><strong>Stale, then checked.</strong> Wait 4 seconds, past <code>max-age=3</code>. Run the command again, then once more a second later:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -w &quot;@w.txt&quot; 127.0.0.1:17742/product</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>kettle 30 EUR
+  [200 STALE, age 4]
+kettle 30 EUR
+  [200 HIT, age 1]</code></pre></figure>
+<p>The first answer came at once from the old copy, 4 seconds old. Behind it, the cache asked the origin with <code>If-None-Match</code>, got <code>304</code>, and the second answer is a fresh hit.</p>
+<p><strong>Another language, and a client with its own copy.</strong></p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -w &quot;@w.txt&quot; -H &quot;Accept-Language: fr&quot; 127.0.0.1:17742/product
+curl -s -w &quot;@w.txt&quot; -H &quot;Accept-Language: fr&quot; 127.0.0.1:17742/product
+curl -s -w &quot;@w.txt&quot; -H 'If-None-Match: &quot;1-en&quot;' 127.0.0.1:17742/product</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>bouilloire 30 EUR
+  [200 MISS, age 0]
+bouilloire 30 EUR
+  [200 HIT, age 0]
+  [304 HIT, age 1]</code></pre></figure>
+<p>French got its own copy. The last client already held version <code>1-en</code>, so it received <code>304</code> and no body.</p>
+<p><strong>A change through the cache, then behind it.</strong> The first command posts a new price through the cache. The third posts straight to the origin, as an admin tool might:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -w &quot;@w.txt&quot; -d 25 127.0.0.1:17742/product
+curl -s -w &quot;@w.txt&quot; 127.0.0.1:17742/product
+curl -s -w &quot;@w.txt&quot; -d 20 127.0.0.1:17741/product
+curl -s -w &quot;@w.txt&quot; 127.0.0.1:17742/product</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>saved
+  [200 PASS, age 0]
+kettle 25 EUR
+  [200 MISS, age 0]
+saved
+  [200 , age ]
+kettle 25 EUR
+  [200 HIT, age 0]</code></pre></figure>
+<p>The first change was visible at once, because the <code>POST</code> passed through the cache, which dropped its copy. The second went round it, and the cache still says 25. (The empty verdict is because that answer came from the origin.) Wait 4 seconds and ask twice more, a second apart:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>kettle 25 EUR
+  [200 STALE, age 4]
+kettle 20 EUR
+  [200 HIT, age 1]</code></pre></figure>
+<p>The origin&#39;s terminal shows what really reached it. Hits are missing from it:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>origin: GET /product -&gt; 200
+origin: GET /product if-none-match &quot;1-en&quot; -&gt; 304
+origin: GET /product -&gt; 200
+origin: POST /product -&gt; 200
+origin: GET /product -&gt; 200
+origin: POST /product -&gt; 200
+origin: GET /product if-none-match &quot;2-en&quot; -&gt; 200</code></pre></figure>
+<p><strong>Two users.</strong></p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -w &quot;@w.txt&quot; -H &quot;Cookie: user=ann&quot; 127.0.0.1:17742/account
+curl -s -w &quot;@w.txt&quot; -H &quot;Cookie: user=ben&quot; 127.0.0.1:17742/account</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>account of ann
+  [200 PASS, age 0]
+account of ben
+  [200 PASS, age 0]</code></pre></figure>
+<p><code>PASS</code> both times: <code>private, no-store</code> was obeyed.</p>
+<h3 id="web-cache-deception-reproduced">Web cache deception, reproduced</h3>
+<p>Stop <code>edge.py</code> and start it as <code>python edge.py --by-extension</code>. Ann opens a crafted link. Then someone with <strong>no cookie</strong> asks for the same address:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl -s -w &quot;@w.txt&quot; -H &quot;Cookie: user=ann&quot; 127.0.0.1:17742/account/x.css
+curl -s -w &quot;@w.txt&quot; 127.0.0.1:17742/account/x.css</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>account of ann
+  [200 MISS, age 0]
+account of ann
+  [200 HIT, age 0]</code></pre></figure>
+<p>The second request came from nobody, and got Ann&#39;s account. The origin said <code>private, no-store</code>, and the rule ignored it.</p>
+<h2 id="multi-layer-caching">Multi-layer caching</h2>
+<p>One request can meet all of these:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Who it serves</th>
+<th>How you invalidate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Browser</td>
+<td>One user</td>
+<td>Cannot; change the URL</td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>Everyone near a PoP</td>
+<td>Purge</td>
+</tr>
+<tr>
+<td>Reverse proxy</td>
+<td>Everyone</td>
+<td>Purge or reload</td>
+</tr>
+<tr>
+<td>In-process cache</td>
+<td>One server process</td>
+<td>TTL, or a message to all</td>
+</tr>
+<tr>
+<td>Shared cache</td>
+<td>All servers</td>
+<td>Delete the key</td>
+</tr>
+<tr>
+<td>Database buffer pool</td>
+<td>The database</td>
+<td>Automatic, always correct</td>
+</tr>
+</tbody></table></div>
+<p>The last is the <a href="../storage-engines/">buffer pool</a>: pages held in the database&#39;s memory. It needs nothing from you, because the database manages the only copy of the truth.</p>
+<h3 id="how-hit-ratios-combine">How hit ratios combine</h3>
+<p>Each layer sees only what the layers above missed. So the share that gets through everything is the <strong>product of the miss ratios</strong>. Example: 1,000 reads, a 40% browser hit ratio, then 80% at the CDN and 90% in the shared cache.</p>
+<ul>
+<li>1,000 × 0.6 = 600 reach the CDN.</li>
+<li>600 × 0.2 = 120 reach your servers.</li>
+<li>120 × 0.1 = <strong>12</strong> reach the database.</li>
+</ul>
+<p>The overall miss ratio is 0.6 × 0.2 × 0.1 = 1.2%. Two warnings. A lower layer gets the requests that were hard to cache, so its hit ratio is lower than it would be alone, and you must measure each where it stands. And a layer that hides 99% of traffic is now <strong>load bearing</strong>: lose the CDN and your servers meet five times their usual load in this example (600 against 120).</p>
+<p>Adding a layer is worth it when it catches enough misses to pay for one more thing to invalidate and debug.</p>
+<h3 id="how-staleness-adds-up">How staleness adds up</h3>
+<p>HTTP caches pass <code>Age</code> along, so a chain of them that follows the rules counts one lifetime. Layers that are <strong>not</strong> HTTP caches start a new clock. Example: a value is kept 60 s in Redis, the server keeps it 30 s in process memory, and then sends it with <code>max-age=120</code>. A change can stay invisible for up to about 60 + 30 + 120 = <strong>210 seconds</strong>, because each layer may have taken the old value just before the one below dropped it. <code>stale-while-revalidate</code> adds more, and so does a CDN rule with its own TTL.</p>
+<p>Write the sum down for important data, and compare it with what the product can accept.</p>
+<h3 id="which-layer-answered">Which layer answered?</h3>
+<ol>
+<li><strong>Read the headers.</strong> <code>Age</code> above zero means a shared cache held it. Many products add their own verdict, such as <code>X-Cache</code> or Cloudflare&#39;s <a href="https://developers.cloudflare.com/cache/concepts/cache-responses/"><code>CF-Cache-Status</code></a>. <a href="https://www.rfc-editor.org/rfc/rfc9211.html">RFC 9211</a> defines a standard <code>Cache-Status</code> header.</li>
+<li><strong>Check the origin&#39;s log.</strong> If the request is not there, something in front answered.</li>
+<li><strong>Bypass one layer at a time:</strong> a private browser window, <code>curl</code> (which keeps no cache), a request straight to the origin, a query of the cache key, a query of the database.</li>
+<li><strong>Do not rely on adding <code>?x=123</code>.</strong> It creates a new key, so it shows what the origin says, not what users are being served.</li>
+</ol>
+<p>A CDN can also tell caches apart from browsers: the <a href="https://www.rfc-editor.org/rfc/rfc9213.html"><code>CDN-Cache-Control</code></a> header of RFC 9213 gives CDNs their own instructions.</p>
+<h2 id="worked-example-a-shop-s-headers">Worked example: a shop&#39;s headers</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Response</th>
+<th>Header</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/assets/app.3f2a.js</code></td>
+<td><code>public, max-age=31536000, immutable</code></td>
+<td>Name changes with content</td>
+</tr>
+<tr>
+<td><code>/index.html</code></td>
+<td><code>no-cache</code></td>
+<td>Must name current files</td>
+</tr>
+<tr>
+<td><code>/api/products/42</code></td>
+<td><code>public, max-age=30, s-maxage=300</code></td>
+<td>Shared; CDN purged on change</td>
+</tr>
+<tr>
+<td><code>/api/cart</code></td>
+<td><code>private, no-store</code></td>
+<td>One user&#39;s</td>
+</tr>
+<tr>
+<td><code>/search?q=</code></td>
+<td><code>public, s-maxage=10</code></td>
+<td>Popular queries repeat</td>
+</tr>
+<tr>
+<td><code>/reset-password</code></td>
+<td><code>no-store</code></td>
+<td>Secret</td>
+</tr>
+</tbody></table></div>
+<p>Check the product line. A price changes and the CDN is purged: the edges are right at once, but a browser may show the old price for up to 30 seconds. That is acceptable <strong>because checkout reads the price from the database</strong>, not from the page.</p>
+<p>Now the load. 3,000 product requests per second, 95% served by the CDN as an example: the origin sees 3,000 × 0.05 = <strong>150</strong> per second. If someone adds a tracking parameter to every product link and the key includes it, the hit ratio falls toward zero and the origin gets close to <strong>3,000</strong>.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gains</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Long lifetime</td>
+<td>Fewer requests, faster</td>
+<td>Changes show late</td>
+</tr>
+<tr>
+<td><code>no-cache</code> with ETag</td>
+<td>Always current, small replies</td>
+<td>A round trip each time</td>
+</tr>
+<tr>
+<td>Purge</td>
+<td>Fast change at the edge</td>
+<td>Not browsers; origin load after</td>
+</tr>
+<tr>
+<td>Versioned URL</td>
+<td>Instant and safe</td>
+<td>Build step; old files kept</td>
+</tr>
+<tr>
+<td>Stale-while-revalidate</td>
+<td>Nobody waits</td>
+<td>Older data</td>
+</tr>
+<tr>
+<td>Shield tier</td>
+<td>Fewer origin requests</td>
+<td>An extra hop on a miss</td>
+</tr>
+</tbody></table></div>
+<p>A CDN is not needed for a small internal tool with users in one building. It adds another place where things can be stale, and another configuration that can leak data.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Cloudflare</strong> documents that it caches by file extension, does not cache HTML or JSON by default, and respects <code>private</code> and <code>no-store</code> <a href="https://developers.cloudflare.com/cache/concepts/default-cache-behavior/">unless a rule overrides them</a>.</p>
+<p><strong>Amazon CloudFront</strong> offers <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html">Origin Shield</a> as an extra layer in front of the origin.</p>
+<p><strong>nginx</strong> can cache as a reverse proxy, taking lifetimes from <code>Cache-Control</code> and <code>Expires</code>, and <a href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_cache_valid">does not cache responses that set a cookie</a> by default.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Reading <code>no-cache</code> as &quot;do not cache&quot;.</strong></p>
+<p><strong>Sending no header</strong> and being surprised by heuristic caching.</p>
+<p><strong>A long <code>max-age</code> on a URL that does not change.</strong> There is no way to take it back from browsers.</p>
+<p><strong>Rules by path or extension that override the origin</strong>, on a site with logged-in pages.</p>
+<p><strong>Forgetting <code>Vary</code></strong>, so a compressed or translated copy goes to someone who did not ask for it.</p>
+<p><strong><code>Vary: User-Agent</code></strong>, which destroys the hit ratio.</p>
+<p><strong>Purging everything</strong> at peak time: the origin receives the whole load at once.</p>
+<p><strong>Debugging only in your own browser</strong>, which has its own cache.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-write-the-headers">1. Write the headers</h3>
+<p>Give a <code>Cache-Control</code> for: (a) a hashed CSS file; (b) a news front page that may be 30 seconds old, should never make readers wait, and must survive an origin outage for an hour; (c) a bank statement.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) <code>public, max-age=31536000, immutable</code>.</li>
+<li>(b) <code>public, max-age=30, stale-while-revalidate=60, stale-if-error=3600</code>, if your cache supports the last two.</li>
+<li>(c) <code>private, no-store</code>.</li>
+</ul>
+</details><h3 id="2-how-old-can-it-be">2. How old can it be?</h3>
+<p>A response is sent with <code>max-age=300</code> and arrives at a browser with <code>Age: 280</code>. How long will the browser use it without asking? What would you expect if the CDN did not send <code>Age</code>?</p>
+<details><summary>Solution</summary><p>About <strong>20</strong> seconds. Without <code>Age</code> the browser would think it was new and use it for up to 300 seconds, so it could be about 580 seconds old in all.</p>
+</details><h3 id="3-break-the-cache">3. Break the cache</h3>
+<p>In <code>edge.py</code>, delete the line that collects the <code>Vary</code> names (make <code>names</code> an empty list). Predict what a French request receives after an English one, then try it.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>names = []</code></pre></figure>
+<p>The French request gets a <code>HIT</code> with <code>kettle 30 EUR</code>. The English copy matches every request, because nothing says language matters. The same mistake with a cookie in place of a language shows one user&#39;s page to another.</p>
+</details><h3 id="4-close-the-deception-hole">4. Close the deception hole</h3>
+<p>Change the origin so that the attack fails even with <code>--by-extension</code>. Then explain why you would still not keep that rule.</p>
+<details><summary>Solution</summary><p>In <code>origin.py</code>, match the account page exactly: use <code>if self.path == &quot;/account&quot;:</code> in place of <code>startswith</code>. Other paths get <code>404</code>, which the edge does not store (it stores only <code>200</code>).</p>
+<p>The rule still ignores <code>private</code>, so any personal response whose path ends in <code>.css</code>, <code>.js</code> or <code>.png</code> would be shared: for instance a generated avatar or an export. A cache should follow the origin&#39;s headers.</p>
+</details><h3 id="5-count-the-layers">5. Count the layers</h3>
+<p>A browser hit ratio of 50%, CDN 90%, shared cache 80%. Of 10,000 reads, how many reach the database? What if the CDN fails and requests go to the origin directly?</p>
+<details><summary>Solution</summary><p>10,000 × 0.5 × 0.1 × 0.2 = <strong>100</strong>. Without the CDN: 10,000 × 0.5 × 0.2 = <strong>1,000</strong>, if the shared cache keeps its 80% (it would likely do better, since it now sees easier requests). Your application servers go from 500 requests to 5,000, ten times more.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>CDN</strong> serves copies from <strong>edges</strong> near users, often with a <strong>shield</strong> before your origin. The <strong>cache key</strong> decides which requests share a copy.</li>
+<li><code>Cache-Control</code> sets who may store and for how long. <code>no-cache</code> means check first; <code>no-store</code> means do not keep. Say something on every response.</li>
+<li><strong>ETag</strong> and <code>304</code> renew a copy cheaply. <strong>Vary</strong> separates forms of one address. <strong>Stale-while-revalidate</strong> hides the refresh.</li>
+<li><strong>Versioned URLs</strong> beat purging, which never reaches browsers.</li>
+<li>A shared cache gives your response to strangers unless the headers, the key and the CDN rules all prevent it.</li>
+<li>Across layers, <strong>miss ratios multiply</strong> and <strong>staleness can add</strong>.</li>
+</ul>
+<p>This ends the part on caching. One theme ran through it: there are now several copies of the same fact on several machines, a message between them can be late or lost, and one machine cannot tell what another knows. Caches make that easy to live with, because a copy may be thrown away. What happens when every copy matters, and the machines must agree? That is Part 5, which starts with <a href="../distributed-challenges/">what makes a system distributed</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can follow a request through browser, edge, shield and origin</li><li>I can choose Cache-Control values and explain each directive</li><li>I can explain ETag revalidation, Age, Vary and heuristic freshness</li><li>I can choose between purging and versioned URLs</li><li>I can list how private data leaks from a shared cache and prevent it</li><li>I can combine hit ratios and add up staleness across layers</li><li>I can find which layer served a response</li><li>I ran the origin and the cache and reproduced every output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-newspaper">Start with a newspaper</a></li><li><a href="#private-and-shared-caches">Private and shared caches</a></li><li><a href="#cdns">CDNs</a></li><li><a href="#the-headers-that-control-caching">The headers that control caching</a></li><li><a href="#purging-and-versioned-urls">Purging and versioned URLs</a></li><li><a href="#what-must-never-be-cached-publicly">What must never be cached publicly</a></li><li><a href="#dynamic-content">Dynamic content</a></li><li><a href="#build-it">Build it</a></li><li><a href="#multi-layer-caching">Multi-layer caching</a></li><li><a href="#worked-example-a-shop-s-headers">Worked example: a shop's headers</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

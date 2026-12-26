@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redis Fundamentals · System Design Academy</title>
+<meta name="description" content="Redis fundamentals, Redis data structures, Redis persistence. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Redis Fundamentals">
+<meta property="og:description" content="Redis fundamentals, Redis data structures, Redis persistence. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/redis/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/redis/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Redis Fundamentals","learningResourceType":"Chapter","teaches":["Redis fundamentals","Redis data structures","Redis persistence"],"url":"https://sanoy24.github.io/system-design-academy-site/redis/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="redis"><article class="page"><header class="ch-head"><p class="ch-part">Part 4: Caching Systems</p><h1><span class="num">4.3</span> Redis Fundamentals</h1><p class="ch-meta"><span>Builds on <a href="../eviction/">Expiration and Eviction</a>, <a href="../key-value-document/">NoSQL, Key-Value and Document Stores</a></span></p></header>
+<div class="prose"><p>A shop keeps its sessions in Redis. It is fast, it has worked for a year, and nobody thinks about it. One evening a developer types a single command to find some keys, and for a moment every page on the site freezes. On another day the server restarts, and every customer is signed out.</p>
+<p>Neither is a bug in Redis. Both follow from two decisions at the centre of its design: one thread does the work, and the data lives in memory. Once you understand those two, you can predict most of what Redis does well and what it does badly. What would you expect it to lose if someone pulled its plug right now?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p><strong>Redis</strong> is a server that keeps data in memory, organised by key, and lets clients work on it with commands. It is used as a cache, a session store, a counter service, a queue and more.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Say how a client talks to Redis, and write a small client yourself.</li>
+<li>Explain why one slow command delays everybody.</li>
+<li>Choose a data structure for a task, and know the cost of its commands.</li>
+<li>Group commands with pipelining, transactions and scripts, and say what each guarantees.</li>
+<li>Configure memory limits and eviction.</li>
+<li>Say exactly what can be lost with each persistence setting, and test it.</li>
+<li>Describe replication, Sentinel and Cluster in outline, and secure a server.</li>
+</ul>
+<p>You need <a href="../caching-basics/">why caching works</a>, <a href="../eviction/">expiration and eviction</a> and <a href="../key-value-document/">key-value and document stores</a>, where you first ran Redis.</p>
+<h2 id="start-with-a-counter-clerk">Start with a counter clerk</h2>
+<p>Picture a records office with one clerk and everything on the desk in front of them. You hand over a slip: &quot;add one to card 42&quot;. The clerk does it at once and hands back the answer. Because there is only one clerk, two slips are never handled at the same moment, so two people adding one can never get in each other&#39;s way. Nothing needs locking.</p>
+<p>The same fact is the weakness. If someone hands over a slip that says &quot;read me every card&quot;, the whole queue waits. And if the office catches fire, whatever was only on the desk is gone.</p>
+<p>The comparison is weak in one way: this clerk handles a simple slip so fast that the time you wait is mostly the walk to the counter. That walk is the network.</p>
+<h2 id="run-it">Run it</h2>
+<p>With Docker installed, start a server. The port is published only to your own machine.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name redis-lab -p 127.0.0.1:6379:6379 redis:8
+docker exec -it redis-lab redis-cli</code></pre></figure>
+<p>The sessions and measurements in this chapter were made with Redis 8.12. In the sessions shown here, type what follows <code>&gt;</code>. When you have finished the chapter, remove the server with <code>docker rm -f -v redis-lab</code>.</p>
+<h2 id="how-a-client-talks-to-it">How a client talks to it</h2>
+<p>Redis listens on TCP port 6379. Client and server speak <a href="https://redis.io/docs/latest/develop/reference/protocol-spec/"><strong>RESP</strong></a>, the Redis serialization protocol. It is simple enough to read. A command is sent as an array of strings:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>*3\r\n          an array of 3 items
+$3\r\nSET\r\n   a string of 3 bytes
+$4\r\nname\r\n
+$6\r\nKettle\r\n</code></pre></figure>
+<p>Each reply begins with a character that says what it is: <code>+</code> a short status such as <code>OK</code>, <code>-</code> an error, <code>:</code> an integer, <code>$</code> a string of a given length, and <code>*</code> an array. Because strings carry their length, a value can contain any bytes, including line breaks.</p>
+<p>That is enough to write a client with the standard library. Save as <code>resp.py</code>; the later programs import it:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import socket
+
+PORT = int(os.environ.get(&quot;REDIS_PORT&quot;, &quot;6379&quot;))
+
+def encode(*args):
+    &quot;&quot;&quot;A command is an array of byte strings.&quot;&quot;&quot;
+    parts = [b&quot;*%d\r\n&quot; % len(args)]
+    for arg in args:
+        data = str(arg).encode()
+        parts.append(b&quot;$%d\r\n%s\r\n&quot; % (len(data), data))
+    return b&quot;&quot;.join(parts)
+
+class Redis:
+    def __init__(self, port=PORT):
+        self.sock = socket.create_connection((&quot;127.0.0.1&quot;, port), 10)
+        self.replies = self.sock.makefile(&quot;rb&quot;)
+
+    def read(self):
+        line = self.replies.readline()
+        if not line.endswith(b&quot;\r\n&quot;):
+            raise ConnectionError(&quot;server closed the connection&quot;)
+        kind, rest = line[:1], line[1:-2]
+        if kind == b&quot;+&quot;:                        # simple string
+            return rest.decode()
+        if kind == b&quot;-&quot;:                        # error
+            return RuntimeError(rest.decode())
+        if kind == b&quot;:&quot;:                        # integer
+            return int(rest)
+        if kind == b&quot;$&quot;:                        # bulk string
+            if rest == b&quot;-1&quot;:
+                return None
+            return self.replies.read(int(rest) + 2)[:-2]
+        if kind == b&quot;*&quot;:                        # array
+            if rest == b&quot;-1&quot;:
+                return None
+            return [self.read() for _ in range(int(rest))]
+        raise ValueError(f&quot;unknown reply type {kind!r}&quot;)
+
+    def call(self, *args):
+        self.sock.sendall(encode(*args))
+        reply = self.read()
+        if isinstance(reply, RuntimeError):
+            raise reply
+        return reply
+
+    def pipeline(self, commands):
+        &quot;&quot;&quot;Sends everything, then reads one reply for each command.&quot;&quot;&quot;
+        self.sock.sendall(b&quot;&quot;.join(encode(*c) for c in commands))
+        return [self.read() for _ in commands]
+
+    def close(self):
+        self.replies.close()
+        self.sock.close()
+
+if __name__ == &quot;__main__&quot;:
+    r = Redis()
+    print(encode(&quot;SET&quot;, &quot;name&quot;, &quot;Kettle&quot;))
+    print(r.call(&quot;SET&quot;, &quot;name&quot;, &quot;Kettle&quot;))
+    print(r.call(&quot;GET&quot;, &quot;name&quot;))
+    print(r.call(&quot;GET&quot;, &quot;nothing&quot;))
+    print(r.call(&quot;INCR&quot;, &quot;visits&quot;))
+    try:
+        r.call(&quot;INCR&quot;, &quot;name&quot;)
+    except RuntimeError as error:
+        print(&quot;error:&quot;, error)
+    r.call(&quot;DEL&quot;, &quot;name&quot;, &quot;visits&quot;)
+    r.close()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>b'*3\r\n$3\r\nSET\r\n$4\r\nname\r\n$6\r\nKettle\r\n'
+OK
+b'Kettle'
+None
+1
+error: ERR value is not an integer or out of range</code></pre></figure>
+<p>The client is for learning. A real library also reconnects, pools <a href="../connections-timeouts/">connections</a> and handles the newer version of the protocol, RESP3. Note one thing it shows: after a timeout you must close the connection, or the next command could read the late reply to the previous one.</p>
+<h2 id="one-thread-does-the-work">One thread does the work</h2>
+<p>A single main thread takes commands from all connections and <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">runs them one at a time</a>. It does not wait on any one client: it uses an <a href="../inside-a-server/">event loop</a> that serves whichever connection has something ready.</p>
+<ol>
+<li>Many connections send commands.</li>
+<li>The main thread takes the next one, runs it fully against the data, and writes the reply.</li>
+<li>Only then does it start the next.</li>
+</ol>
+<p>Some work happens elsewhere: background threads do slow disk and clean-up jobs, and child processes write snapshots. Redis can also use extra <strong>I/O threads</strong> to read, parse and write network data (<a href="https://github.com/redis/redis/blob/8.12/redis.conf"><code>io-threads</code></a>, 1 by default, meaning none). These speed up moving bytes. Your commands still run on the main thread.</p>
+<p>Two consequences follow.</p>
+<p><strong>Each command is atomic.</strong> Nothing else runs in the middle of it, so <code>INCR</code> from a thousand clients adds exactly a thousand. There is no <a href="../isolation-locking/">lost update</a> within one command. Between two commands, other clients can do anything.</p>
+<p><strong>A slow command delays everyone.</strong> A command that walks over a million items makes every other client wait, including ones that only wanted to read one small key.</p>
+<h3 id="see-one-command-block-the-rest">See one command block the rest</h3>
+<p>The next program loads a million keys, then runs a search while a second connection sends <code>PING</code> again and again, and records the longest wait. <code>KEYS</code> returns every key matching a pattern in one command. <code>SCAN</code> walks the keys in small steps and gives back a <strong>cursor</strong> to continue from. Save as <code>blocking.py</code>, and run it only against your practice server, since it empties the database:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import threading
+import time
+from resp import Redis
+
+r = Redis()
+r.call(&quot;FLUSHDB&quot;)                        # empties this database!
+for i in range(0, 1_000_000, 10_000):
+    pairs = [x for n in range(i, i + 10_000) for x in (f&quot;k:{n}&quot;, n)]
+    r.call(&quot;MSET&quot;, *pairs)
+
+def slowest_ping(work):
+    &quot;&quot;&quot;Runs work() while a second connection sends PING in a loop.&quot;&quot;&quot;
+    other, done, worst = Redis(), threading.Event(), [0.0]
+
+    def pinger():
+        while not done.is_set():
+            start = time.perf_counter()
+            other.call(&quot;PING&quot;)
+            worst[0] = max(worst[0], time.perf_counter() - start)
+
+    thread = threading.Thread(target=pinger)
+    thread.start()
+    time.sleep(0.2)
+    work()
+    time.sleep(0.2)
+    done.set()
+    thread.join()
+    other.close()
+    return worst[0] * 1000
+
+def keys():
+    r.call(&quot;KEYS&quot;, &quot;session:*&quot;)          # looks at every key at once
+
+def scan():
+    cursor = &quot;0&quot;
+    while True:
+        cursor, _ = r.call(&quot;SCAN&quot;, cursor, &quot;MATCH&quot;, &quot;session:*&quot;,
+                           &quot;COUNT&quot;, 1000)
+        if cursor == b&quot;0&quot;:
+            break
+        cursor = cursor.decode()
+
+for name, work in ((&quot;KEYS&quot;, keys), (&quot;SCAN&quot;, scan)):
+    start = time.perf_counter()
+    work()
+    took = (time.perf_counter() - start) * 1000
+    print(f&quot;{name}: took {took:.0f} ms, &quot;
+          f&quot;slowest PING meanwhile {slowest_ping(work):.1f} ms&quot;)
+r.call(&quot;FLUSHDB&quot;)
+r.close()</code></pre></figure>
+<p>One run on a Windows 11 laptop with Redis in Docker. Your numbers will differ:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>KEYS: took 167 ms, slowest PING meanwhile 144.0 ms
+SCAN: took 2082 ms, slowest PING meanwhile 11.0 ms</code></pre></figure>
+<p><code>SCAN</code> took <strong>far longer</strong> in total, about a thousand round trips, and was far kinder: the longest wait was 11 ms. <code>KEYS</code> finished sooner and held up every other client for nearly its whole run. The Redis documentation <a href="https://redis.io/docs/latest/commands/keys/">warns against <code>KEYS</code> in production</a> for this reason. With ten times the keys, the pause is roughly ten times longer.</p>
+<p><code>SCAN</code> has <a href="https://redis.io/docs/latest/commands/scan/">limited guarantees</a>. A key that exists for the whole walk is returned at least once, possibly more than once. A key added or deleted during the walk may or may not appear. A step may return nothing and still not be the last: only cursor <code>0</code> means done.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; MSET product:1 a product:2 b product:3 c user:1 d
+OK
+&gt; SCAN 0 MATCH product:* COUNT 100
+1) &quot;0&quot;
+2) 1) &quot;product:1&quot;
+   2) &quot;product:3&quot;
+   3) &quot;product:2&quot;</code></pre></figure>
+<p><code>KEYS</code> is one of several commands whose cost grows with the data: reading a whole huge set, deleting a huge list, sorting. The rule is to know the cost of what you send.</p>
+<h2 id="data-structures">Data structures</h2>
+<p>The value at a key has a <strong>type</strong>, and each type has its own commands. This is what separates Redis from a store that only gets and puts: the work happens next to the data, in one command. In the costs below, O(1) means the same at any size, O(log n) grows very slowly, and O(n) grows in step with the number of items.</p>
+<h3 id="strings">Strings</h3>
+<p>A <strong>string</strong> is a sequence of bytes, <a href="https://redis.io/docs/latest/develop/data-types/strings/">up to 512 MB</a>: text, JSON, a serialized object or a number. Use it for cached values and counters.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; SET page:home &quot;&lt;h1&gt;Hi&lt;/h1&gt;&quot; EX 60
+OK
+&gt; GET page:home
+&quot;&lt;h1&gt;Hi&lt;/h1&gt;&quot;
+&gt; INCR views:42
+(integer) 1
+&gt; INCRBY views:42 10
+(integer) 11
+&gt; SET views:42 hello
+OK
+&gt; INCR views:42
+(error) ERR value is not an integer or out of range</code></pre></figure>
+<p>Most string commands are O(1), though copying a large value still takes time in proportion to its size.</p>
+<h3 id="hashes">Hashes</h3>
+<p>A <strong>hash</strong> is a set of field and value pairs under one key: a small record. Use it when you read or change single fields.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; HSET product:42 name Kettle price 30 stock 12
+(integer) 3
+&gt; HGET product:42 price
+&quot;30&quot;
+&gt; HINCRBY product:42 stock -1
+(integer) 11
+&gt; HGETALL product:42
+1) &quot;name&quot;
+2) &quot;Kettle&quot;
+3) &quot;price&quot;
+4) &quot;30&quot;
+5) &quot;stock&quot;
+6) &quot;11&quot;
+&gt; GET product:42
+(error) WRONGTYPE Operation against a key holding the wrong kind of value</code></pre></figure>
+<p>Single-field commands <a href="https://redis.io/docs/latest/develop/data-types/hashes/">are O(1)</a>; <code>HGETALL</code> is O(n) in the number of fields. The last line shows that a command for one type is refused on another.</p>
+<h3 id="lists">Lists</h3>
+<p>A <strong>list</strong> keeps strings in order and is fast at both ends. Use it for a simple queue, or for &quot;the last ten things&quot;.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; RPUSH jobs email:1 email:2 email:3
+(integer) 3
+&gt; LPOP jobs
+&quot;email:1&quot;
+&gt; LRANGE jobs 0 -1
+1) &quot;email:2&quot;
+2) &quot;email:3&quot;
+&gt; LPUSH recent:7 sku-1
+(integer) 1
+&gt; LPUSH recent:7 sku-2 sku-3
+(integer) 3
+&gt; LTRIM recent:7 0 1
+OK
+&gt; LRANGE recent:7 0 -1
+1) &quot;sku-3&quot;
+2) &quot;sku-2&quot;</code></pre></figure>
+<p><code>RPUSH</code> adds on the right and <code>LPOP</code> takes from the left, so the oldest job comes out first. <code>LTRIM</code> keeps only the newest two views. Work at either end <a href="https://redis.io/docs/latest/develop/data-types/lists/">is O(1)</a>; reaching into the middle is O(n). A job taken with <code>LPOP</code> is gone: if the worker crashes, so is the job.</p>
+<h3 id="sets">Sets</h3>
+<p>A <strong>set</strong> holds distinct strings, with no order. Use it for tags, or &quot;who has already voted&quot;.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; SADD tags:post:1 redis cache
+(integer) 2
+&gt; SADD tags:post:1 cache
+(integer) 0
+&gt; SISMEMBER tags:post:1 cache
+(integer) 1
+&gt; SCARD tags:post:1
+(integer) 2
+&gt; SADD tags:post:2 cache python
+(integer) 2
+&gt; SINTER tags:post:1 tags:post:2
+1) &quot;cache&quot;</code></pre></figure>
+<p>Adding, removing and testing membership <a href="https://redis.io/docs/latest/develop/data-types/sets/">are O(1)</a>. Returning all members, or intersecting large sets, is O(n) or worse, and can stall the server.</p>
+<h3 id="sorted-sets">Sorted sets</h3>
+<p>A <strong>sorted set</strong> holds distinct members, each with a number called its <strong>score</strong>, kept in order of score. Use it for leaderboards, priority queues and &quot;items by time&quot;.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; ZADD scores 120 ana 95 ben 180 caro
+(integer) 3
+&gt; ZINCRBY scores 40 ben
+&quot;135&quot;
+&gt; ZRANGE scores 0 1 REV WITHSCORES
+1) &quot;caro&quot;
+2) &quot;180&quot;
+3) &quot;ben&quot;
+4) &quot;135&quot;
+&gt; ZREVRANK scores ana
+(integer) 2
+&gt; ZRANGE scores 100 150 BYSCORE
+1) &quot;ana&quot;
+2) &quot;ben&quot;</code></pre></figure>
+<p><code>ZRANGE ... REV</code> gives the top two. <code>ZREVRANK</code> gives ana&#39;s position, counting from 0, so third. It is built from a <a href="https://redis.io/docs/latest/develop/data-types/sorted-sets/">skip list and a hash table</a>: most operations are O(log n), and returning m members adds O(m). Doing &quot;rank of this player among ten million&quot; in a relational table usually means counting rows; here it is one cheap command.</p>
+<h3 id="streams">Streams</h3>
+<p>A <strong>stream</strong> is an append-only log of entries, each with an ID and some fields. Readers can be grouped so that each entry goes to one reader in the group, which then acknowledges it.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; XADD orders 1000-0 user 7 total 30
+&quot;1000-0&quot;
+&gt; XADD orders 1001-0 user 9 total 12
+&quot;1001-0&quot;
+&gt; XGROUP CREATE orders billing 0
+OK
+&gt; XREADGROUP GROUP billing worker-a COUNT 1 STREAMS orders &gt;
+1) 1) &quot;orders&quot;
+   2) 1) 1) &quot;1000-0&quot;
+         2) 1) &quot;user&quot;
+            2) &quot;7&quot;
+            3) &quot;total&quot;
+            4) &quot;30&quot;
+&gt; XPENDING orders billing
+1) (integer) 1
+2) &quot;1000-0&quot;
+3) &quot;1000-0&quot;
+4) 1) 1) &quot;worker-a&quot;
+      2) &quot;1&quot;
+&gt; XACK orders billing 1000-0
+(integer) 1</code></pre></figure>
+<p><code>XPENDING</code> shows that worker-a has one entry it has not yet acknowledged, so it can be handed to another worker if worker-a dies. That is the difference from a list. IDs are normally written <code>*</code> to let the server assign them from its clock; fixed ones are used here so that the output repeats. Adding <a href="https://redis.io/docs/latest/develop/data-types/streams/">is O(1)</a>. Queues and logs are the subject of <a href="../message-queues/">message queues</a>.</p>
+<h3 id="hyperloglog-and-bitmaps">HyperLogLog and bitmaps</h3>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; PFADD visitors:mon u1 u2 u3 u1
+(integer) 1
+&gt; PFCOUNT visitors:mon
+(integer) 3
+&gt; SETBIT active:2026-12-25 7 1
+(integer) 0
+&gt; SETBIT active:2026-12-25 1000 1
+(integer) 0
+&gt; BITCOUNT active:2026-12-25
+(integer) 2
+&gt; STRLEN active:2026-12-25
+(integer) 126</code></pre></figure>
+<p>A <strong>HyperLogLog</strong> estimates how many <strong>distinct</strong> items it has seen, using <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/">at most 12 KB, with a standard error of 0.81%</a>. A set would give the exact count and grow with every visitor. It cannot tell you who the visitors were.</p>
+<p>A <strong>bitmap</strong> is a string used as a row of bits, one per numbered item: here, one per user id. Setting bit 1000 made the string 126 bytes long, enough to reach that bit. It is very compact for dense ids and wasteful for sparse ones, since one user with id 4,000,000,000 forces about 500 MB.</p>
+<h2 id="keys-big-keys-and-hot-keys">Keys, big keys and hot keys</h2>
+<p>Redis has no tables. Structure comes from the key name, usually <code>type:id</code> or <code>type:id:part</code>, such as <code>cart:7</code> or <code>views:42</code>. Put in the key everything the value depends on, and keep names readable but short, since each is held in memory.</p>
+<p>A <strong>big key</strong> is one value with a great many items or bytes: a set of ten million members, a 50 MB string. It causes slow commands, uneven memory and long pauses when deleted. <code>DEL</code> frees it on the main thread; <a href="https://redis.io/docs/latest/commands/unlink/"><code>UNLINK</code></a> removes the key at once and frees the memory in the background. <code>redis-cli --bigkeys</code> and <code>--memkeys</code> <a href="https://redis.io/docs/latest/develop/tools/cli/">search for large keys</a>. Split big values: one set per day, or per hundred ids.</p>
+<p>A <strong>hot key</strong> is one that receives a large share of all requests. One thread serves it, so adding machines does not help by itself. <a href="../distributed-caching/">Distributed caching</a> deals with that.</p>
+<p>Small values of a type are stored compactly, and Redis switches layout as they grow. <code>OBJECT ENCODING</code> shows it: a small hash is a <code>listpack</code>, and becomes a <code>hashtable</code> once it has many fields or a value longer than 64 bytes (the default limit).</p>
+<h2 id="expiry">Expiry</h2>
+<p>Any key can have a <a href="../eviction/">TTL</a>.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; SET session:9 data EX 1800
+OK
+&gt; SET session:9 data2
+OK
+&gt; TTL session:9
+(integer) -1
+&gt; SET session:9 data3 EX 1800
+OK
+&gt; SET session:9 data4 KEEPTTL
+OK
+&gt; TTL session:9
+(integer) 1799
+&gt; PERSIST session:9
+(integer) 1
+&gt; TTL session:9
+(integer) -1
+&gt; TTL nothing
+(integer) -2</code></pre></figure>
+<p><code>TTL</code> answers <code>-1</code> for a key with no expiry and <code>-2</code> for no such key. A plain <code>SET</code> <strong>removes</strong> the TTL, and <code>KEEPTTL</code> keeps it. Commands that change part of a value, such as <code>HSET</code> or <code>INCR</code>, <a href="https://redis.io/docs/latest/commands/expire/">leave the TTL alone</a>.</p>
+<p>Expired keys are removed lazily on access and by a background sample, as the last chapter described. Since version 7.4, single hash fields can expire too:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; HSET cart:7 sku-1 2 sku-2 1
+(integer) 2
+&gt; HEXPIRE cart:7 600 FIELDS 1 sku-1
+1) (integer) 1
+&gt; HTTL cart:7 FIELDS 2 sku-1 sku-2
+1) (integer) 600
+2) (integer) -1</code></pre></figure>
+<p>The expiry of a whole key and of <a href="https://redis.io/docs/latest/commands/hexpire/">hash fields</a> are separate settings.</p>
+<h2 id="doing-several-things">Doing several things</h2>
+<h3 id="pipelining">Pipelining</h3>
+<p>Each command normally costs a round trip: send, wait, receive. <a href="https://redis.io/docs/latest/develop/using-commands/pipelining/"><strong>Pipelining</strong></a> sends many commands without waiting and reads all the replies afterwards. Save as <code>pipeline.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import time
+from resp import Redis
+
+r = Redis()
+commands = [(&quot;SET&quot;, f&quot;bench:{i}&quot;, i) for i in range(10_000)]
+
+start = time.perf_counter()
+for command in commands:
+    r.call(*command)                     # wait for each reply
+one_by_one = time.perf_counter() - start
+
+start = time.perf_counter()
+for i in range(0, len(commands), 1000):
+    r.pipeline(commands[i:i + 1000])     # 1,000 per round trip
+batched = time.perf_counter() - start
+
+print(f&quot;one by one: {one_by_one:.2f} s&quot;)
+print(f&quot;pipelined:  {batched:.2f} s&quot;)
+r.pipeline([(&quot;DEL&quot;, *[c[1] for c in commands])])
+r.close()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>one by one: 15.57 s
+pipelined:  0.08 s</code></pre></figure>
+<p>That run went through Docker Desktop&#39;s port forwarding, where a round trip was about 1.5 ms, so 10,000 of them took 15 seconds. On a faster path the gap is smaller, but the reason is the same: you were paying for waiting, not for work. Send batches of a reasonable size, because the server holds the replies in memory until you read them. A pipeline is <strong>not</strong> atomic: other clients&#39; commands can run between yours.</p>
+<h3 id="transactions">Transactions</h3>
+<p><code>MULTI</code> starts collecting commands and <code>EXEC</code> <a href="https://redis.io/docs/latest/develop/using-commands/transactions/">runs them together</a>, with no other client in between.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; SET name Kettle
+OK
+&gt; SET stock 3
+OK
+&gt; MULTI
+OK
+&gt; INCR name
+QUEUED
+&gt; DECR stock
+QUEUED
+&gt; EXEC
+1) (error) ERR value is not an integer or out of range
+2) (integer) 2</code></pre></figure>
+<p>Read the last two lines carefully. The first command failed, and the second <strong>still ran</strong>. A Redis transaction has no rollback: it is not the all-or-nothing <a href="../transactions/">transaction of a database</a>. To act only if a key has not changed since you read it, add <code>WATCH</code>, shown in <a href="../key-value-document/">the key-value chapter</a>.</p>
+<h3 id="scripts">Scripts</h3>
+<p>A short program in Lua can be <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">sent to the server and run there</a>. It can read, decide and write, and nothing else runs meanwhile. This one counts requests and starts a 60 second window on the first:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>&gt; EVAL &quot;local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return n&quot; 1 rate:ip:9 60
+(integer) 1
+&gt; TTL rate:ip:9
+(integer) 59</code></pre></figure>
+<p><code>1</code> says that one key follows; it becomes <code>KEYS[1]</code>, and <code>60</code> becomes <code>ARGV[1]</code>. Done as two separate commands, a client that crashed between them would leave a counter that never expires. The cost is the usual one: while a script runs, everybody waits, so keep scripts short. A script that errors part way does not undo its earlier writes either.</p>
+<h2 id="memory-and-eviction">Memory and eviction</h2>
+<p>By default a 64-bit Redis has <a href="https://redis.io/docs/latest/develop/reference/eviction/"><strong>no memory limit</strong></a>. Set <code>maxmemory</code>, leaving room for the rest of the machine. When a write would go beyond it, the <strong>maxmemory policy</strong> decides:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>What is evicted</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>noeviction</code> (default)</td>
+<td>Nothing; writes that need memory fail</td>
+</tr>
+<tr>
+<td><code>allkeys-lru</code>, <code>allkeys-lfu</code></td>
+<td>Any key, by recency or frequency</td>
+</tr>
+<tr>
+<td><code>volatile-lru</code>, <code>volatile-lfu</code></td>
+<td>Only keys with a TTL</td>
+</tr>
+<tr>
+<td><code>volatile-ttl</code></td>
+<td>Keys with a TTL, shortest remaining first</td>
+</tr>
+<tr>
+<td><code>allkeys-random</code>, <code>volatile-random</code></td>
+<td>Random keys</td>
+</tr>
+</tbody></table></div>
+<p>The <code>volatile</code> policies behave like <code>noeviction</code> if no key has a TTL. There are also <code>lrm</code> variants, newer in Redis 8, ordered by last modification. LRU and LFU are <a href="../eviction/">approximated by sampling</a>. Save as <code>memory.py</code>, again for the practice server only:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from resp import Redis
+
+r = Redis()
+r.call(&quot;FLUSHDB&quot;)
+
+def info(section, name):
+    text = r.call(&quot;INFO&quot;, section).decode()
+    return int(text.split(name + &quot;:&quot;)[1].split()[0])
+
+r.call(&quot;CONFIG&quot;, &quot;SET&quot;, &quot;maxmemory-policy&quot;, &quot;noeviction&quot;)
+limit = info(&quot;memory&quot;, &quot;used_memory&quot;) + 5_000_000
+r.call(&quot;CONFIG&quot;, &quot;SET&quot;, &quot;maxmemory&quot;, limit)
+value = &quot;x&quot; * 10_000
+
+written = 0
+try:
+    while True:
+        r.call(&quot;SET&quot;, f&quot;item:{written}&quot;, value)
+        written += 1
+except RuntimeError as error:
+    print(f&quot;noeviction: {written} writes, then: {error}&quot;)
+print(&quot;reading still works:&quot;, len(r.call(&quot;GET&quot;, &quot;item:0&quot;)), &quot;bytes&quot;)
+
+r.call(&quot;CONFIG&quot;, &quot;SET&quot;, &quot;maxmemory-policy&quot;, &quot;allkeys-lru&quot;)
+before = info(&quot;stats&quot;, &quot;evicted_keys&quot;)
+for i in range(1000):
+    r.call(&quot;SET&quot;, f&quot;new:{i}&quot;, value)
+print(f&quot;allkeys-lru: 1000 more writes accepted, &quot;
+      f&quot;{info('stats', 'evicted_keys') - before} keys evicted, &quot;
+      f&quot;{r.call('DBSIZE')} keys held&quot;)
+
+r.call(&quot;CONFIG&quot;, &quot;SET&quot;, &quot;maxmemory&quot;, 0)
+r.call(&quot;CONFIG&quot;, &quot;SET&quot;, &quot;maxmemory-policy&quot;, &quot;noeviction&quot;)
+r.call(&quot;FLUSHDB&quot;)
+r.close()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>noeviction: 487 writes, then: OOM command not allowed when used memory &gt; 'maxmemory'.
+reading still works: 10000 bytes
+allkeys-lru: 1000 more writes accepted, 1000 keys evicted, 487 keys held</code></pre></figure>
+<p>The exact counts depend on the version and platform. With <code>noeviction</code>, the application starts getting errors. With <code>allkeys-lru</code>, writes succeed and older keys quietly vanish.</p>
+<p>For a <strong>cache</strong>, use an <code>allkeys</code> policy. For data you must not lose, use <code>noeviction</code> and alert well before the limit. Mixing the two in one server is risky; run two.</p>
+<h2 id="persistence-what-survives">Persistence: what survives</h2>
+<p>Data is in memory. <strong>Persistence</strong> writes it to disk so that a restart can bring it back. There are <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">two mechanisms</a>.</p>
+<h3 id="rdb-snapshots">RDB snapshots</h3>
+<p>An <strong>RDB</strong> file is a compact picture of all the data at one moment. It is written when you run <code>BGSAVE</code>, and automatically at <strong>save points</strong>: by default after 3600 seconds if at least 1 key changed, after 300 seconds if 100 changed, or after 60 seconds if 10,000 changed. Everything written after the last snapshot is lost in a crash.</p>
+<p>To take the snapshot without stopping work, Redis <strong>forks</strong>: the operating system creates a child process that sees the same memory. The child writes the file while the parent goes on serving. Memory pages are shared until one side changes them; then that page is copied. This is <strong>copy-on-write</strong>. It has two costs:</p>
+<ul>
+<li>The fork itself pauses the main thread, longer for a bigger dataset. Redis&#39;s measurements show about <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">9 to 13 ms per GB</a> on physical machines and a good virtual machine, and far more on some virtualisation.</li>
+<li>While the child runs, every page the parent changes exists twice. Under heavy writes, plan for much more memory than the data alone.</li>
+</ul>
+<h3 id="aof">AOF</h3>
+<p>The <strong>append-only file</strong> (AOF) records every command that changes data. On restart Redis replays it. It is off by default. Redis rewrites it in the background from time to time, so it does not grow for ever.</p>
+<p>Writing to a file is not the same as reaching the disk: the operating system holds it in memory for a while, until <a href="../inside-a-server/"><code>fsync</code></a> forces it out. The <code>appendfsync</code> setting chooses when:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>appendfsync</th>
+<th>fsync happens</th>
+<th>Lost if the machine loses power</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>always</code></td>
+<td>Before replying</td>
+<td>Essentially nothing confirmed</td>
+</tr>
+<tr>
+<td><code>everysec</code> (default)</td>
+<td>About once a second</td>
+<td>About a second of writes</td>
+</tr>
+<tr>
+<td><code>no</code></td>
+<td>When the system chooses</td>
+<td>Much more, often tens of seconds</td>
+</tr>
+</tbody></table></div>
+<p><code>always</code> is much slower. With <code>everysec</code>, a slow disk can delay the write itself for up to two seconds, so read &quot;one second&quot; as typical, not as a promise. These guarantees also depend on the disk honouring <code>fsync</code>.</p>
+<h3 id="test-it-by-killing-it">Test it by killing it</h3>
+<p>The program below starts a throwaway server for each case, writes 1,000 orders, waits for every <code>OK</code>, then stops the server and counts what returns. <code>docker kill</code> ends the process at once; <code>docker stop</code> asks it to shut down. Save as <code>crash.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import time
+from resp import Redis
+
+PORT = int(os.environ.get(&quot;CRASH_PORT&quot;, &quot;6390&quot;))
+NAME = os.environ.get(&quot;CRASH_NAME&quot;, &quot;redis-crash&quot;)
+
+def docker(*args):
+    subprocess.run([&quot;docker&quot;, *args], check=True,
+                   stdout=subprocess.DEVNULL)
+
+def connect():
+    &quot;&quot;&quot;Waits until the server answers, loading included.&quot;&quot;&quot;
+    for _ in range(100):
+        try:
+            r = Redis(PORT)
+            r.call(&quot;PING&quot;)
+            return r
+        except (OSError, RuntimeError):
+            time.sleep(0.2)
+    raise SystemExit(&quot;Redis did not start&quot;)
+
+def write(r, first, last):
+    for i in range(first, last):
+        r.call(&quot;SET&quot;, f&quot;order:{i}&quot;, &quot;paid&quot;)     # each one gets OK
+
+def trial(label, options, stop, snapshot=False):
+    docker(&quot;run&quot;, &quot;-d&quot;, &quot;--name&quot;, NAME, &quot;-p&quot;, f&quot;127.0.0.1:{PORT}:6379&quot;,
+           &quot;redis:8&quot;, &quot;redis-server&quot;, *options)
+    try:
+        r = connect()
+        write(r, 0, 500)
+        if snapshot:
+            r.call(&quot;BGSAVE&quot;)
+            while b&quot;rdb_bgsave_in_progress:1&quot; in r.call(
+                    &quot;INFO&quot;, &quot;persistence&quot;):
+                time.sleep(0.05)
+        write(r, 500, 1000)
+        r.close()
+        docker(stop, NAME)
+        docker(&quot;start&quot;, NAME)
+        r = connect()
+        print(f&quot;{label:&lt;34}{r.call('DBSIZE'):&gt;5} of 1000&quot;)
+        r.close()
+    finally:
+        docker(&quot;rm&quot;, &quot;-f&quot;, &quot;-v&quot;, NAME)
+
+trial(&quot;defaults, killed&quot;, [], &quot;kill&quot;)
+trial(&quot;defaults, snapshot at 500, killed&quot;, [], &quot;kill&quot;, snapshot=True)
+trial(&quot;defaults, stopped cleanly&quot;, [], &quot;stop&quot;)
+trial(&quot;AOF everysec, killed&quot;, [&quot;--appendonly&quot;, &quot;yes&quot;], &quot;kill&quot;)
+trial(&quot;no persistence, stopped cleanly&quot;, [&quot;--save&quot;, &quot;&quot;], &quot;stop&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>defaults, killed                      0 of 1000
+defaults, snapshot at 500, killed   500 of 1000
+defaults, stopped cleanly          1000 of 1000
+AOF everysec, killed               1000 of 1000
+no persistence, stopped cleanly       0 of 1000</code></pre></figure>
+<p>Every one of these 1,000 writes had been confirmed with <code>OK</code>.</p>
+<ol>
+<li><strong>Defaults, killed: everything is lost.</strong> No save point had been reached.</li>
+<li><strong>With a snapshot halfway</strong>, exactly the first 500 return.</li>
+<li><strong>A clean stop</strong> saves first, because save points are configured (<a href="https://redis.io/docs/latest/commands/shutdown/"><code>SHUTDOWN</code></a>, also used on a normal termination signal). Testing only with clean restarts hides the risk.</li>
+<li><strong>AOF survives the kill.</strong> The commands had already been handed to the operating system, which was still running.</li>
+<li><strong>No persistence</strong> starts empty, which is fine for a pure cache that can be refilled, if the <a href="../caching-basics/">origin can bear it</a>.</li>
+</ol>
+<p>Be careful about what line 4 proves. Killing a process does <strong>not</strong> test <code>fsync</code>. Only a crash of the machine or a power cut loses what sits in the operating system&#39;s memory, and this program cannot imitate that.</p>
+<p>Many setups use both RDB, for backups and fast restarts, and AOF, to lose less. Neither protects against a lost disk or a mistaken <code>FLUSHALL</code> copied to replicas. Keep backups elsewhere.</p>
+<h2 id="more-than-one-server">More than one server</h2>
+<p>This is an outline; <a href="../replication/">database replication</a> and <a href="../partitioning-sharding/">partitioning</a> hold the ideas.</p>
+<ul>
+<li><strong>Replication.</strong> Replicas copy a primary and can serve reads. It is <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/"><strong>asynchronous</strong></a> by default, so a replica can be behind, and a write confirmed by the primary can be lost in a failover. <code>WAIT</code> makes a client wait for replicas to acknowledge; it narrows the window and does not make Redis strongly consistent.</li>
+<li><strong>Sentinel</strong> processes watch a primary and <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/">promote a replica</a> if it fails. Run at least three, on machines that fail independently.</li>
+<li><strong>Redis Cluster</strong> <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/">splits keys over several primaries</a> using 16,384 <strong>hash slots</strong>: each key hashes to a slot, and each node owns some slots. This is not the hash ring of <a href="../consistent-hashing/">consistent hashing</a>, though it also moves only part of the data when nodes change. A command, transaction or script with several keys needs them all in one slot. A <strong>hash tag</strong> arranges that: in <code>user:{123}:cart</code>, only <code>123</code> is hashed. Cluster does not promise strong consistency either.</li>
+</ul>
+<h2 id="securing-it">Securing it</h2>
+<p>Redis is <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/">designed for trusted clients on trusted networks</a>. Never expose it to the internet. Someone who can send it commands can read, change or erase everything.</p>
+<ul>
+<li>Listen only on private addresses, and use a firewall.</li>
+<li>Require authentication, and use <strong>ACL</strong> users that may run only the commands and touch only the keys they need.</li>
+<li>Use TLS where the network is not trusted; without it, passwords and data travel in clear.</li>
+<li>Do not rely on defaults. Redis has a protected mode, but in the <code>redis:8</code> image used here, <code>CONFIG GET protected-mode</code> returns <code>no</code>. That is why the command above publishes the port only on <code>127.0.0.1</code>.</li>
+</ul>
+<h2 id="licence-and-valkey">Licence and Valkey</h2>
+<p>Since version 8, Redis Open Source is <a href="https://redis.io/legal/licenses/">offered under a choice of three licences</a>: RSALv2, SSPLv1 or AGPLv3, of which AGPLv3 is an open source licence. In 2024, after an earlier licence change, the Linux Foundation announced <a href="https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community"><strong>Valkey</strong></a>, a fork continuing from Redis 7.2.4 under the BSD licence. The two share their basics and have since developed separately, so check the documentation of the one you run.</p>
+<h2 id="beside-the-database-not-instead-of-it">Beside the database, not instead of it</h2>
+<p><a href="../choosing-a-database/">Choosing a database</a> said Redis usually sits beside a relational database. You can now say why. All data must fit in memory. There are no joins and no ad-hoc queries: you find things by key. A transaction does not roll back. And a confirmed write may be lost, depending on settings you have just tested.</p>
+<p>So the common arrangement is: the database holds the truth, and Redis holds copies, sessions, counters, rankings and short-lived state, where speed matters and loss is bearable or repairable. It can be run as a primary store, with AOF, replicas and care, but choose that on purpose.</p>
+<h2 id="worked-example-sizing-a-session-store">Worked example: sizing a session store</h2>
+<p>2,000,000 users are signed in at peak. A session is about 1 KB and lasts 30 minutes of inactivity. There are 20,000 requests per second, each reading the session once.</p>
+<p><strong>Memory.</strong> 2,000,000 × 1 KB ≈ 2 GB of values. Keys and internal structures add to it: measure with <code>MEMORY USAGE session:1</code> on a real example. Suppose that gives 1.3 KB per session, about 2.6 GB. A snapshot under write load may need much more for copied pages, so an 8 GB machine with <code>maxmemory</code> around 4 GB leaves a sensible margin.</p>
+<p><strong>Load.</strong> Each request reads the session and renews its TTL (<code>GETEX session:abc EX 1800</code> does both). That is 20,000 small commands per second. Check with a load test on your own hardware that one server carries it with room to spare.</p>
+<p><strong>Policy.</strong> <code>noeviction</code> and an alert, or <code>volatile-lru</code> if signing out the idlest users is better than failing new sign-ins. Decide which, do not find out.</p>
+<p><strong>Failure.</strong> With a replica and Sentinel, a failed primary is replaced, and the last moment of sign-ins may be lost: those users sign in again. That is acceptable for sessions. It would not be for payments, which belong in the database.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gain</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One command thread</td>
+<td>Atomic commands, simple behaviour</td>
+<td>One slow command delays all</td>
+</tr>
+<tr>
+<td>Data in memory</td>
+<td>Very fast</td>
+<td>Size limit and cost; loss on crash</td>
+</tr>
+<tr>
+<td>RDB only</td>
+<td>Compact, fast restarts</td>
+<td>Lose minutes</td>
+</tr>
+<tr>
+<td>AOF <code>everysec</code></td>
+<td>Lose about a second</td>
+<td>Bigger files, more disk work</td>
+</tr>
+<tr>
+<td>AOF <code>always</code></td>
+<td>Lose almost nothing</td>
+<td>Much slower writes</td>
+</tr>
+<tr>
+<td>Cluster</td>
+<td>More memory and throughput</td>
+<td>Multi-key limits, more to run</td>
+</tr>
+</tbody></table></div>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Stack Overflow</strong> described in 2019 <a href="https://nickcraver.com/blog/2019/08/06/stack-overflow-how-we-do-app-caching/">how it caches</a>: a copy in each web server&#39;s memory first, then Redis, shared by all of them. To remove a value early, a server publishes a message on a Redis channel that every server listens to, and each drops its local copy. The same post tells of a small coding mistake that stopped most keys from being kept locally, so that every read went to Redis over the network.</p>
+<p><strong>OpenAI</strong> used Redis Cluster to hold user information, so as not to ask its database on every request. In March 2023 some ChatGPT users <a href="https://openai.com/index/march-20-chatgpt-outage/">saw the titles of other people&#39;s conversations</a>. The cause was in a client library, not in the server. A request could be cancelled after it was sent and before its reply was read. The connection went back to the pool with that reply still waiting in it, and the next, unrelated request read it as its own.</p>
+<p>You can see how in <code>resp.py</code>. RESP replies carry no request number: the client trusts that the next reply belongs to the oldest unanswered command. So a connection with an unread reply must be closed, never reused. One of OpenAI&#39;s fixes is worth copying too: check that the data returned by the cache belongs to the user who asked.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong><code>KEYS</code> in production.</strong> Use <code>SCAN</code>, or keep an index set of the keys you will need.</p>
+<p><strong>No <code>maxmemory</code>, or the default policy on a cache.</strong> The first grows until the system kills it; the second turns a full cache into write errors.</p>
+<p><strong>Assuming <code>OK</code> means saved.</strong> It means applied in memory.</p>
+<p><strong>Plain <code>SET</code> on a key with a TTL.</strong> The expiry is gone.</p>
+<p><strong>Treating <code>MULTI</code> as a database transaction.</strong> Errors do not roll back.</p>
+<p><strong>One huge key.</strong> It blocks, and in a cluster it cannot be split.</p>
+<p><strong>A new connection per command.</strong> Reuse connections, and pipeline.</p>
+<p><strong>Exposed to the internet without a password.</strong></p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-pick-the-structure">1. Pick the structure</h3>
+<p>Which type for each: (a) the ten latest searches of a user; (b) unique visitors per day, where 1% error is fine; (c) a game leaderboard; (d) whether an email address has already been sent a code; (e) work that must not be lost if a worker dies?</p>
+<details><summary>Solution</summary><ul>
+<li>(a) A <strong>list</strong>, with <code>LPUSH</code> then <code>LTRIM 0 9</code>.</li>
+<li>(b) A <strong>HyperLogLog</strong> per day.</li>
+<li>(c) A <strong>sorted set</strong>.</li>
+<li>(d) A <strong>string</strong> per address with a TTL, set with <code>NX</code>, so that the check and the write are one step. A set would not let each entry expire by itself.</li>
+<li>(e) A <strong>stream</strong> with a consumer group, so unacknowledged entries can be claimed again. Remember that persistence settings still apply.</li>
+</ul>
+</details><h3 id="2-count-the-round-trips">2. Count the round trips</h3>
+<p>A page needs 40 keys, the round trip is 1 ms, and each command takes 2 µs to run. Compare one-by-one, pipelined and <code>MGET</code>.</p>
+<details><summary>Solution</summary><p>One by one: 40 × (1 ms + 0.002 ms) ≈ <strong>40 ms</strong>. Pipelined: one round trip plus 40 × 2 µs ≈ <strong>1.1 ms</strong>. <code>MGET</code> with 40 keys: also one round trip, and atomic. In a cluster, <code>MGET</code> needs all the keys in one slot.</p>
+</details><h3 id="3-change-the-crash-test">3. Change the crash test</h3>
+<p>Predict, then add to <code>crash.py</code>: a server with <code>--appendonly yes --appendfsync no</code>, killed.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>trial(&quot;AOF no fsync, killed&quot;,
+      [&quot;--appendonly&quot;, &quot;yes&quot;, &quot;--appendfsync&quot;, &quot;no&quot;], &quot;kill&quot;)</code></pre></figure>
+<p>You should get <strong>1000 of 1000</strong>, the same as <code>everysec</code>: the data had reached the operating system, and only the process died. The settings differ only when the machine itself fails.</p>
+</details><h3 id="4-find-the-flaw">4. Find the flaw</h3>
+<p>A limiter runs <code>INCR rate:user</code> and then, if the result is 1, <code>EXPIRE rate:user 60</code> as separate commands. What can go wrong?</p>
+<details><summary>Solution</summary><p>If the client crashes, or the connection fails, between the two, the key has no expiry. The count rises for ever and the user is blocked permanently. Do both atomically with a script, as shown above, or with <code>MULTI</code> using <code>SET rate:user 0 NX EX 60</code> followed by <code>INCR</code>.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Clients speak <strong>RESP</strong> over TCP. One main thread runs commands one at a time: each is atomic, and a slow one delays everyone.</li>
+<li>Choose the <strong>type</strong> for the work: string, hash, list, set, sorted set, stream, HyperLogLog, bitmap. Know the cost of each command.</li>
+<li><strong>Pipelining</strong> saves round trips. <code>MULTI</code> and scripts isolate, without rollback.</li>
+<li>Set <strong><code>maxmemory</code></strong> and a <strong>policy</strong> on purpose.</li>
+<li><strong>RDB</strong> loses everything since the last snapshot; <strong>AOF</strong> <code>everysec</code> about a second on power loss. A killed process is not a dead machine.</li>
+<li>Replication is asynchronous. Keep the truth in a database unless you have decided otherwise.</li>
+</ul>
+<p>You have a fast shared place for copies. But who puts the copy there, the application or the cache? And what happens on a write: change the database first, the cache first, or both at once? Each answer fails differently. That is <a href="../caching-patterns/">caching patterns</a>, next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can explain what RESP sends for a command and write a minimal client</li><li>I can say why a slow command delays all clients and use SCAN instead of KEYS</li><li>I can choose a data type for a task and state the cost of its commands</li><li>I can say what pipelining, MULTI and Lua scripts each guarantee</li><li>I can configure maxmemory and pick an eviction policy</li><li>I can say what each persistence setting can lose, and what a kill test does not show</li><li>I can outline replication, Sentinel and Cluster</li><li>I can list the steps to secure a server</li><li>I ran the programs and can explain their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-counter-clerk">Start with a counter clerk</a></li><li><a href="#run-it">Run it</a></li><li><a href="#how-a-client-talks-to-it">How a client talks to it</a></li><li><a href="#one-thread-does-the-work">One thread does the work</a></li><li><a href="#data-structures">Data structures</a></li><li><a href="#keys-big-keys-and-hot-keys">Keys, big keys and hot keys</a></li><li><a href="#expiry">Expiry</a></li><li><a href="#doing-several-things">Doing several things</a></li><li><a href="#memory-and-eviction">Memory and eviction</a></li><li><a href="#persistence-what-survives">Persistence: what survives</a></li><li><a href="#more-than-one-server">More than one server</a></li><li><a href="#securing-it">Securing it</a></li><li><a href="#licence-and-valkey">Licence and Valkey</a></li><li><a href="#beside-the-database-not-instead-of-it">Beside the database, not instead of it</a></li><li><a href="#worked-example-sizing-a-session-store">Worked example: sizing a session store</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

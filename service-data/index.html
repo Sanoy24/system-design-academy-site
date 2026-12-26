@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Ownership Across Services · System Design Academy</title>
+<meta name="description" content="Database per service, Shared database trade-offs, Data ownership, Distributed transactions. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Data Ownership Across Services">
+<meta property="og:description" content="Database per service, Shared database trade-offs, Data ownership, Distributed transactions. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/service-data/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/service-data/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Data Ownership Across Services","learningResourceType":"Chapter","teaches":["Database per service","Shared database trade-offs","Data ownership","Distributed transactions"],"url":"https://sanoy24.github.io/system-design-academy-site/service-data/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="service-data"><article class="page"><header class="ch-head"><p class="ch-part">Part 7: Architecture and Service Design</p><h1><span class="num">7.7</span> Data Ownership Across Services</h1><p class="ch-meta"><span>Builds on <a href="../microservices/">Microservices and When Not to Use Them</a>, <a href="../outbox-sagas/">Outbox, Sagas and Distributed Transactions</a>, <a href="../event-sourcing-cqrs/">Event Sourcing and CQRS</a></span></p></header>
+<div class="prose"><p>The shop&#39;s catalogue now runs as its own service, with its own database. The team did the split carefully. Then the first bug report arrives from the orders team: the &quot;My orders&quot; page is empty of product names. It used to get them with a join, one SQL query across the orders table and the products table. The products table is now in another database.</p>
+<p>A developer offers a quick fix: ask the catalogue for each product&#39;s name and price when the page is drawn. It passes testing. A week later, marketing raises the price of the blue mug from 12 to 15. A customer opens an order from last month and sees that she paid 15. She did not.</p>
+<p>Then a bigger problem. Placing an order must record the order <strong>and</strong> take a unit out of stock. If those two records ever live in two databases, what happens when the program dies between the two writes?</p>
+<p>All three ask one question: <strong>which service owns each piece of data, how do the others see it, and what happens to a change that needs two owners?</strong></p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Name one owner for every fact in a system, and say what the others may hold.</li>
+<li>Choose how strongly to separate data: tables, schema, database or server.</li>
+<li>Decide between a shared database and a database for each service.</li>
+<li>Choose between a value frozen at purchase, a refreshed copy and a call.</li>
+<li>Replace a join that now spans two databases, and count what it costs.</li>
+<li>Rebuild a copy without losing changes made while you rebuild it.</li>
+<li>Recognise when to move a boundary to avoid a change across two databases.</li>
+</ul>
+<p>It builds on <a href="../microservices/">microservices</a>, <a href="../outbox-sagas/">the outbox and sagas</a> and <a href="../event-sourcing-cqrs/">event sourcing and CQRS</a>.</p>
+<h2 id="the-filing-cabinets-and-the-receipt">The filing cabinets and the receipt</h2>
+<p>A small company has sales, warehouse and accounts offices. Each has a filing cabinet that only its own staff open.</p>
+<p>When sales needs to know how many mugs are left, it does not walk in and open the warehouse cabinet. It phones. So the warehouse can reorganise its cabinet on a quiet Friday, and sales never notices.</p>
+<p>Sales also keeps a price list, photocopied from the product office each Monday. It is handy and it can be a week old. Everyone knows it is a copy.</p>
+<p>And then there is the receipt. It says &quot;Blue mug, 12&quot;. When the shelf price changes to 15, nobody goes round correcting old receipts. A receipt is not an old copy of the price. It records a different fact: what this customer agreed to pay.</p>
+<p>The comparison is weak in one way. A person who gets no answer on the phone can walk down the corridor. A service cannot even tell whether the other side heard the question.</p>
+<h2 id="one-owner-for-each-fact">One owner for each fact</h2>
+<p>The <strong>owner</strong> of a piece of data is the one service that may create and change it. All other services ask the owner, or keep a <strong>copy</strong> that they never change on their own.</p>
+<p>The test for who should own a fact is not who reads it most. It is <strong>whose rules decide when it may change</strong>. &quot;A price must not be below cost&quot; is a catalogue rule, so the catalogue owns the price. &quot;Stock cannot go below zero&quot; is a stock rule, so stock owns the count.</p>
+<p>Why only one writer? With two, each can overwrite the other, each must know the other&#39;s rules, and nobody can say which code made a value wrong.</p>
+<p>Watch for words that hide two facts. &quot;The price of the mug&quot; can mean the <strong>current price</strong>, which the catalogue owns, or the <strong>price on order 81</strong>, which orders owns. &quot;The customer&#39;s address&quot; can mean where she lives now, or where parcel 17 was sent. <a href="../ddd/">Bounded contexts</a> give these different names, and then the ownership argument often disappears.</p>
+<ol>
+<li>Only the catalogue writes catalogue data.</li>
+<li>When a product changes, the catalogue publishes an event, a message saying what happened.</li>
+<li>Orders writes orders. It also keeps a copy of product names, changed only by those events.</li>
+<li>No arrow goes from Orders into the catalogue&#39;s database.</li>
+</ol>
+<h2 id="database-per-service">Database per service</h2>
+<p><strong>Database per service</strong> means that a service&#39;s data is private: no other service reads or writes it except through the owner&#39;s interface. It does <strong>not</strong> require one database server per service. Chris Richardson&#39;s <a href="https://microservices.io/patterns/data/database-per-service.html">description of the pattern</a> lists private tables per service, a schema per service and a database server per service as ways to do it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What it stops</th>
+<th>What is still shared</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Own tables, by agreement</td>
+<td>Nothing by itself</td>
+<td>Everything</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Own schema and login</td>
+<td>Reading others&#39; tables</td>
+<td>Server, processor, disk, restarts</td>
+<td>Little</td>
+</tr>
+<tr>
+<td>Own database, one server</td>
+<td>Also joins (PostgreSQL)</td>
+<td>Server, processor, disk, restarts</td>
+<td>A little more</td>
+</tr>
+<tr>
+<td>Own server</td>
+<td>Sharing of load and failure</td>
+<td>Network, and your own habits</td>
+<td>A server to run, back up, pay for</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>schema</strong> is a named group of tables inside one database. In PostgreSQL, <a href="https://www.postgresql.org/docs/18/ddl-schemas.html">a connection can only reach one database</a>, so a query cannot join tables from two databases without an extra tool. Two schemas in one database can be joined, if the login is allowed to read both.</p>
+<p>Choose by the problem you have. If the trouble is people changing each other&#39;s tables, a schema and a login solve it. If the trouble is that one service&#39;s heavy report slows everybody, only separate servers, or a separate copy for reports, will help.</p>
+<h3 id="let-the-database-enforce-it">Let the database enforce it</h3>
+<p>A rule kept by agreement lasts until the first urgent bug. Give each service its own login and let the database refuse. Save this as <code>owners.sql</code>.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DROP DATABASE IF EXISTS shop_owners;
+CREATE DATABASE shop_owners;
+\c shop_owners
+DROP ROLE IF EXISTS catalogue_svc, orders_svc;
+CREATE ROLE catalogue_svc LOGIN PASSWORD 'example-only-1';
+CREATE ROLE orders_svc LOGIN PASSWORD 'example-only-2';
+CREATE SCHEMA catalogue AUTHORIZATION catalogue_svc;
+
+SET ROLE catalogue_svc;
+CREATE TABLE catalogue.products
+  (sku text PRIMARY KEY, name text, cents int);
+INSERT INTO catalogue.products VALUES ('mug', 'Blue mug', 1200);
+
+\echo --- orders reads the table
+SET ROLE orders_svc;
+SELECT name FROM catalogue.products;
+
+\echo --- catalogue publishes a view
+SET ROLE catalogue_svc;
+CREATE VIEW catalogue.product_names AS
+  SELECT sku, name FROM catalogue.products;
+GRANT USAGE ON SCHEMA catalogue TO orders_svc;
+GRANT SELECT ON catalogue.product_names TO orders_svc;
+
+SET ROLE orders_svc;
+SELECT * FROM catalogue.product_names;
+\echo --- orders reads the table again
+SELECT cents FROM catalogue.products;</code></pre></figure>
+<p>With Docker, start a throwaway PostgreSQL, wait until the second command succeeds, then run the script. The script uses <code>SET ROLE</code> to act as each service in turn. In PowerShell, replace the last line with <code>Get-Content owners.sql | docker exec -i shop-pg psql -U postgres -q</code>.</p>
+<figure class="code"><figcaption><span>sh</span></figcaption><pre><code>docker run -d --name shop-pg -e POSTGRES_PASSWORD=pw postgres:18
+docker exec shop-pg pg_isready -h 127.0.0.1 -U postgres
+docker exec -i shop-pg psql -U postgres -q &lt; owners.sql</code></pre></figure>
+<p>The first run also prints notices that there was nothing to drop. The rest:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>--- orders reads the table
+ERROR:  permission denied for schema catalogue
+LINE 1: SELECT name FROM catalogue.products;
+                         ^
+--- catalogue publishes a view
+ sku |   name   
+-----+----------
+ mug | Blue mug
+(1 row)
+
+--- orders reads the table again
+ERROR:  permission denied for table products</code></pre></figure>
+<p>Remove the container afterwards with <code>docker rm -f -v shop-pg</code>. The three results show three things.</p>
+<ol>
+<li>Without permission on the schema, the table is out of reach.</li>
+<li>A <strong>view</strong>, a stored query that reads like a table, can publish chosen columns. By default PostgreSQL <a href="https://www.postgresql.org/docs/18/sql-createview.html">checks access to the underlying table with the view owner&#39;s permissions</a>, so Orders needs no right to the table.</li>
+<li>The view grants the columns it names and no more. The price stays private.</li>
+</ol>
+<p>A published view is a real but limited interface. The catalogue can rename columns underneath it. But it works only inside one database, and Orders&#39; queries still load the catalogue&#39;s tables. Treat it as a step on the way, or as a permanent answer for a <a href="../monoliths-modularity/#coupling-through-shared-tables">modular monolith</a>.</p>
+<h3 id="what-you-give-up-foreign-keys">What you give up: foreign keys</h3>
+<p>Inside one database, a <strong>foreign key</strong> guarantees that an order line points at a product that exists. Across two databases there is no such guarantee. Plan for it:</p>
+<ul>
+<li>The owner does not erase records that others refer to. It marks them &quot;discontinued&quot;.</li>
+<li>The referring service stores what it needs to stand alone, such as the name at purchase.</li>
+<li>Code that receives an unknown identifier shows a sensible fallback, and does not crash.</li>
+</ul>
+<h2 id="the-shared-database">The shared database</h2>
+<p>A <strong>shared database</strong> is one set of tables that several services read and write. It is often called an anti-pattern. See what it buys and what it costs.</p>
+<p>It buys a lot. One local transaction covers any change. Joins work. Foreign keys work. There is one thing to back up and watch. The <a href="https://microservices.io/patterns/data/shared-database.html">pattern description</a> names the familiar ACID transactions and the simpler operation as its benefits.</p>
+<p>It costs in two ways, which the same page calls development time coupling and runtime coupling.</p>
+<ul>
+<li><strong>Changing.</strong> A column rename needs every team that reads it. Nobody knows all the readers. Martin Fowler calls this an <a href="https://martinfowler.com/bliki/IntegrationDatabase.html">integration database</a> and describes it as a point of coupling between the applications.</li>
+<li><strong>Running.</strong> One service&#39;s long transaction can hold locks that another waits for. One service&#39;s slow query uses the disk and memory that all depend on. One service that leaks connections can use up the server&#39;s limit.</li>
+</ul>
+<p>So several services on shared, freely written tables give you the costs of a distributed system and keep the main cost of a monolith. That is a <a href="../microservices/">distributed monolith</a>. Still, it is reasonable for a short time during a migration, or where one team owns both programs, such as a web server and its background worker. Two programs released together by one team are, for this purpose, one service.</p>
+<h2 id="three-kinds-of-copy">Three kinds of copy</h2>
+<p>Once data is private, other services often need some of it. Three kinds of stored value behave differently.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Meaning</th>
+<th>Changes later?</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Snapshot</strong></td>
+<td>What was true when something happened</td>
+<td>Never</td>
+<td>Price paid on an order line</td>
+</tr>
+<tr>
+<td><strong>Refreshed copy</strong></td>
+<td>What the owner says now, slightly late</td>
+<td>On each change</td>
+<td>Product names for search</td>
+</tr>
+<tr>
+<td><strong>Reference data</strong></td>
+<td>Small, shared, rarely changing values</td>
+<td>Rarely</td>
+<td>Currency and country codes</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>snapshot at purchase</strong> is copied once, on purpose, and is now owned by the copier. The catalogue has no right to &quot;update&quot; it. A <strong>refreshed copy</strong> still belongs to the source. It exists for speed or availability, and being out of date is a defect to keep small.</p>
+<p>Mixing them up causes the opening bug. The developer treated the price paid as something to look up. The reverse mistake also happens: an order page that freezes the delivery company&#39;s tracking status at purchase would be wrong for ever.</p>
+<p>To tell them apart, ask: <strong>if the source changes tomorrow, should this value change?</strong> For a receipt, no. For a search index, yes.</p>
+<h3 id="reference-data">Reference data</h3>
+<p><strong>Reference data</strong> is what many services read and almost none change: currencies, countries, units, a list of warehouses. Calling a service for the list of countries on every request is wasteful. Three usual answers:</p>
+<ul>
+<li><strong>Ship it with the code</strong>, as a library or a file. Simple, but a change needs every service to be released, and for a while they disagree.</li>
+<li><strong>Copy it from an owner</strong>, by events or a periodic fetch. Changes spread without releases.</li>
+<li><strong>Call the owner and cache the answer</strong>, with an expiry time. Good when it is read seldom.</li>
+</ul>
+<p>Be careful with values that look fixed and are not. A tax rate changes on a date. Give it a validity period, and copy the rate applied onto the order: that is a snapshot again.</p>
+<h2 id="queries-that-used-to-be-joins">Queries that used to be joins</h2>
+<p>The &quot;My orders&quot; page needs order data and product data. There are three ways to bring them together.</p>
+<ol>
+<li>In the first, two answers are combined in memory at request time.</li>
+<li>In the second, the data was brought together earlier, and the query is one join.</li>
+<li>In the third, it was brought together in a third place, built only for reading.</li>
+</ol>
+<h3 id="api-composition">API composition</h3>
+<p><strong>API composition</strong> means a piece of code, the composer, calls each owner and joins the results in its own memory. It is the <a href="https://microservices.io/patterns/data/api-composition.html">simplest replacement for a join</a>, and the data is current. It has four limits.</p>
+<ul>
+<li><strong>Call count.</strong> One call per row turns a page of 20 lines into 20 calls. Ask for all identifiers in one call.</li>
+<li><strong>Availability.</strong> The page now needs every owner to be up. Decide which parts are <a href="../api-gateways/">required and which are optional</a>.</li>
+<li><strong>Filtering and sorting.</strong> The first 20 order lines sorted by product name cannot be answered by asking either side for 20. The composer must fetch everything and sort it. The pattern description warns of <a href="https://microservices.io/patterns/data/api-composition.html">inefficient in-memory joins of large datasets</a>.</li>
+<li><strong>No common moment.</strong> The two answers are read at different times. There is no transaction over both, so a total can include an order whose product has just changed.</li>
+</ul>
+<h3 id="a-local-copy-fed-by-events">A local copy fed by events</h3>
+<p>The asking service keeps the columns it needs in its own database and updates them when the owner publishes a change. Fowler calls this <a href="https://martinfowler.com/articles/201701-event-driven.html">Event-Carried State Transfer</a>: the event carries the data, so the receiver does not need to call back. The page works while the catalogue is down, and can filter and sort with an ordinary join.</p>
+<p>The price is that the copy is late, takes space, and must be kept correct. <a href="../service-communication/">Call or copy</a> compares the two choices per use.</p>
+<h3 id="a-read-model-or-reporting-store">A read model or reporting store</h3>
+<p>For questions that cross many services, such as weekly revenue by product category, neither approach fits. Feed a separate store from all the owners and query that. It is a <a href="../event-sourcing-cqrs/#projections">projection</a> built from several sources. Fowler&#39;s <a href="https://martinfowler.com/bliki/ReportingDatabase.html">reporting database</a> has its own schema, shaped for the questions, and its queries add no load to the operational databases. Its downside, on the same page, is that it must be kept up to date.</p>
+<p>Do not let ordinary request handling read it and then write decisions back. It is late by design. A stock check against a reporting store sells goods that are gone.</p>
+<h2 id="keeping-a-copy-and-rebuilding-it">Keeping a copy, and rebuilding it</h2>
+<p>A copy is easy to start and hard to keep right. The events arrive through a broker, so they can be <a href="../delivery-idempotency/">delivered twice and out of order</a>. The owner must publish them without a <a href="../outbox-sagas/#the-dual-write">dual write</a>, usually with an <a href="../outbox-sagas/#the-transactional-outbox">outbox</a> or <a href="../outbox-sagas/#change-data-capture">change data capture</a>, which reads changes from the database&#39;s log.</p>
+<p>The receiver follows four rules.</p>
+<ol>
+<li>Each event carries the record&#39;s <strong>new state</strong> and a <strong>version</strong> that the owner increases on every change.</li>
+<li>Apply an event only if its version is higher than the stored one. A duplicate or a late event then does nothing.</li>
+<li>A deletion is stored as a <strong>tombstone</strong>: a row that says &quot;deleted, at version 4&quot;. If the row were removed, a late older event would bring the product back.</li>
+<li>Record progress in the same transaction as the write, or after it, never before. A crash then repeats an event, which rule 2 makes harmless.</li>
+</ol>
+<p>Rule 2 works because the event holds the whole state. An event that says &quot;add 3&quot; cannot be skipped or repeated safely, and needs every message exactly once and in order.</p>
+<h3 id="rebuilding">Rebuilding</h3>
+<p>Sooner or later you must rebuild the copy: a new column is needed, a bug wrote wrong values, or a new service starts from nothing. Replaying events works only if every event since the beginning is still kept. Usually they are not, so you read all of the owner&#39;s current rows, then apply the changes made since. This full read is also called a snapshot, a second meaning of the word.</p>
+<p>The order of the two readings decides whether it is correct.</p>
+<ol>
+<li><strong>Note the position first.</strong> It says where to start replaying.</li>
+<li><strong>Copy the rows.</strong> This may take minutes, and the data moves underneath you.</li>
+<li><strong>Replay from the noted position.</strong> Some events are already reflected in the rows. The version check ignores them. No change is missed.</li>
+</ol>
+<p>Taken the other way round, a change made after a row was copied but before the position was read is in neither. It is lost, silently, until that record happens to change again.</p>
+<p>Build the new copy <strong>beside</strong> the old one, let it catch up, compare the two, then switch readers to it. The old one serves until then, and you can switch back. Very large tables are copied in chunks while the stream keeps running, which needs care so that an old row from a chunk does not overwrite a newer event. The version rule handles that here.</p>
+<h3 id="check-it-because-it-will-drift">Check it, because it will drift</h3>
+<p>Bugs, lost messages and manual fixes make copies differ. Compare owner and copy on a schedule, by count and by checksums of ranges, and repair from the owner. The general method, <strong>reconciliation</strong>, belongs to <a href="../cross-service-consistency/">data consistency across services</a>.</p>
+<p>One case deserves a warning. If the owner&#39;s database is <strong>restored from an old backup</strong>, its versions go backwards. The copies hold higher versions, so they ignore the owner&#39;s next changes. After restoring an owner, rebuild its copies, or include in every event a generation number that a restore increases.</p>
+<p>Also keep a list of who copies what. The owner needs it to change its events safely, and to delete personal data everywhere it went.</p>
+<h2 id="a-change-that-needs-two-databases">A change that needs two databases</h2>
+<p>Now the hardest case. Placing an order writes an order and takes a unit from stock. In one database that is one <a href="../transactions/">transaction</a>: both happen or neither. In two databases there are two commits, and the program can die between them. Swapping their order only changes which half survives. <code>boundary.py</code> below shows it.</p>
+<p>A <strong>distributed transaction</strong> is one that commits across several databases together. The usual protocol, <a href="../outbox-sagas/#two-phase-commit">two-phase commit</a>, needs every participant to support it, and a participant that has agreed must hold its locks until it hears the decision. It belongs to <a href="../atomic-commit/">atomic commit</a>. Before using it, or a saga, ask whether the boundary is wrong.</p>
+<ol>
+<li>An <strong>invariant</strong> is a rule that must always be true, such as &quot;never sell a unit that does not exist&quot;. If it spans both writes, the simplest correct answer is one database. That is why the shop keeps orders and stock in one program.</li>
+<li>If the rule may be broken briefly, and the second step can fail for business reasons (the card is declined), use a <a href="../outbox-sagas/#sagas">saga</a>: local transactions with actions that undo them.</li>
+<li>If the second step cannot be refused (add this order to the report), publish an event and retry until it is done.</li>
+</ol>
+<p>Signs that a boundary is wrong: two services change together on most requests, a saga exists only to imitate a transaction, or one team must always release both. Moving a table, or merging two services, is not a failure. A boundary is a guess, and this is how you correct it.</p>
+<h2 id="build-it">Build it</h2>
+<p>Four programs use separate SQLite databases, with services as functions and classes. The network is left out so that the data behaviour is easy to see.</p>
+<h3 id="a-receipt-or-a-lookup">A receipt, or a lookup?</h3>
+<p><code>prices.py</code> draws the same order history two ways.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+
+def database(script):
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    db.executescript(script)
+    return db
+
+
+# Two connections, two databases. Neither can read the other.
+catalogue = database(&quot;&quot;&quot;
+CREATE TABLE products (sku TEXT PRIMARY KEY, name TEXT, cents INT);
+INSERT INTO products VALUES ('mug', 'Blue mug', 1200),
+                            ('pan', 'Frying pan', 3000);
+&quot;&quot;&quot;)
+orders = database(&quot;&quot;&quot;
+CREATE TABLE lines (order_id INT, sku TEXT, qty INT,
+                    name_then TEXT, cents_then INT);
+&quot;&quot;&quot;)
+
+
+def lookup(sku):  # stands for a call to the Catalogue service
+    return catalogue.execute(
+        &quot;SELECT name, cents FROM products WHERE sku = ?&quot;,
+        (sku,)).fetchone()
+
+
+def buy(order_id, sku, qty):
+    name, cents = lookup(sku)
+    orders.execute(&quot;INSERT INTO lines VALUES (?,?,?,?,?)&quot;,
+                   (order_id, sku, qty, name, cents))
+
+
+def show(title):
+    print(title)
+    rows = orders.execute(&quot;SELECT * FROM lines&quot;).fetchall()
+    for order_id, sku, qty, name_then, cents_then in rows:
+        now = lookup(sku)
+        live = (f&quot;{now[0]}, {qty * now[1] / 100:.2f}&quot;
+                if now else &quot;no such product&quot;)
+        kept = f&quot;{name_then}, {qty * cents_then / 100:.2f}&quot;
+        print(f&quot;  order {order_id}  now: {live:28}&quot;
+              f&quot;then: {kept}&quot;)
+
+
+buy(1, &quot;mug&quot;, 2)
+buy(2, &quot;pan&quot;, 1)
+show(&quot;On the day of purchase&quot;)
+
+catalogue.execute(&quot;UPDATE products SET cents = 1500,&quot;
+                  &quot; name = 'Blue mug XL' WHERE sku = 'mug'&quot;)
+catalogue.execute(&quot;DELETE FROM products WHERE sku = 'pan'&quot;)
+show(&quot;A month later&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>On the day of purchase
+  order 1  now: Blue mug, 24.00             then: Blue mug, 24.00
+  order 2  now: Frying pan, 30.00           then: Frying pan, 30.00
+A month later
+  order 1  now: Blue mug XL, 30.00          then: Blue mug, 24.00
+  order 2  now: no such product             then: Frying pan, 30.00</code></pre></figure>
+<p>On the first day the two designs agree, which is why the bug passes testing. A month later the lookup has rewritten history and lost a product. Money is kept in whole cents to avoid rounding.</p>
+<h3 id="composition-against-a-local-copy">Composition against a local copy</h3>
+<p><code>compose.py</code> counts the calls. The catalogue accepts at most 100 identifiers in one call, as real interfaces usually set some limit.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+
+class Catalogue:
+    &quot;&quot;&quot;Stands for a remote service. Each call is one round trip.&quot;&quot;&quot;
+
+    def __init__(self, count):
+        self.names = {n: f&quot;Product {n * 7919 % count:05d}&quot;
+                      for n in range(count)}
+        self.calls = 0
+        self.up = True
+
+    def get_many(self, ids):
+        self.calls += 1
+        if not self.up:
+            raise ConnectionError(&quot;catalogue is down&quot;)
+        if len(ids) &gt; 100:
+            raise ValueError(&quot;at most 100 ids in one call&quot;)
+        return {i: self.names[i] for i in ids}
+
+
+catalogue = Catalogue(5000)
+orders = sqlite3.connect(&quot;:memory:&quot;)
+orders.execute(&quot;CREATE TABLE lines (id INTEGER PRIMARY KEY,&quot;
+               &quot; product INT, name_then TEXT)&quot;)
+orders.executemany(
+    &quot;INSERT INTO lines (product, name_then) VALUES (?, ?)&quot;,
+    [(n, catalogue.names[n]) for n in range(5000)])
+page = [row[0] for row in orders.execute(
+    &quot;SELECT product FROM lines ORDER BY id DESC LIMIT 20&quot;)]
+
+
+def report(label):
+    print(f&quot;  {label:34}{catalogue.calls:3} calls&quot;)
+    catalogue.calls = 0
+
+
+def all_names(ids):
+    found = {}
+    for start in range(0, len(ids), 100):
+        found |= catalogue.get_many(ids[start:start + 100])
+    return found
+
+
+print(&quot;Page of 20 order lines, with today's names&quot;)
+one_by_one = [catalogue.get_many([i]) for i in page]
+report(&quot;one call for each line&quot;)
+all_names(page)
+report(&quot;one call for the whole page&quot;)
+
+print(&quot;First 3 of all 5,000 lines, sorted by today's name&quot;)
+ids = [r[0] for r in orders.execute(&quot;SELECT product FROM lines&quot;)]
+names = all_names(ids)
+top = sorted(names.values())[:3]
+report(&quot;compose in the Orders service&quot;)
+
+orders.execute(&quot;CREATE TABLE product_copy&quot;
+               &quot; (id INTEGER PRIMARY KEY, name TEXT)&quot;)
+orders.executemany(&quot;INSERT INTO product_copy VALUES (?, ?)&quot;,
+                   catalogue.names.items())
+joined = [r[0] for r in orders.execute(
+    &quot;SELECT c.name FROM lines l JOIN product_copy c&quot;
+    &quot; ON c.id = l.product ORDER BY c.name LIMIT 3&quot;)]
+report(&quot;join with a local copy&quot;)
+print(&quot;  same answer:&quot;, top == joined)
+
+print(&quot;Catalogue goes down&quot;)
+catalogue.up = False
+try:
+    all_names(page)
+except ConnectionError as error:
+    print(&quot;  composed page:&quot;, error)
+    kept = orders.execute(&quot;SELECT name_then FROM lines&quot;
+                          &quot; ORDER BY id DESC LIMIT 1&quot;).fetchone()
+    print(&quot;  fallback to the names kept at purchase:&quot;, kept[0])</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Page of 20 order lines, with today's names
+  one call for each line             20 calls
+  one call for the whole page         1 calls
+First 3 of all 5,000 lines, sorted by today's name
+  compose in the Orders service      50 calls
+  join with a local copy              0 calls
+  same answer: True
+Catalogue goes down
+  composed page: catalogue is down
+  fallback to the names kept at purchase: Product 02081</code></pre></figure>
+<p>For one page, one batched call is cheap. For sorting over all lines, the composer moved 5,000 names to show 3, and that grows with the data. The last lines show a third benefit of the snapshot: it is something to show when the owner is away.</p>
+<h3 id="a-copy-that-survives-late-events-and-rebuilding">A copy that survives late events and rebuilding</h3>
+<p><code>product_copy.py</code> has an owner that writes each change and its event in one transaction, and a copy that applies them. First the events arrive late and twice. Then the copy is rebuilt while the owner keeps changing.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+
+class Catalogue:
+    &quot;&quot;&quot;The owner. A change and its event commit together.&quot;&quot;&quot;
+
+    def __init__(self):
+        self.db = sqlite3.connect(&quot;:memory:&quot;)
+        self.db.executescript(&quot;&quot;&quot;
+        CREATE TABLE products (sku TEXT PRIMARY KEY, cents INT,
+                               version INT, deleted INT);
+        CREATE TABLE feed (pos INTEGER PRIMARY KEY, sku TEXT,
+                           cents INT, version INT, deleted INT);
+        &quot;&quot;&quot;)
+
+    def set(self, sku, cents, deleted=0):
+        with self.db:  # one transaction
+            row = self.db.execute(
+                &quot;SELECT version FROM products WHERE sku = ?&quot;,
+                (sku,)).fetchone()
+            new = (sku, cents, row[0] + 1 if row else 1, deleted)
+            self.db.execute(&quot;INSERT OR REPLACE INTO products&quot;
+                            &quot; VALUES (?,?,?,?)&quot;, new)
+            self.db.execute(&quot;INSERT INTO feed (sku, cents,&quot;
+                            &quot; version, deleted) VALUES (?,?,?,?)&quot;,
+                            new)
+
+    def snapshot(self):
+        return self.db.execute(&quot;SELECT * FROM products&quot;).fetchall()
+
+    def position(self):
+        return self.db.execute(
+            &quot;SELECT coalesce(max(pos), 0) FROM feed&quot;).fetchone()[0]
+
+    def events(self, after=0):
+        return self.db.execute(
+            &quot;SELECT * FROM feed WHERE pos &gt; ? ORDER BY pos&quot;,
+            (after,)).fetchall()
+
+
+class Copy:
+    &quot;&quot;&quot;A read-only copy inside the Orders database.&quot;&quot;&quot;
+
+    def __init__(self, check_version=True):
+        self.db = sqlite3.connect(&quot;:memory:&quot;)
+        self.db.execute(&quot;CREATE TABLE copy (sku TEXT PRIMARY KEY,&quot;
+                        &quot; cents INT, version INT, deleted INT)&quot;)
+        self.where = (&quot;WHERE excluded.version &gt; copy.version&quot;
+                      if check_version else &quot;WHERE true&quot;)
+
+    def apply(self, sku, cents, version, deleted):
+        with self.db:
+            self.db.execute(
+                &quot;INSERT INTO copy VALUES (?,?,?,?)&quot;
+                &quot; ON CONFLICT (sku) DO UPDATE SET&quot;
+                &quot; cents = excluded.cents,&quot;
+                &quot; version = excluded.version,&quot;
+                &quot; deleted = excluded.deleted &quot; + self.where,
+                (sku, cents, version, deleted))
+
+    def show(self):
+        rows = self.db.execute(&quot;SELECT sku, cents FROM copy&quot;
+                               &quot; WHERE deleted = 0 ORDER BY sku&quot;)
+        return dict(rows.fetchall())
+
+
+def truth(shop):
+    return {s: c for s, c, v, d in sorted(shop.snapshot()) if not d}
+
+
+shop = Catalogue()
+shop.set(&quot;mug&quot;, 1200)
+shop.set(&quot;pan&quot;, 3000)
+shop.set(&quot;mug&quot;, 1500)
+shop.set(&quot;pan&quot;, 3000, deleted=1)
+
+print(&quot;The owner says      &quot;, truth(shop))
+e1, e2, e3, e4 = [e[1:] for e in shop.events()]
+late_and_twice = [e2, e4, e1, e3, e1, e2]
+for check in (False, True):
+    copy = Copy(check)
+    for event in late_and_twice:
+        copy.apply(*event)
+    label = &quot;with version check&quot; if check else &quot;last one wins     &quot;
+    print(f&quot;Copy, {label}&quot;, copy.show())
+
+
+def rebuild(position_first):
+    shop = Catalogue()
+    for sku, cents in [(&quot;cup&quot;, 500), (&quot;mug&quot;, 1200), (&quot;pan&quot;, 3000)]:
+        shop.set(sku, cents)
+    copy = Copy()
+    start = shop.position() if position_first else None
+    rows = shop.snapshot()
+    shop.set(&quot;cup&quot;, 700)  # changes while we are loading
+    if not position_first:
+        start = shop.position()
+    for row in rows:
+        copy.apply(*row)
+    shop.set(&quot;mug&quot;, 1500)
+    for event in shop.events(after=start):
+        copy.apply(*event[1:])
+    return copy.show(), truth(shop)
+
+
+for first, label in [(False, &quot;snapshot, then position&quot;),
+                     (True, &quot;position, then snapshot&quot;)]:
+    got, want = rebuild(first)
+    wrong = [s for s in want if got.get(s) != want[s]]
+    print(f&quot;Rebuild, {label}: wrong rows {wrong}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>The owner says       {'mug': 1500}
+Copy, last one wins      {'mug': 1200, 'pan': 3000}
+Copy, with version check {'mug': 1500}
+Rebuild, snapshot, then position: wrong rows ['cup']
+Rebuild, position, then snapshot: wrong rows []</code></pre></figure>
+<p>Without the version check the copy has an old mug price and a deleted pan. With it, the same messages give the right answer. Reading the position after the rows loses the cup&#39;s new price.</p>
+<p>One simplification matters. SQLite lets one writer commit at a time, so feed positions appear in order. On a database with many concurrent writers, a position can become visible after a higher one. That is the <a href="../outbox-sagas/#polling-relays-two-traps">late-commit gap</a>, and a real rebuild must start from a position that accounts for it.</p>
+<h3 id="a-crash-between-two-commits">A crash between two commits</h3>
+<p><code>boundary.py</code> places an order and takes one unit of stock. It runs each attempt in a child process that dies at a chosen point, with <code>os._exit</code>, so that nothing gets a chance to tidy up. Then it opens the databases again and counts.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+STOCK = &quot;CREATE TABLE stock AS SELECT 10 AS free;&quot;
+ORDERS = &quot;CREATE TABLE orders (qty INT);&quot;
+TAKE = &quot;UPDATE stock SET free = free - 1&quot;
+ORDER = &quot;INSERT INTO orders VALUES (1)&quot;
+
+
+def place_order(layout, crash_at, folder):
+    &quot;&quot;&quot;Runs in a child process. os._exit stands for a crash.&quot;&quot;&quot;
+    def step(n):
+        if n == crash_at:
+            os._exit(1)
+
+    if layout == &quot;one database&quot;:
+        db = sqlite3.connect(folder / &quot;shop.db&quot;)
+        step(1)
+        with db:  # one transaction for both tables
+            db.execute(ORDER)
+            step(2)
+            db.execute(TAKE)
+            step(3)
+        step(4)
+    else:
+        orders = sqlite3.connect(folder / &quot;orders.db&quot;)
+        stock = sqlite3.connect(folder / &quot;stock.db&quot;)
+        writes = [(orders, ORDER), (stock, TAKE)]
+        if layout == &quot;stock first&quot;:
+            writes.reverse()
+        step(1)
+        for number, (db, sql) in enumerate(writes):
+            db.execute(sql)
+            step(2 + number * 2)  # written, not committed
+            db.commit()
+            step(3 + number * 2)  # committed
+
+
+def read(path, sql):
+    db = sqlite3.connect(path)
+    value = db.execute(sql).fetchone()[0]
+    db.close()
+    return value
+
+
+def trial(layout, crash_at):
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        one = layout == &quot;one database&quot;
+        stock_file = folder / (&quot;shop.db&quot; if one else &quot;stock.db&quot;)
+        order_file = folder / (&quot;shop.db&quot; if one else &quot;orders.db&quot;)
+        for path, script in [(stock_file, STOCK),
+                             (order_file, ORDERS)]:
+            db = sqlite3.connect(path)
+            db.executescript(script)
+            db.close()
+        subprocess.run([sys.executable, __file__, layout,
+                        str(crash_at), name])
+        orders = read(order_file, &quot;SELECT count(*) FROM orders&quot;)
+        taken = 10 - read(stock_file, &quot;SELECT free FROM stock&quot;)
+        return orders, taken
+
+
+if len(sys.argv) &gt; 1:
+    place_order(sys.argv[1], int(sys.argv[2]), Path(sys.argv[3]))
+else:
+    for layout, points in [(&quot;order first&quot;, 5), (&quot;stock first&quot;, 5),
+                           (&quot;one database&quot;, 4)]:
+        print(layout)
+        for crash_at in range(1, points + 1):
+            orders, taken = trial(layout, crash_at)
+            verdict = &quot;ok&quot; if orders == taken else &quot;BROKEN&quot;
+            print(f&quot;  crash at point {crash_at}: orders {orders},&quot;
+                  f&quot; units taken {taken}  {verdict}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>order first
+  crash at point 1: orders 0, units taken 0  ok
+  crash at point 2: orders 0, units taken 0  ok
+  crash at point 3: orders 1, units taken 0  BROKEN
+  crash at point 4: orders 1, units taken 0  BROKEN
+  crash at point 5: orders 1, units taken 1  ok
+stock first
+  crash at point 1: orders 0, units taken 0  ok
+  crash at point 2: orders 0, units taken 0  ok
+  crash at point 3: orders 0, units taken 1  BROKEN
+  crash at point 4: orders 0, units taken 1  BROKEN
+  crash at point 5: orders 1, units taken 1  ok
+one database
+  crash at point 1: orders 0, units taken 0  ok
+  crash at point 2: orders 0, units taken 0  ok
+  crash at point 3: orders 0, units taken 0  ok
+  crash at point 4: orders 1, units taken 1  ok</code></pre></figure>
+<p>With two databases there is a window between the commits, and no ordering closes it. Repairing it later needs a durable record of what was intended, which is what an outbox or a saga adds.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The shop decides, fact by fact. All numbers here are examples.</p>
+<p><strong>Product name and description.</strong> Owner: catalogue. The order history page shows the name <strong>as bought</strong>, so orders stores a snapshot and needs no call. Search shows the <strong>current</strong> name, so search keeps a refreshed copy.</p>
+<p><strong>Price.</strong> Current price: catalogue. Price paid: orders, a snapshot. When placing an order, orders calls the catalogue for the current price, because charging a price from a stale copy would be a business error. If the price may have changed since the customer saw it, show the new one and ask again.</p>
+<p><strong>Stock level.</strong> Owner: the stock module, in the same database as orders, because &quot;never sell what you do not have&quot; must hold at every moment. Product pages may show &quot;in stock&quot; from a copy a few seconds old. The checkout checks the real number.</p>
+<p><strong>Delivery address.</strong> The customer&#39;s address book belongs to the account module. The address for a parcel is a snapshot on the order. Changing your home address must not redirect last week&#39;s parcel by itself.</p>
+<p><strong>Currency codes.</strong> Reference data, shipped with the code.</p>
+<p><strong>Weekly sales by category.</strong> A reporting store, fed by orders and catalogue.</p>
+<p>Is the refreshed copy affordable? With 100,000 products at about 200 bytes each, the copy is 100,000 × 200 = 20 MB. With 2,000 product changes a day, there are 2,000 / 86,400 ≈ <strong>0.023</strong> events a second. A rebuild at 2,000 rows a second takes 50 seconds. That is tiny.</p>
+<p>Is composing affordable for the history page? Suppose 500 views a second with 20 lines each. Batched, that is 500 calls a second to the catalogue. Unbatched, 10,000. And suppose each service is available 99.9% of the time and they fail independently. A page that needs both is available 0.999 × 0.999 ≈ 99.8%, which in a 30-day month is about 86 minutes of failure instead of 43. Real failures are often not independent, so treat this as a guide. With names snapshotted at purchase, the history page needs neither the call nor the copy. The cheapest solution came from asking which fact the page really wants.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared database</td>
+<td>Transactions, joins</td>
+<td>Coupled releases and load</td>
+<td>One team, or a migration step</td>
+</tr>
+<tr>
+<td>API composition</td>
+<td>Current data, little machinery</td>
+<td>Calls, availability, no sorting across</td>
+<td>Small pages, lookups by id</td>
+</tr>
+<tr>
+<td>Local copy</td>
+<td>Works alone, joins and sorts</td>
+<td>Staleness, upkeep, rebuilds</td>
+<td>Frequent reads of slow-changing data</td>
+</tr>
+<tr>
+<td>Reporting store</td>
+<td>Heavy questions</td>
+<td>Delay, a pipeline to run</td>
+<td>Analysis, dashboards</td>
+</tr>
+<tr>
+<td>Snapshot at purchase</td>
+<td>Correct history</td>
+<td>Cannot be &quot;fixed&quot; by the source</td>
+<td>Records of agreements</td>
+</tr>
+</tbody></table></div>
+<p>A monolith with one database needs almost none of this. It needs <a href="../monoliths-modularity/#coupling-through-shared-tables">table ownership</a> between modules, plus snapshots for history. Do not create copies and events before there is a second service that needs them.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>GitHub</strong> ran much of its data on one MySQL cluster and, from 2019, <a href="https://github.blog/engineering/infrastructure/partitioning-githubs-relational-databases-scale/">first split it virtually, in the code</a>. Tables were grouped into &quot;schema domains&quot;. One linter, a tool that inspects code for rule breaks, rejected queries that used tables from two domains, and another looked for transactions that did. Joins that crossed a boundary were replaced, for example by two queries combined in the application. Only when a domain had no violations was it ready to move to another cluster. GitHub reported a 50% load reduction in 2021 on the database hosts housing the data that had once been on that cluster.</p>
+<p><strong>Netflix</strong> built DBLog to copy changes out of databases. Its authors note that <a href="https://arxiv.org/abs/2010.12597">transaction logs typically do not contain the full history of changes</a>, so a copy also needs the current rows. DBLog uses markers, which they call watermarks, to interleave rows read from tables with events from the log, without locking the tables. The 2020 paper says it was in production use by tens of microservices.</p>
+<p><strong>Debezium</strong>, a change data capture tool, offers <a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">incremental snapshots</a> based on the same idea. It reads a table in chunks, by default 1024 rows, while streaming continues, and resolves collisions between a row read by the snapshot and a change to the same key arriving from the log.</p>
+<p><strong>Apache Kafka</strong> can keep a topic <a href="https://docs.confluent.io/kafka/design/log_compaction.html">compacted</a>: old values for a key may be removed, but a reader starting from the beginning still sees at least the final state of every key. That lets a new copy be built from the topic alone. There is a catch: tombstones are eventually removed too, after 24 hours by default, so a reader that lags further behind can miss a deletion.</p>
+<p><strong>PostgreSQL</strong> has <a href="https://www.postgresql.org/docs/18/logical-replication.html">logical replication</a>, in which a database publishes table changes and others subscribe. It can maintain a copy without application code, but <a href="https://www.postgresql.org/docs/18/logical-replication-restrictions.html">schema changes are not replicated</a>, and subscribing to a table ties you to the owner&#39;s table design, not to an interface. Note also that its point-in-time recovery <a href="https://www.postgresql.org/docs/18/continuous-archiving.html">restores a whole database cluster, not a subset</a>: schemas or databases sharing one server cannot be rewound separately by that method.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Looking up history.</strong> Showing the current price or address for an old order rewrites what the customer agreed to.</p>
+<p><strong>Separate databases, shared login.</strong> A service gets another&#39;s password &quot;for one report&quot;, and ownership is gone.</p>
+<p><strong>Copying whole tables.</strong> Every copied column is a promise the owner can no longer break. Copy what is used.</p>
+<p><strong>Writing to a copy.</strong> A support tool &quot;corrects&quot; a name in the copy. The next event overwrites it. Change it at the owner.</p>
+<p><strong>Deleting on delete.</strong> Removing the row instead of keeping a tombstone lets a late event bring it back.</p>
+<p><strong>No way to rebuild.</strong> The first bug in a copy is then fixed by hand.</p>
+<p><strong>A saga for two tables that always change together.</strong> That is one boundary in the wrong place, with a lot of code added to hide it.</p>
+<p><strong>Restoring one database from backup and stopping there.</strong> Other services now refer to records that no longer exist, and copies hold versions from the future. A restore plan must say how the others are brought into line.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-sort-the-facts">1. Sort the facts</h3>
+<p>The shop adds product reviews, as a service of its own. A review shows the reviewer&#39;s display name, the product name, a star rating and a &quot;verified purchase&quot; badge. For each, say the owner, and whether the reviews service should snapshot it, keep a refreshed copy or call.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>Star rating and text:</strong> reviews owns them.</li>
+<li><strong>Display name:</strong> the account service owns it. A refreshed copy, so that a changed or deleted name is followed. A deletion request must reach this copy.</li>
+<li><strong>Product name:</strong> catalogue. Usually no copy is needed on a product page, which already has it. For &quot;my reviews&quot;, a refreshed copy or a batched call.</li>
+<li><strong>Verified purchase:</strong> the fact &quot;this person bought this&quot; comes from orders. The badge is a snapshot taken when the review is written, from an event or a call. A later refund might remove it: decide that rule explicitly, and if so it is a refreshed value, not a snapshot.</li>
+</ul>
+</details><h3 id="2-remove-the-tombstone">2. Remove the tombstone</h3>
+<p>In <code>product_copy.py</code>, change <code>apply</code> so that a deletion removes the row: when <code>deleted</code> is true, run <code>DELETE FROM copy WHERE sku = ?</code> and return. Predict what the &quot;with version check&quot; line prints, then run it.</p>
+<details><summary>Solution</summary><p>It prints <code>{&#39;mug&#39;: 1500, &#39;pan&#39;: 3000}</code>. The deletion (version 2) removes the pan. Later the old creation event (version 1) arrives again. There is no row, so there is no version to compare with, and it is inserted. The deleted product is back. The tombstone exists to remember the version of something that is gone.</p>
+</details><h3 id="3-repair-job">3. Repair job</h3>
+<p>A team keeps orders and stock in two databases and proposes a job that runs every minute: for every order without a matching stock movement, take the units. Name two things that must be true for it to be correct, and one thing it cannot fix.</p>
+<details><summary>Solution</summary><p>First, taking the units must be idempotent: record the order identifier with the stock movement, with a unique constraint, in the same stock transaction. Otherwise the job and a slow original request can both take units. Second, the job must be able to find the intent: the order row must say what to take, and very new orders should be left alone, or handled safely by the idempotency rule. It cannot fix the case where there is no stock left. The order was accepted against a rule that was not enforced, so the business must now cancel or back-order. Note also that this is a small saga, written without the name.</p>
+</details><h3 id="4-design-challenge">4. Design challenge</h3>
+<p>The shop introduces loyalty points. Customers earn points on each paid order and can spend them at checkout. A new team wants a &quot;points service&quot; with its own database. Design the data ownership and the changes across services. State what can go wrong.</p>
+<details><summary>Solution</summary><p>Points balance: owned by the points service. <strong>Earning</strong> cannot be refused and may be late, so orders publishes <code>OrderPaid</code> from an outbox, and points adds them, ignoring repeats by order identifier. Refunds publish an event that takes them back, and the balance may need a rule for going negative.</p>
+<p><strong>Spending</strong> has a rule that must hold, &quot;do not spend points you do not have&quot;, and the order depends on it. The points service can keep that rule alone: a <strong>reserve</strong> call that reduces the available balance under an idempotency key, then confirm or release, as steps of a saga. Release must also happen if the orders side dies, for example after an expiry.</p>
+<p>Costs: checkout now depends on the points service when points are used, so make spending optional when it is down. If the team does not actually need separate releases, a points module in the orders database is far simpler, with one transaction. Say which you chose and why.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Each fact has one <strong>owner</strong>, the only writer. It is the service whose rules decide when it may change.</li>
+<li><strong>Database per service</strong> means private data. A schema and a login can be enough. Separate servers buy separate load and failure.</li>
+<li>A <strong>shared database</strong> gives transactions and joins, and couples releases and performance.</li>
+<li>A <strong>snapshot</strong> records what was true at a moment. A <strong>refreshed copy</strong> follows the owner. Ask whether it should change when the source does.</li>
+<li>Joins become <strong>API composition</strong>, a <strong>local copy</strong> or a <strong>reporting store</strong>.</li>
+<li>A copy needs versions, <strong>tombstones</strong>, and a rebuild that reads the feed position <strong>before</strong> the rows.</li>
+<li>If a rule must hold across two writes, move the boundary before reaching for a <strong>distributed transaction</strong>.</li>
+</ul>
+<p>This chapter assumed you could choose boundaries. Usually you start with a monolith that is running, with customers, one large database and no chance to stop for a rewrite. How do you move data to a new owner while both old and new code are serving traffic? That is <a href="../strangler/">migrating with the strangler pattern</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can name one owner for each fact in a system and justify it by its rules</li><li>I can choose between tables, schema, database and server separation</li><li>I can state what a shared database gives and what it costs</li><li>I can tell a snapshot from a refreshed copy and from reference data</li><li>I can replace a cross-database join and count the calls and failures it adds</li><li>I can make a copy safe against duplicates, late events and deletions</li><li>I can rebuild a copy without losing changes made during the rebuild</li><li>I can say when to move a boundary instead of using a saga or two-phase commit</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-filing-cabinets-and-the-receipt">The filing cabinets and the receipt</a></li><li><a href="#one-owner-for-each-fact">One owner for each fact</a></li><li><a href="#database-per-service">Database per service</a></li><li><a href="#the-shared-database">The shared database</a></li><li><a href="#three-kinds-of-copy">Three kinds of copy</a></li><li><a href="#queries-that-used-to-be-joins">Queries that used to be joins</a></li><li><a href="#keeping-a-copy-and-rebuilding-it">Keeping a copy, and rebuilding it</a></li><li><a href="#a-change-that-needs-two-databases">A change that needs two databases</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

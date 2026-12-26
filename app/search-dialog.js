@@ -1,4 +1,5 @@
-import { h, icon, href } from './dom.js';
+import { h, icon } from './dom.js';
+import { go } from './routes.js';
 import { search } from './search.js';
 import { getState, statusOf } from './progress.js';
 
@@ -19,15 +20,15 @@ export function buildSearch(dialog) {
     if (li) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
     else input.removeAttribute('aria-activedescendant');
   }
-  function go(i) {
+  function choose(i) {
     if (!hits[i]) return;
     dialog.close();
-    location.hash = href(hits[i].chapter.slug);
+    go(hits[i].chapter.slug);
   }
   function run() {
     hits = search(input.value);
     const state = getState();
-    list.replaceChildren(...hits.map(({ chapter: c, topic }, i) => h('li', { id: `hit-${i}`, role: 'option', onclick: () => go(i), onmousemove: () => active !== i && mark(i) },
+    list.replaceChildren(...hits.map(({ chapter: c, topic }, i) => h('li', { id: `hit-${i}`, role: 'option', onclick: () => choose(i), onmousemove: () => active !== i && mark(i) },
       h('span', { class: 'num' }, c.number),
       h('span', { class: 'hit-text' }, h('span', { class: 'hit-title' }, c.title), topic && h('span', { class: 'hit-topic' }, topic)),
       h('span', { class: 'hit-status' }, label[statusOf(c, state)]))));
@@ -39,7 +40,7 @@ export function buildSearch(dialog) {
   input.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); mark(active + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); mark(active - 1); }
-    else if (e.key === 'Enter') { e.preventDefault(); go(active); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
   });
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
   return () => {

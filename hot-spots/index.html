@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hot Partitions and Hot Keys · System Design Academy</title>
+<meta name="description" content="Hot partitions, Hot keys, Consistent hashing, bounded loads. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Hot Partitions and Hot Keys">
+<meta property="og:description" content="Hot partitions, Hot keys, Consistent hashing, bounded loads. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/hot-spots/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/hot-spots/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hot Partitions and Hot Keys","learningResourceType":"Chapter","teaches":["Hot partitions","Hot keys","Consistent hashing","bounded loads"],"url":"https://sanoy24.github.io/system-design-academy-site/hot-spots/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="hot-spots"><article class="page"><header class="ch-head"><p class="ch-part">Part 8: Scalability and High-Performance Systems</p><h1><span class="num">8.3</span> Hot Partitions and Hot Keys</h1><p class="ch-meta"><span>Builds on <a href="../stateless-scaling/">Stateless Services and Load Distribution</a>, <a href="../distributed-caching/">Distributed Caching and Its Failure Modes</a>, <a href="../partitioning-sharding/">Partitioning and Sharding</a></span></p></header>
+<div class="prose"><p>A chat service has one server with hundreds of thousands of members. Someone posts an announcement that notifies everybody. In the next few seconds a huge number of people open the app and ask for the same message.</p>
+<p><a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">Discord</a> described this problem with the database that stored its messages. Lots of concurrent reads could overload the one partition holding a busy channel. Latency on that machine grew, other queries to the same machine suffered too, and the damage spread to users who had nothing to do with that channel.</p>
+<p>The obvious reaction is to add machines. Often it changes nothing: the new machines take work away from the others, and the busy partition stays exactly as busy as before. This chapter is about why that happens, how to find the thing that is too popular, and what to do about it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Calculate how much a single popular key limits a whole cluster.</li>
+<li>Find hot partitions and hot keys with per-partition metrics and a small counting algorithm.</li>
+<li>Relieve a read-hot key with local caches, copies and request coalescing.</li>
+<li>Split a write-hot key, and say what splitting costs and when it is impossible.</li>
+<li>Explain consistent hashing with bounded loads, its guarantee and its price.</li>
+<li>Keep one very large customer from harming all the others.</li>
+</ul>
+<p>You need <a href="../stateless-scaling/">stateless scaling</a>, <a href="../distributed-caching/">distributed caching</a> and <a href="../partitioning-sharding/">partitioning and sharding</a>. It helps to have read <a href="../consistent-hashing/">consistent hashing</a>.</p>
+<h2 id="start-with-one-popular-book">Start with one popular book</h2>
+<p>A town library has ten desks, and each desk looks after the books whose authors start with certain letters. This spreads the work well on a normal day.</p>
+<p>Then one new novel becomes a sensation. Everyone queues at the desk for that author. Nine desks are quiet. Hiring ten more staff and giving them other letters does not shorten that queue at all.</p>
+<p>What helps is something else: buy more copies of that one book and put them at several desks, keep a copy by the door so people need not queue, or let one person fetch the book once and read the first page aloud to everyone waiting.</p>
+<p>The comparison fails for writing. If every reader must sign the same single register, more copies of the book do not help. You must split the register, and adding it up later becomes work of its own.</p>
+<h2 id="why-more-machines-do-not-help">Why more machines do not help</h2>
+<p><a href="../partitioning-sharding/">Sharding</a> divides data between machines by a <strong>partition key</strong>: all items with the same key live in the same <strong>partition</strong>. A <strong>hot partition</strong> is one that receives far more than its share of the work. A <strong>hot key</strong> is a single key that does. A hot key makes its partition hot, but a partition can also be hot without one, because it happens to hold several busy keys.</p>
+<p>Hashing spreads <strong>keys</strong> evenly. It cannot spread the <strong>requests for one key</strong>, since every one of them hashes to the same place.</p>
+<p>Put numbers on it. A cluster has <code>n</code> nodes, each able to serve <code>C</code> requests a second. One key receives a fraction <code>p</code> of all requests. Its node gets that share plus an equal part of the rest. With <code>T</code> requests in total, the node stays within capacity while:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>T x ( p + (1 - p) / n ) &lt;= C</code></pre></figure>
+<p>So the cluster can take at most <code>C / (p + (1 - p) / n)</code>. Take <code>C</code> = 10,000 and <code>p</code> = 0.2, meaning one key gets a fifth of the traffic.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Nodes</th>
+<th>With even keys</th>
+<th>With one hot key</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>5</td>
+<td>50,000</td>
+<td>27,777</td>
+</tr>
+<tr>
+<td>10</td>
+<td>100,000</td>
+<td>35,714</td>
+</tr>
+<tr>
+<td>20</td>
+<td>200,000</td>
+<td>41,666</td>
+</tr>
+<tr>
+<td>100</td>
+<td>1,000,000</td>
+<td>48,076</td>
+</tr>
+</tbody></table></div>
+<p>The last column creeps towards <code>C / p</code> = 50,000 and never passes it. Going from 10 to 100 nodes costs ten times as much and buys 35% more. No autoscaling policy can fix this, which is why a <a href="../stateless-scaling/">scaling loop</a> must be told about limits that sit elsewhere.</p>
+<h3 id="three-kinds-of-heat">Three kinds of heat</h3>
+<p>The remedy depends on what is hot, so find out first.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Example</th>
+<th>Main remedies</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read-hot key</td>
+<td>A viral post, a product on sale</td>
+<td>Caches, copies, coalescing</td>
+</tr>
+<tr>
+<td>Write-hot key</td>
+<td>A like counter, stock of one item</td>
+<td>Splitting, batching</td>
+</tr>
+<tr>
+<td>Large tenant</td>
+<td>One company with half the data</td>
+<td>Isolation, a finer key</td>
+</tr>
+</tbody></table></div>
+<p>A fourth cause is the key design itself: keys that only increase, such as a timestamp, sent to <a href="../partitioning-sharding/#sharding-strategies">range partitions</a> put every new write on the last one. The fix there is a different key.</p>
+<h2 id="finding-the-hot-spot">Finding the hot spot</h2>
+<p>An average hides a hot partition. Eight partitions at 12% and a ninth at 100% average about 22%, which looks healthy. Watch each partition separately, and alert on the <strong>busiest</strong>, or on the ratio of the busiest to the average. The signs are one node with high processor use, throttled requests while the total is well under capacity, or one <a href="../kafka/">Kafka partition</a> with growing lag.</p>
+<p>A hot partition tells you where. To act you also need <strong>which key</strong>. Counting every key is too costly when there are millions. Three cheaper ways:</p>
+<ul>
+<li><strong>Sample</strong>: record one request in a hundred. A key that matters still shows up.</li>
+<li><strong>Ask the store</strong>: Redis 8.6 added <a href="https://redis.io/docs/latest/commands/hotkeys-start/"><code>HOTKEYS START</code></a>, which tracks keys by processor time or network bytes, with optional sampling.</li>
+<li><strong>Keep a small summary</strong> of the most frequent keys, as below.</li>
+</ul>
+<h3 id="the-space-saving-algorithm">The Space-Saving algorithm</h3>
+<p>The <a href="https://www.cs.ucsb.edu/sites/default/files/documents/2005-23.pdf">Space-Saving algorithm</a> finds frequent keys in a stream with a fixed number of counters, say <code>m</code> of them.</p>
+<ol>
+<li>If the key already has a counter, add one.</li>
+<li>If not, and a counter is free, start it at one.</li>
+<li>If all are in use, take the <strong>smallest</strong> counter, give it to the new key and add one. Remember the old value as the <strong>possible overcount</strong>.</li>
+</ol>
+<p>The new key may really have been seen only once, so its number can be too high, but never too low. Two guarantees follow after <code>N</code> requests. The counters add up to <code>N</code>, so the smallest is at most <code>N / m</code>, and no estimate is too high by more than that. And any key with more than <code>N / m</code> real requests is certain to be in the table.</p>
+<p>So with 100 counters you cannot miss a key with more than 1% of the traffic, whatever the number of distinct keys. Keys below that line may show up with large estimates that mean nothing, so read the guaranteed minimum (estimate minus overcount) as well. Run it over short windows, such as one minute, or yesterday&#39;s popular key will hide today&#39;s.</p>
+<h2 id="read-hot-keys">Read-hot keys</h2>
+<p>Reads are the easier case, because a copy of a value can answer a read.</p>
+<h3 id="cache-it-close-to-the-caller">Cache it close to the caller</h3>
+<p>An <strong>in-process cache</strong> in each application server answers without any network call. With 50 servers and a lifetime of one second, the shared cache sees at most about 50 reads a second for that key, whether users ask 500 or 500,000 times, provided each server also merges its own concurrent misses. The price is that users may see a value up to a second old, and different servers may disagree, as in <a href="../invalidation-consistency/">keeping caches correct</a>. Cache only keys that are known to be hot or for which a second of staleness is harmless.</p>
+<h3 id="keep-copies-on-several-nodes">Keep copies on several nodes</h3>
+<p>Store the value under <code>price:42#1</code> to <code>price:42#8</code>. A reader picks one at random, so each copy gets about an eighth. A write must update or delete <strong>all eight</strong>, and between the first and the last, readers can see both old and new values. Copies only help if they land on <strong>different nodes</strong>, which hashing does not promise. Read replicas of a database do the same job, with <a href="../replication/">replication lag</a>.</p>
+<p>Copies also protect you when a node dies. Facebook&#39;s engineers noted that in their caches <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">a single key can account for 20% of a server&#39;s requests</a>, so moving a dead server&#39;s keys onto the survivors risks overloading whichever one inherits the hot key, and then the next. A failure that moves a hot key moves the heat with it.</p>
+<h3 id="coalesce-identical-requests">Coalesce identical requests</h3>
+<p><a href="../distributed-caching/#single-flight">Single flight</a>, or <strong>request coalescing</strong>, lets one request fetch a value while others asking for the same value wait and share the answer. You met it as a cure for cache stampedes. It works for hot database rows too, but it only merges requests that <strong>meet in the same process</strong>. Spread over 30 servers, you still get up to 30 queries.</p>
+<p>The fix is to route by key. Put a thin service between the application and the database, and send all requests for one key to the same instance of it, using <a href="../consistent-hashing/">consistent hashing</a> on the key.</p>
+<ol>
+<li>An application server asks for channel 17&#39;s latest messages.</li>
+<li>The routing hashes the channel ID, so every server sends channel 17 to the same data service instance.</li>
+<li>The instance starts one query. Requests that arrive while it runs wait for it.</li>
+<li>The database sees one query, and all waiting requests get the result.</li>
+</ol>
+<p>Discord built exactly this, with <a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">data services that coalesce requests, routed by channel ID</a>. Note the trade: you have moved the hot key from the database to one instance of a service that does much cheaper work per request, and that you can give more memory and processor.</p>
+<p>Coalescing has its own failure cases:</p>
+<ul>
+<li><strong>Shared failure.</strong> If the one query fails, every waiter fails. If it hangs, every waiter hangs. Give the query a timeout.</li>
+<li><strong>Old answers.</strong> A reader who arrives just after a write may join a query that started before it, and receive the old value. Where that matters, a write must mark the flight so that later readers start a new one.</li>
+<li><strong>Unbounded waiting.</strong> Cap the number of waiters, and refuse the rest.</li>
+<li><strong>A new owner.</strong> When the set of instances changes, two instances briefly serve one key. That costs an extra query, not correctness.</li>
+</ul>
+<h2 id="write-hot-keys">Write-hot keys</h2>
+<p>A cache does not help a write. Ten thousand increments of one counter must all be recorded.</p>
+<h3 id="batch-them-first">Batch them first</h3>
+<p>Each application server can add up increments in memory and write the total once a second. With 50 servers, 5,000 increments a second become at most 50 writes. It is cheap and needs no change to the data. The price: the count is up to a second behind, and a server that crashes loses what it had not written. This is <a href="../caching-patterns/">write-behind</a>, fine for likes and views, wrong for money.</p>
+<h3 id="split-the-key">Split the key</h3>
+<p><strong>Key splitting</strong>, also called <strong>salting</strong>, stores one logical value under several partition keys, so that writes spread over several partitions.</p>
+<ol>
+<li>A write picks one of the sub-keys, for example <code>likes:42#3</code>, and increments only that.</li>
+<li>Each sub-key hashes separately, so they can sit on different partitions.</li>
+<li>A read fetches all of them and adds them up.</li>
+</ol>
+<p>Writes got cheaper and reads got dearer: one read is now eight. Cache the sum for a second if it is read often, and remember that the eight reads can be as slow as the slowest, as in <a href="../partitioning-sharding/#scatter-gather">scatter-gather</a>.</p>
+<p>How to choose the suffix matters.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Suffix</th>
+<th>How it is chosen</th>
+<th>Good for</th>
+<th>Problem</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Random</td>
+<td>A random number</td>
+<td>Counters, logs</td>
+<td>Cannot find one item again</td>
+</tr>
+<tr>
+<td>Calculated</td>
+<td>A hash of an ID in the request</td>
+<td>Items you look up later</td>
+<td>Skewed if the ID is</td>
+</tr>
+<tr>
+<td>Placed</td>
+<td>Sub-keys assigned to partitions</td>
+<td>Guaranteed spread</td>
+<td>You must keep a map</td>
+</tr>
+</tbody></table></div>
+<p>Amazon&#39;s DynamoDB guidance describes <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html">random and calculated suffixes</a>. A calculated suffix solves a problem that a random one creates. If a user may like a post only once, use <code>hash(user_id) % 8</code>. The same user always reaches the same sub-key, so the uniqueness check still happens in one place.</p>
+<p>Hashing sub-keys does <strong>not</strong> guarantee that they land on different partitions. The second program shows how often they collide.</p>
+<p><strong>Changing the split safely.</strong> Splitting a live key has an order. First, make every reader sum the old key <strong>and</strong> the new sub-keys. Only when all readers do that, move writers to the sub-keys. Writers first would hide writes from old readers. Undoing a split goes the other way round.</p>
+<h3 id="what-cannot-be-split">What cannot be split</h3>
+<p>Splitting works when parts can be combined: counts, sums, sets and logs. It breaks when a rule needs to see the whole value.</p>
+<ul>
+<li><strong>Stock.</strong> 1,000 tickets can be split into 10 buckets of 100, each refusing to go below zero with a <a href="../isolation-locking/">conditional update</a>. Nothing is oversold. But &quot;sold out&quot; now means all ten are empty, and a request for 3 tickets may fail although three buckets hold one each.</li>
+<li><strong>Order.</strong> Events for one account that must be processed in order cannot go to different <a href="../kafka/">partitions</a> without losing the order.</li>
+<li><strong>Uniqueness and balances.</strong> &quot;This name is free&quot; or &quot;the balance covers this payment&quot; needs one place that decides.</li>
+</ul>
+<p>For these, make each operation cheaper, batch several into one transaction, or queue the requests and admit them at a rate the partition can take.</p>
+<h2 id="consistent-hashing-with-bounded-loads">Consistent hashing with bounded loads</h2>
+<p><a href="../consistent-hashing/">Consistent hashing</a> places nodes and keys on a ring. A key belongs to the first node found going clockwise, and adding a node moves only the keys just before its points. <a href="../consistent-hashing/#uneven-arcs-and-virtual-nodes">Virtual nodes</a> even out the share of the ring each node owns. None of that looks at <strong>load</strong>: a node that holds a popular key simply gets all of its requests.</p>
+<p><strong>Consistent hashing with bounded loads</strong>, from <a href="https://arxiv.org/abs/1608.01350">Mirrokni, Thorup and Zadimoghaddam</a>, adds one rule. Each node has a <strong>capacity</strong>, a fixed multiple <code>c</code> of the average load, where <code>c</code> is greater than 1. A key that reaches a full node keeps walking clockwise until it finds one with room.</p>
+<p>With <code>m</code> items (the paper says balls) and <code>n</code> nodes, no node holds more than:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>capacity = ceil( c x m / n )</code></pre></figure>
+<p>Since <code>c</code> is above 1, the capacities add up to more than <code>m</code>, so there is always room somewhere.</p>
+<p>A small example, for requests in progress. There are 3 nodes, 11 requests are being served, and <code>c</code> = 1.25. Node A has 5, B has 2 and C has 4. For the twelfth, capacity is <code>ceil(1.25 x 12 / 3)</code> = <strong>5</strong>. Its key points to node A, which is full. The walk moves on to B, and B takes it. As requests finish, A drops below its capacity and receives its own keys again.</p>
+<p><strong>What is guaranteed.</strong> The bound on the busiest node is strict, in the count of items. The price is extra movement. Write <code>c = 1 + e</code>. Compared with placement that has no capacities, the expected number of items moved when an item or a node is added or removed grows by a factor of order <code>1 / e²</code>, for <code>e</code> up to 1. For larger <code>c</code> the extra is small. These are <a href="https://arxiv.org/abs/1608.01350">expected values</a> that assume random, independent hash functions, not a promise about your worst day. A tight <code>c</code> balances better and moves more; a loose one does the opposite.</p>
+<p><strong>What is not guaranteed.</strong> It counts items, not their cost, so ten expensive requests weigh the same as ten cheap ones. It also spreads a hot key over <strong>the next nodes on the ring</strong>, which is useful for a cache or a stateless worker, where any node can do the job after a miss. It is no use for a database partition, because the neighbouring node does not hold the data. And it works against coalescing, since one key no longer meets in one place.</p>
+<p>In practice, <a href="https://docs.haproxy.org/3.2/configuration.html">HAProxy&#39;s <code>hash-balance-factor</code></a> applies it to concurrent requests. It is a percentage above 100: with 150, no server gets more than 1.5 times the average, and its documentation calls values from 125 to 200 reasonable. It is off by default. Envoy also offers a <a href="https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/cluster.proto"><code>hash_balance_factor</code></a>, and load is unbounded unless you set it. The paper reports that <a href="https://arxiv.org/abs/1608.01350">Vimeo found <code>c</code> = 1.25 satisfactory</a> for video streaming.</p>
+<h2 id="isolating-a-large-tenant">Isolating a large tenant</h2>
+<p>In a service used by many companies, one <strong>tenant</strong> (one customer organisation) may be a thousand times bigger than the median. Its queries slow down its neighbours, the <strong>noisy neighbour</strong> problem.</p>
+<ul>
+<li><strong>A finer key.</strong> Partition by <code>(tenant_id, user_id)</code> instead of <code>tenant_id</code>, so one tenant spreads over many partitions. Queries across that tenant then fan out.</li>
+<li><strong>A partition of its own.</strong> With <a href="../partitioning-sharding/#sharding-strategies">directory or logical shards</a> you can move one tenant alone. Citus, an extension that shards PostgreSQL, has <a href="https://docs.citusdata.com/en/stable/develop/api_udf.html"><code>isolate_tenant_to_new_shard</code></a> for this.</li>
+<li><strong>Quotas.</strong> Limit what one tenant may ask per second, with <a href="../rate-limiting/">rate limiting</a>.</li>
+<li><strong>Shuffle sharding.</strong> Give each tenant its own small random set of workers.</li>
+</ul>
+<p>The last deserves a picture. With 8 workers and ordinary sharding into 4 pairs, a tenant that crashes its pair takes down a quarter of all tenants. <a href="https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/">Shuffle sharding</a> gives each tenant any 2 of the 8. There are 28 such pairs, so only tenants with <strong>exactly</strong> the same pair lose everything, about 1 in 28. Those that share one worker survive if their requests retry on the other. It suits things any worker can do. It is harder for data, which would have to be on both chosen machines.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="find-the-hot-key">Find the hot key</h3>
+<p>Save this as <code>find_hot.py</code>. It makes 100,000 requests for 20,000 products whose popularity falls off gently, and then makes every eighth request ask for one &quot;drop&quot; product. It uses <code>md5</code> because Python&#39;s <code>hash()</code> of a string <a href="../consistent-hashing/#why-not-python-s-hash">changes between runs</a>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+import random
+from collections import Counter
+
+PARTITIONS, SLOTS = 8, 20
+TOTAL = 100_000
+
+
+def partition(key):
+    digest = hashlib.md5(key.encode()).digest()
+    return int.from_bytes(digest[:4], &quot;big&quot;) % PARTITIONS
+
+
+def space_saving(stream, slots):
+    counts = {}  # key -&gt; [count, possible overcount]
+    for key in stream:
+        if key in counts:
+            counts[key][0] += 1
+        elif len(counts) &lt; slots:
+            counts[key] = [1, 0]
+        else:  # take over the smallest counter
+            victim = min(counts, key=lambda k: counts[k][0])
+            least = counts.pop(victim)[0]
+            counts[key] = [least + 1, least]
+    return counts
+
+
+rng = random.Random(7)
+products = [f&quot;product:{i}&quot; for i in range(20_000)]
+weights = [1 / (i + 10) for i in range(len(products))]
+stream = rng.choices(products, weights, k=TOTAL)
+for i in range(0, TOTAL, 8):       # one request in 8 is a drop
+    stream[i] = &quot;product:drop&quot;
+
+load = Counter(partition(k) for k in stream)
+print(&quot;requests per partition&quot;)
+for p in range(PARTITIONS):
+    print(f&quot;  {p}: {load[p]:&gt;6}  {load[p] / (TOTAL / 8):.2f}x&quot;)
+
+exact = Counter(stream)
+top = space_saving(stream, SLOTS)
+print(f&quot;distinct keys: {len(exact)}, counters kept: {len(top)}&quot;)
+print(f&quot;{'key':&lt;14}{'estimate':&gt;9}{'at least':&gt;9}{'true':&gt;7}&quot;)
+best = sorted(top.items(), key=lambda kv: -kv[1][0])[:5]
+for key, (count, over) in best:
+    print(f&quot;{key:&lt;14}{count:&gt;9}{count - over:&gt;9}{exact[key]:&gt;7}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>requests per partition
+  0:  11585  0.93x
+  1:  10873  0.87x
+  2:  22368  1.79x
+  3:   9799  0.78x
+  4:  13170  1.05x
+  5:  10503  0.84x
+  6:  10202  0.82x
+  7:  11500  0.92x
+distinct keys: 14187, counters kept: 20
+key            estimate at least   true
+product:drop      12500    12500  12500
+product:3          4606        3    833
+product:514        4606        1     29
+product:6300       4606        1      3
+product:43         4606        1    208</code></pre></figure>
+<p>Partition 2 carries 1.79 times its share. Twenty counters, against 14,187 distinct keys, name the cause exactly. The other four rows are a warning: estimates of 4,606 with a guaranteed minimum of 1 or 3. They are leftovers of the takeover rule, all under the limit <code>N / m</code> = 5,000. Only trust what the minimum supports.</p>
+<h3 id="split-a-write-hot-counter">Split a write-hot counter</h3>
+<p>Save this as <code>split_key.py</code>. One counter receives 4,000 writes a second. Each of 8 partitions accepts 1,000 and already has 300 of other work.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+
+PARTITIONS = 8
+LIMIT = 1000       # writes per second one partition accepts
+OTHER = 300        # other writes on each partition
+HOT = 4000         # writes per second to one like counter
+READS = 500        # reads per second of that counter
+
+
+def hashed(i):
+    name = f&quot;likes:42#{i}&quot;.encode()
+    digest = hashlib.md5(name).digest()
+    return int.from_bytes(digest[:4], &quot;big&quot;) % PARTITIONS
+
+
+def placed(i):
+    return i % PARTITIONS      # chosen by us, kept in a table
+
+
+def run(pieces, where):
+    load = [OTHER] * PARTITIONS
+    for i in range(pieces):
+        load[where(i)] += HOT / pieces
+    refused = sum(max(0, x - LIMIT) for x in load)
+    return max(load), refused
+
+
+print(f&quot;{'pieces':&gt;6}{'placement':&gt;11}{'busiest':&gt;9}&quot;
+      f&quot;{'refused':&gt;9}{'read ops':&gt;10}&quot;)
+for pieces in (1, 4, 8, 16, 64):
+    for name, where in ((&quot;hashed&quot;, hashed), (&quot;chosen&quot;, placed)):
+        top, refused = run(pieces, where)
+        print(f&quot;{pieces:&gt;6}{name:&gt;11}{top:&gt;9.0f}{refused:&gt;9.0f}&quot;
+              f&quot;{pieces * READS:&gt;10}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>pieces  placement  busiest  refused  read ops
+     1     hashed     4300     3300       500
+     1     chosen     4300     3300       500
+     4     hashed     2300     1900      2000
+     4     chosen     1300     1200      2000
+     8     hashed     1800      800      4000
+     8     chosen      800        0      4000
+    16     hashed     1050      100      8000
+    16     chosen      800        0      8000
+    64     hashed      925        0     32000
+    64     chosen      800        0     32000</code></pre></figure>
+<ul>
+<li><strong>Four pieces are not enough.</strong> 4,000 / 4 is already the whole limit, and there is other work.</li>
+<li><strong>Hashed pieces collide.</strong> With 8 pieces, one partition gets several and others get none. It takes many more pieces to even out, and <code>busiest</code> is still higher.</li>
+<li><strong>Reads pay.</strong> 64 pieces turn 500 reads a second into 32,000. That is why the number of pieces should be as small as works, and why the sum is usually cached.</li>
+</ul>
+<p>The model ignores one thing: <code>HOT / pieces</code> assumes writes choose pieces evenly.</p>
+<h3 id="bound-the-loads">Bound the loads</h3>
+<p>Save this as <code>bounded.py</code>. There are 10 cache nodes and 1,000 requests in progress, and every fifth request is for one viral post. It compares plain consistent hashing with three values of <code>c</code>, then adds an eleventh node.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import bisect
+import hashlib
+import math
+from collections import Counter
+
+VNODES = 100
+
+
+def point(text):
+    return int.from_bytes(hashlib.md5(text.encode()).digest()[:8],
+                          &quot;big&quot;)
+
+
+def make_ring(nodes):
+    return sorted((point(f&quot;{n}#{v}&quot;), n)
+                  for n in nodes for v in range(VNODES))
+
+
+def walk(ring, key):
+    start = bisect.bisect(ring, (point(key), &quot;&quot;))
+    for step in range(len(ring)):
+        yield ring[(start + step) % len(ring)][1]
+
+
+def assign(requests, nodes, c):
+    ring = make_ring(nodes)
+    cap = math.inf
+    if c:
+        cap = math.ceil(c * len(requests) / len(nodes))
+    load, placed = Counter(), []
+    for key in requests:
+        node = next(n for n in walk(ring, key) if load[n] &lt; cap)
+        load[node] += 1
+        placed.append(node)
+    return load, placed
+
+
+nodes = [f&quot;cache-{i}&quot; for i in range(10)]
+# 1,000 requests in progress; every fifth one is for a viral post
+requests = [&quot;post:viral&quot; if i % 5 == 0 else f&quot;user:{i % 400}&quot;
+            for i in range(1000)]
+
+ring = make_ring(nodes)
+home = [next(walk(ring, key)) for key in requests]
+
+print(f&quot;{'c':&gt;5}{'busiest':&gt;9}{'not at home':&gt;13}&quot;
+      f&quot;{'viral on':&gt;10}{'moved':&gt;7}&quot;)
+for c in (None, 2.0, 1.25, 1.1):
+    load, placed = assign(requests, nodes, c)
+    away = sum(p != h for p, h in zip(placed, home))
+    viral = {p for p, k in zip(placed, requests) if k == &quot;post:viral&quot;}
+    after = assign(requests, nodes + [&quot;cache-10&quot;], c)[1]
+    moved = sum(a != b for a, b in zip(placed, after))
+    name = &quot;none&quot; if c is None else str(c)
+    print(f&quot;{name:&gt;5}{max(load.values()):&gt;9}{away:&gt;13}&quot;
+          f&quot;{len(viral):&gt;10}{moved:&gt;7}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>    c  busiest  not at home  viral on  moved
+ none      277            0         1     86
+  2.0      200           77         2    102
+ 1.25      125          181         4    135
+  1.1      110          233         5    163</code></pre></figure>
+<p>The average is 100 requests a node. Without a bound, one node has 277, because it holds the viral post and its own share. <code>c</code> = 1.25 caps it at 125 and spreads the viral post over 4 nodes. The other columns are the bill. More requests are served away from their <strong>home</strong> node, the one plain hashing would choose, where the cache is warm. And adding a node moves more of them.</p>
+<h2 id="worked-example-a-flash-sale">Worked example: a flash sale</h2>
+<p>A shop announces a sale of one game console: 5,000 units at 12:00. The figures are examples. Expected at the peak: 60,000 views a second of that product page, 4,000 purchase attempts a second, and a database partition that handles 1,000 writes a second.</p>
+<p><strong>1. The page.</strong> It is read-hot, and the description can be a minute old. Put it in a <a href="../cdn-multilayer/">CDN</a>, so most views never reach the shop. Cache product data in each application server for one second: 40 servers send at most about 40 reads a second to the shared cache.</p>
+<p><strong>2. The stock shown on the page.</strong> &quot;Only a few left&quot; may be a second or two out of date. Serve it from a cached copy. The purchase checks the real number.</p>
+<p><strong>3. The stock itself.</strong> It is write-hot, and overselling is not acceptable. Split the 5,000 units into 16 buckets of 312 or 313 and <strong>place</strong> two on each of 8 partitions. Each bucket takes 4,000 / 16 = 250 attempts a second, so each partition takes 500. A buyer is sent to the bucket given by <code>hash(user_id) % 16</code>, so a retry goes to the same place and an <a href="../delivery-idempotency/">idempotency key</a> still works.</p>
+<p><strong>4. The end of the sale.</strong> Buckets do not empty at the same moment. When a bucket is empty, try one second bucket, not all 16, or the last seconds multiply the load by 16. Choose the second one by hash too, so that a retry finds the purchase it may already have made there. Keep a cached list of empty buckets, and once all are empty, refuse at the edge without touching the database. After the sale, anyone who sees &quot;sold out&quot; while a few units remain in one bucket is a small unfairness you should decide on in advance.</p>
+<p><strong>5. Protect the rest.</strong> Put the sale on its own partitions and its own pool of servers, and limit attempts per user. If demand is far above what the partitions take, show a waiting page and admit buyers from a <a href="../message-queues/">queue</a> at a steady rate.</p>
+<p><strong>Left out.</strong> Payment, reservation timeouts and fraud. The <a href="../design-ecommerce/">e-commerce design</a> covers more of this.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Remedy</th>
+<th>Helps</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>In-process cache</td>
+<td>Reads</td>
+<td>Stale and differing answers</td>
+</tr>
+<tr>
+<td>Copies of a key</td>
+<td>Reads</td>
+<td>Every write touches all copies</td>
+</tr>
+<tr>
+<td>Coalescing by key</td>
+<td>Reads</td>
+<td>An extra service, shared failures</td>
+</tr>
+<tr>
+<td>Batching writes</td>
+<td>Writes</td>
+<td>Delay, loss on crash</td>
+</tr>
+<tr>
+<td>Splitting a key</td>
+<td>Writes</td>
+<td>Dearer reads, harder rules</td>
+</tr>
+<tr>
+<td>Bounded loads</td>
+<td>Caches, stateless work</td>
+<td>Lower hit rate, more movement</td>
+</tr>
+<tr>
+<td>Dedicated partition</td>
+<td>Large tenants</td>
+<td>Idle capacity, operations</td>
+</tr>
+</tbody></table></div>
+<p><strong>Detect first, or split everything in advance?</strong> Splitting every key by 8 multiplies every read by 8 to protect a handful. Splitting only known hot keys is cheaper, but someone must notice and act, and a key can become hot in seconds. A sale announced in advance can be prepared. A viral post cannot, so keep cheap general defences always on (coalescing, short local caches, quotas) and use expensive ones where measurement shows the need.</p>
+<p><strong>Do nothing</strong> if the busiest partition has room for the growth you expect. A hot spot is a problem of capacity, not of fairness.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Discord</strong> reported that <a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">a busy channel could make a hot partition</a> that affected latency across its Cassandra cluster. It added Rust data services that coalesce requests, routed by channel ID, and later moved to ScyllaDB. It said plainly that these layers reduced hot partitions and did not remove them.</p>
+<p><strong>Facebook&#39;s</strong> memcache paper describes <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">replicating a category of keys within a pool</a> when clients fetch many keys at once, the whole set fits on one or two servers, and the request rate is far above what one server can do. It also used <strong>leases</strong>, tokens that let one client refill a missing key while others wait, which for a set of herd-prone keys cut the peak database query rate from 17,000 to 1,300 a second.</p>
+<p><strong>Amazon DynamoDB</strong> throttles a single partition above <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html">3,000 read or 1,000 write units a second</a>. Larger items use more units. Its <strong>adaptive capacity</strong> raises the share of busy partitions, within the table&#39;s total and the partition maximum. It cannot raise the limit for one item: for that the guidance is <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html">write sharding</a>.</p>
+<p><strong>Amazon Route 53</strong> assigns each customer domain <a href="https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/">a shuffle shard of four virtual name servers out of 2,048</a>, so an attack on one domain does not take its neighbours with it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Adding nodes to fix a hot key.</strong> The key stays on one node.</p>
+<p><strong>Watching averages.</strong> The cluster looks a quarter busy while one partition refuses requests.</p>
+<p><strong>Choosing a low-variety partition key</strong>, such as country or status. One value holds most of the rows.</p>
+<p><strong>Splitting a key and forgetting a reader.</strong> A report that still reads only the old key silently undercounts.</p>
+<p><strong>Trusting hashed suffixes to spread.</strong> A few pieces often land on the same partition.</p>
+<p><strong>Coalescing without timeouts.</strong> One stuck query holds hundreds of requests.</p>
+<p><strong>Using bounded loads on data that lives on one node.</strong> The overflow node has nothing to serve.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-the-ceiling">1. The ceiling</h3>
+<p>A cluster of 12 cache nodes, each serving 20,000 requests a second, has one key with 10% of all requests. What is the most traffic it can take? What if you double the nodes?</p>
+<details><summary>Solution</summary><p>With 12 nodes: 20,000 / (0.1 + 0.9 / 12) = 20,000 / 0.175 = <strong>114,285</strong> a second. With 24: 20,000 / (0.1 + 0.9 / 24) = 20,000 / 0.1375 = <strong>145,454</strong>. Twice the machines buys 27%. The ceiling is 20,000 / 0.1 = 200,000.</p>
+</details><h3 id="2-more-counters">2. More counters</h3>
+<p>In <code>find_hot.py</code>, change <code>SLOTS</code> to <code>1000</code>. Predict what happens to the guaranteed minimum of the other keys.</p>
+<details><summary>Solution</summary><p><code>N / m</code> falls from 5,000 to 100, so overcounts shrink to less than 100, and every key with more than 100 real requests is certain to be in the table. In this run the other rows of the top five now show the true counts exactly, with matching minimums. The price is fifty times the memory, still tiny next to 14,000 distinct keys.</p>
+</details><h3 id="3-how-many-pieces">3. How many pieces?</h3>
+<p>In <code>split_key.py</code>, set <code>HOT</code> to 6,000 and keep the placed scheme. Before running it, work out the smallest number of pieces that refuses nothing.</p>
+<details><summary>Solution</summary><p>Each partition has 1,000 - 300 = 700 writes of room. 8 partitions have 5,600 in total, which is <strong>less than 6,000</strong>, so no number of pieces works: the whole cluster is too small. This is the case where splitting cannot help and you must batch, shed load or add partitions. With <code>HOT</code> = 5,000, eight placed pieces give 625 each, which fits.</p>
+</details><h3 id="4-a-capacity">4. A capacity</h3>
+<p>There are 5 nodes, 37 requests in progress and <code>c</code> = 1.2. What is the capacity for the next request? A node holds 9: may it take it?</p>
+<details><summary>Solution</summary><p>With the new request <code>m</code> = 38. Capacity is <code>ceil(1.2 x 38 / 5)</code> = <code>ceil(9.12)</code> = <strong>10</strong>. A node with 9 may take it and then has 10, which is full.</p>
+</details><h3 id="5-design-a-fix">5. Design a fix</h3>
+<p>A forum stores all posts of a thread in one partition and reads the thread on every page view. One thread gets 30,000 views and 200 new posts a second. Which part is hot, and what would you do?</p>
+<details><summary>Solution</summary><p>Reads are the problem: 30,000 a second against 200 writes, which one partition can take. Serve the latest page from a cache with a lifetime of a second or two, coalesce misses by thread ID, and copy the key if one cache node cannot take it. Splitting the thread into sub-partitions would make every page view read several of them, which makes the hot side worse. If writes grew too, a split by time range would keep the latest page in one piece.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>hot key</strong> or <strong>hot partition</strong> takes far more than its share. One key with fraction <code>p</code> caps the cluster near <code>C / p</code>, however many nodes there are.</li>
+<li>Watch the <strong>busiest</strong> partition, and find the key with sampling or a <strong>Space-Saving</strong> summary.</li>
+<li>For hot reads use <strong>local caches</strong>, <strong>copies</strong> and <strong>coalescing</strong> routed by key.</li>
+<li>For hot writes <strong>batch</strong>, then <strong>split the key</strong>. Splitting makes reads dearer and cannot serve rules that need the whole value.</li>
+<li><strong>Bounded loads</strong> cap each node at <code>ceil(c x m / n)</code>, by walking further on the ring, at the price of locality and movement.</li>
+<li>A large tenant needs a finer key, its own partition, quotas or <strong>shuffle sharding</strong>.</li>
+</ul>
+<p>Several remedies above ended with &quot;limit how fast one user or tenant may ask&quot;. That needs a rule that counts requests, decides quickly, and works across many servers at once. The next chapter is about <a href="../rate-limiting/">rate limiting</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can calculate the throughput ceiling that one hot key puts on a cluster</li><li>I can explain why per-partition metrics are needed and find the hot key</li><li>I can choose a remedy for a read-hot key and say how stale it may be</li><li>I can split a write-hot key and choose the kind of suffix</li><li>I can say which data cannot be split and what to do instead</li><li>I can compute the capacity in consistent hashing with bounded loads</li><li>I can say when bounded loads helps and when it is useless</li><li>I can isolate a large tenant and explain shuffle sharding</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-one-popular-book">Start with one popular book</a></li><li><a href="#why-more-machines-do-not-help">Why more machines do not help</a></li><li><a href="#finding-the-hot-spot">Finding the hot spot</a></li><li><a href="#read-hot-keys">Read-hot keys</a></li><li><a href="#write-hot-keys">Write-hot keys</a></li><li><a href="#consistent-hashing-with-bounded-loads">Consistent hashing with bounded loads</a></li><li><a href="#isolating-a-large-tenant">Isolating a large tenant</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-flash-sale">Worked example: a flash sale</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab: Build a Job Worker · System Design Academy</title>
+<meta name="description" content="Write the store and the worker of a job queue in Python: leases, retries with backoff, dead letters, effects that happen once, and backpressure.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lab: Build a Job Worker">
+<meta property="og:description" content="Write the store and the worker of a job queue in Python: leases, retries with backoff, dead letters, effects that happen once, and backpressure.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/lab/job-worker/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/job-worker/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Build a Job Worker","learningResourceType":"Lab","description":"Write the store and the worker of a job queue in Python: leases, retries with backoff, dead letters, effects that happen once, and backpressure.","url":"https://sanoy24.github.io/system-design-academy-site/lab/job-worker/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="lab/job-worker"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../failure-handling/">6.5 Retries, Dead Letters and Backpressure</a></p><h1>Build a Job Worker</h1></header>
+<div class="prose"><h2 id="objective">Objective</h2>
+<p>Build the parts of a job queue that decide what happens when things go wrong. Several workers will share one list of jobs. A job will survive a killed worker, wait and try again after a temporary failure, and be set aside when it can never work. Running it twice will not repeat its effect, and a full queue will say no. You write it in six steps, and tests tell you when each step is right.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><a href="../../connections-timeouts/">Connections, timeouts and retries</a>: retries, exponential backoff, jitter and retry storms.</li>
+<li><a href="../../coordination-locks/">Coordination and locks</a>: leases and fencing tokens.</li>
+<li><a href="../../delivery-idempotency/">Delivery and idempotency</a>: redelivery and idempotency keys.</li>
+<li><a href="../../message-queues/">Message queues and RabbitMQ</a>: poison messages. Its lab built a broker. This lab is about the <strong>worker</strong> side.</li>
+<li><a href="../../failure-handling/">Retries, dead letters and backpressure</a>: read up to where it sends you here.</li>
+<li>You should be able to read Python with classes, and simple SQL: <code>SELECT</code>, <code>INSERT</code> and <code>UPDATE</code>.</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>A shop takes an order. Later, a <strong>job</strong> sends the confirmation email and another adds loyalty points to the customer&#39;s account. A <strong>worker</strong> is a program that takes jobs from a queue and does them.</p>
+<p>The easy version of a worker is a short loop. Then real life happens. The mail service is down for a minute. One address is refused for ever. A worker is killed in the middle of a job. A bug makes one job crash every worker that touches it. Orders arrive faster than emails leave.</p>
+<h2 id="what-you-need">What you need</h2>
+<p>Python 3.12 or newer and nothing else. No packages, no Docker, no network. The queue is a table in <a href="https://docs.python.org/3/library/sqlite3.html">SQLite</a>, a database in one file that Python includes. You need up to three terminal windows.</p>
+<p>On macOS and Linux, type <code>python3</code> if <code>python</code> is not found.</p>
+<h2 id="the-files">The files</h2>
+<p>Press <strong>Download the lab</strong> at the top of the page and unpack the ZIP file. Open your terminals in the <code>job-worker</code> folder it contains.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../../labs/job-worker/jobs.py">jobs.py</a></td>
+<td>Your starting point, with <code>TODO</code> comments. All your work is here</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/db.py">db.py</a></td>
+<td>The tables, and how to open the database. Ready made</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/targets.py">targets.py</a></td>
+<td>A pretend mail service that can fail. Ready made</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/worker.py">worker.py</a></td>
+<td>The worker process. Ready made</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/enqueue.py">enqueue.py</a></td>
+<td>The producer: adds jobs. Ready made</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/stats.py">stats.py</a></td>
+<td>Shows counts and dead jobs, and redrives them. Ready made</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/test_jobs.py">test_jobs.py</a></td>
+<td>The tests, one group for each step</td>
+</tr>
+<tr>
+<td><a href="../../labs/job-worker/solution/jobs.py">solution/jobs.py</a></td>
+<td>One possible answer. Open it after you have tried</td>
+</tr>
+</tbody></table></div>
+<p>The programs keep their data in a folder named <code>data</code>, made where you run them. <code>python stats.py reset</code> deletes it. Stop all workers first.</p>
+<h2 id="start-the-initial-version">Start the initial version</h2>
+<p>Add two jobs, and let one worker do them. With <code>--drain</code> it stops when no job is left.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python enqueue.py points ann 10
+python enqueue.py email bob@example.com &quot;Order 17 has shipped&quot;
+python worker.py --name A --drain</code></pre></figure>
+<p>It works, apart from the attempt number, which stays 0. Now run two workers on one job. Make the mail service slow first, so that their work overlaps:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python stats.py reset
+python targets.py slow 3
+python enqueue.py email bob@example.com twice</code></pre></figure>
+<p>Start these two in two terminals, one right after the other:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python worker.py --name A --drain
+python worker.py --name B --drain</code></pre></figure>
+<p>Both say they started job 1. <code>python targets.py sent</code> shows that Bob got two emails. Then try an outage:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python targets.py slow 0
+python targets.py down
+python enqueue.py email bob@example.com &quot;Order 18 has shipped&quot;
+python worker.py --name A --drain</code></pre></figure>
+<p>The worker ends with a traceback and <code>TemporaryError</code>. One failed email has stopped all the work. Repair the service with <code>python targets.py up</code>.</p>
+<h2 id="how-the-code-is-arranged">How the code is arranged</h2>
+<ul>
+<li>A job has a <strong>state</strong>: <code>ready</code> (waiting), <code>running</code> (a worker has it), <code>done</code>, or <code>dead</code> (given up).</li>
+<li><code>worker.py</code> calls <code>store.claim</code> to get a job, then <code>jobs.handle</code>, then prints the result.</li>
+<li><code>handle</code> calls <code>perform</code>, which does the work, and records what happened.</li>
+<li>A job has a <code>kind</code>: <code>email</code> calls the mail service, <code>points</code> changes a table in the same database as the queue, and <code>export</code> has a bug that ends the whole process.</li>
+<li><code>note</code> adds a line to the history of a job. Add one for each thing that happens: it is how you find out why a job is dead.</li>
+<li>The store never reads the computer&#39;s clock or random numbers directly. It uses <code>self.clock</code> and <code>self.rng</code>, so that tests can set the time and the jitter.</li>
+</ul>
+<p><code>jobs.py</code> gives you one helper, <code>write</code>. Use it like this:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>with self.write() as con:
+    row = con.execute(&quot;SELECT ...&quot;).fetchone()
+    con.execute(&quot;UPDATE ...&quot;)</code></pre></figure>
+<p>It runs <a href="https://www.sqlite.org/lang_transaction.html"><code>BEGIN IMMEDIATE</code></a>, then <code>COMMIT</code>, or <code>ROLLBACK</code> if an error leaves the block. SQLite allows only one write transaction at a time, and <code>IMMEDIATE</code> takes that place <strong>at the start</strong>. Another process that wants to write waits, here up to 5 seconds. So what you read cannot change before you write. A plain <code>BEGIN</code> takes the place only at the first write: two workers can both read the same job, and then one of them gets an error.</p>
+<p>The database uses <a href="https://www.sqlite.org/wal.html">WAL mode</a>, so reading the counts does not stop the writer. It works only when all processes are on one computer, not over a network drive.</p>
+<h2 id="guided-steps">Guided steps</h2>
+<p>Run all your tests with <code>python test_jobs.py</code>. On the untouched starter, 28 of the 31 fail. The other three check things that already work and must keep working. Run one group at a time. To see the tests pass against the answer, add <code>--solution</code>.</p>
+<h3 id="step-1-claim-a-job">Step 1: claim a job</h3>
+<p>To <strong>claim</strong> a job is to mark it as yours. Make <code>claim</code> do all of this inside one <code>write</code> block:</p>
+<ol>
+<li>Choose the <code>ready</code> job with the smallest <code>run_at</code>, then <code>id</code>.</li>
+<li>Set its state to <code>running</code>, add 1 to <code>attempts</code> and to <code>token</code>, and set <code>lease_until</code> to now plus <code>self.lease</code> (5 seconds).</li>
+<li>Read the row again and return <code>Job.from_row(row)</code>.</li>
+</ol>
+<p>A <strong>lease</strong> is ownership that ends by itself at a set time. The <strong>token</strong> is a number that grows with every claim of the job. You use it in step 2.</p>
+<p>SQLite can also do this in one <code>UPDATE ... RETURNING</code> statement. <a href="https://www.sqlite.org/lang_returning.html"><code>RETURNING</code> needs SQLite 3.35</a>, and Python <a href="https://docs.python.org/3/library/sqlite3.html">accepts much older versions</a>, so this lab does without it.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step1Claim</code></pre></figure>
+<p><strong>Expected behaviour:</strong> two workers never get the same job while its lease lasts.</p>
+<h3 id="step-2-when-a-worker-disappears">Step 2: when a worker disappears</h3>
+<p>A killed worker reports nothing. Let <code>claim</code> also take a <code>running</code> job whose <code>lease_until</code> has passed.</p>
+<p>This creates a new problem. The first worker may not be dead, only slow. When it comes back, the job belongs to someone else. So <code>complete</code> must change the job only if its state is <code>running</code> <strong>and</strong> its token equals the token of the caller&#39;s claim. Otherwise return <code>False</code>. <code>fail</code> needs the same check and returns <code>&quot;lost&quot;</code>. This is the fencing token idea: the store refuses an old number.</p>
+<p>If the lease has ended but nobody has claimed the job, the token is unchanged and the late result is accepted. That is safe, because no one else has the job.</p>
+<p>Check and change inside one <code>write</code> block.</p>
+<p>All your processes read the same computer&#39;s clock. On several computers, clocks differ, and a lease can end early or late. Then take all lease times from one clock, such as the database server&#39;s.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step2Lease</code></pre></figure>
+<p><strong>Expected behaviour:</strong> a job of a killed worker is done by another when its 5 second lease ends. A late worker is refused.</p>
+<h3 id="step-3-retry-later">Step 3: retry later</h3>
+<p>A <strong>temporary</strong> failure may succeed later: the service is down. A <strong>permanent</strong> failure will not: the address is refused. The mail service raises <code>TemporaryError</code> or <code>PermanentError</code>. In <code>handle</code>, catch both and call <code>store.fail</code>, with <code>retry=True</code> or <code>False</code>. Treat any other <code>Exception</code> as temporary: it may be a bug, and step 4 limits the attempts.</p>
+<p>In <code>fail</code>, save the reason in <code>last_error</code>, and add a history line that contains it: the worker prints the first, and the tests read both. For a retry, do not <code>sleep</code>. A sleeping worker does no other work. Put the job back as <code>ready</code> with <code>run_at</code> in the future, and let <code>claim</code> skip jobs whose <code>run_at</code> has not come. For a permanent failure, set the state to <code>dead</code>.</p>
+<p>In <code>backoff</code>, the limit doubles with each attempt and stops growing at <code>self.cap</code>. The wait is a random part of the limit, called <strong>full jitter</strong>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>limit = min(cap, base * 2 ** (attempt - 1))
+delay = self.rng.random() * limit</code></pre></figure>
+<p>With <code>base</code> 1 and <code>cap</code> 5, the limits after failed attempts 1 to 4 are 1, 2, 4 and 5 seconds.</p>
+<p>Because of retries, jobs no longer finish in the order they arrived. If order matters, this design is not enough.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step3Retry</code></pre></figure>
+<p><strong>Expected behaviour:</strong> during an outage the worker stays alive and does the jobs that do not need the mail service.</p>
+<h3 id="step-4-dead-letters">Step 4: dead letters</h3>
+<p>A job that always fails must stop somewhere. A <strong>dead-letter queue</strong> is where jobs go when the system gives up on them, so that a person can look. Here it is all jobs in state <code>dead</code>, with <code>last_error</code> and their history.</p>
+<p>In <code>fail</code>, a job that has used <code>self.max_attempts</code> (5) claims becomes <code>dead</code> instead of being retried.</p>
+<p>That is not enough for the <code>export</code> job. It kills the worker, so <code>fail</code> is never called. This is why <code>claim</code>, not <code>fail</code>, counts attempts. Before <code>claim</code> chooses a job, it must move to <code>dead</code> every <code>running</code> job whose lease has ended and whose attempts are used up. Give it the reason <code>lease ended on the last attempt</code>.</p>
+<p>Write <code>redrive</code>: to <strong>redrive</strong> is to put a dead job back. Only a <code>dead</code> job can be redriven. Set it to <code>ready</code>, with <code>attempts</code> 0, and <code>run_at</code> and <code>queued_at</code> set to now. Do not reset <code>token</code>, or a very late worker&#39;s old token could match again.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step4DeadLetters</code></pre></figure>
+<p><strong>Expected behaviour:</strong> <code>python stats.py dead</code> shows each dead job, why it died and every attempt.</p>
+<h3 id="step-5-the-effect-happens-once">Step 5: the effect happens once</h3>
+<p>Your queue now delivers <strong>at least once</strong>. A worker can do the work and die before it calls <code>complete</code>. Then the job runs again. The same order can also be enqueued twice by a producer that did not hear the first answer.</p>
+<p>Each job carries an <strong>idempotency key</strong>, such as <code>order-17-points</code>. It names the work, not the job. A producer must send the same key when it repeats a request. Without <code>--key</code>, <code>enqueue.py</code> makes a new random key each time.</p>
+<p><strong>When the effect is in your own database</strong>, write <code>apply_once</code>: in <strong>one</strong> <code>write</code> block, insert the key into <code>done_keys</code>, and run <code>effect(con)</code> only if the key was new. <code>INSERT OR IGNORE</code> and the cursor&#39;s <code>rowcount</code> tell you. The key and the points are then saved together or not at all. With two transactions there is a moment where one is saved and the other is not.</p>
+<p>The effect runs while the write lock is held, so keep it short. Never call a network service inside it.</p>
+<p><strong>When the effect is in another system</strong>, no transaction of yours covers it. An email that has left cannot be rolled back. Pass the job&#39;s key to <code>mail.send</code>: the mail service saves the key with the email and ignores a repeat. This works only if the other system offers it.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step5Once</code></pre></figure>
+<p><strong>Expected behaviour:</strong> kill a worker after the work, and the balance and the number of emails stay right.</p>
+<h3 id="step-6-backpressure">Step 6: backpressure</h3>
+<p>A queue that accepts everything only hides the problem: the jobs wait longer and longer. <strong>Backpressure</strong> is a slow part telling the part before it to send less.</p>
+<ol>
+<li>In <code>enqueue</code>, if <code>self.capacity</code> (10) jobs are already <code>ready</code> or <code>running</code>, raise <code>QueueFull</code> with the message <code>queue is full (10 of 10)</code>, using the real numbers. Count and insert inside one <code>write</code> block, or two producers can both take the last place.</li>
+<li><code>redrive</code> adds work too, so it obeys the same limit.</li>
+<li>In <code>claim</code>, return <code>None</code> if <code>self.max_running</code> (3) jobs are <code>running</code> with a lease that has not ended. This limits the load on the mail service, however many workers you start.</li>
+<li>In <code>stats</code>, set <code>oldest_age</code> to the seconds since the smallest <code>queued_at</code> among <code>ready</code> and <code>running</code> jobs.</li>
+</ol>
+<p>The number of waiting jobs, the <strong>depth</strong>, says little alone. Ten jobs can mean a delay of a second or of an hour. The <strong>age of the oldest job</strong> says how long someone has been waiting.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_jobs.py Step6Backpressure</code></pre></figure>
+<p><strong>Expected behaviour:</strong> a producer gets a clear refusal, and never more than 3 jobs hold a lease at once.</p>
+<h2 id="the-whole-story">The whole story</h2>
+<p>With your finished <code>jobs.py</code>, run this from the start. Your job times will differ. The words should match.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python stats.py reset
+python targets.py down
+python enqueue.py email bob@example.com &quot;Order 20 has shipped&quot;
+python enqueue.py points ann 10 --key order-20-points
+python worker.py --name A --drain --seed 1</code></pre></figure>
+<p><code>--seed 1</code> makes the jitter the same on every run.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>A: job 1 (email), attempt 1: started
+A: job 1: failed (mail service is down), retry in 0.2 s
+A: job 2 (points), attempt 1: started
+A: job 2: done
+A: job 1 (email), attempt 2: started
+A: job 1: failed (mail service is down), retry in 1.7 s
+A: job 1 (email), attempt 3: started
+A: job 1: failed (mail service is down), retry in 3.1 s
+A: job 1 (email), attempt 4: started
+A: job 1: failed (mail service is down), retry in 1.3 s
+A: job 1 (email), attempt 5: started
+A: job 1: dead-lettered (mail service is down)</code></pre></figure>
+<p>Your history lines later may be worded differently. The points were added while the email was waiting. The fourth wait is shorter than the third: that is jitter, not an error.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python stats.py
+python stats.py dead</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ready 0  running 0  done 1  dead 1  oldest -
+job 1  email  dead  attempts 5
+  {&quot;to&quot;: &quot;bob@example.com&quot;, &quot;text&quot;: &quot;Order 20 has shipped&quot;}
+     0.0 s  attempt 0  accepted
+     0.7 s  attempt 1  claimed by A
+     0.7 s  attempt 1  failed: mail service is down; retry in 0.13 s
+     0.9 s  attempt 2  claimed by A
+     0.9 s  attempt 2  failed: mail service is down; retry in 1.69 s
+     2.7 s  attempt 3  claimed by A
+     2.7 s  attempt 3  failed: mail service is down; retry in 3.06 s
+     6.0 s  attempt 4  claimed by A
+     6.0 s  attempt 4  failed: mail service is down; retry in 1.28 s
+     7.4 s  attempt 5  claimed by A
+     7.4 s  attempt 5  dead: mail service is down
+1 dead</code></pre></figure>
+<p>All five attempts were used up in about 7 seconds. They do not outlast a long outage: the job waits in the dead-letter queue for you. Repair the service first, then redrive:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python targets.py up
+python stats.py redrive all
+python worker.py --name A --drain
+python targets.py sent</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>job 1: redriven
+A: job 1 (email), attempt 1: started
+A: job 1: done
+bob@example.com: Order 20 has shipped
+emails sent: 1</code></pre></figure>
+<h2 id="test-cases">Test cases</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>It checks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step1Claim</td>
+<td>The lease is set, two workers at the same moment get one job once, oldest first</td>
+</tr>
+<tr>
+<td>Step2Lease</td>
+<td>A job returns after its lease, a late worker cannot finish or fail it</td>
+</tr>
+<tr>
+<td>Step3Retry</td>
+<td>Exact waits, the cap, jitter, a waiting job blocks nothing, permanent means no retry</td>
+</tr>
+<tr>
+<td>Step4DeadLetters</td>
+<td>The attempt limit, a job that kills its worker, redrive, old tokens stay old</td>
+</tr>
+<tr>
+<td>Step5Once</td>
+<td>Points and email once, a kill during the effect, key and effect saved together</td>
+</tr>
+<tr>
+<td>Step6Backpressure</td>
+<td>The full queue, two producers and one place, the running limit, the oldest age</td>
+</tr>
+</tbody></table></div>
+<p>The tests move a clock by hand, so no test waits for a lease. Each uses its own temporary folder, so your <code>data</code> folder is not touched.</p>
+<h2 id="failure-scenarios-to-try">Failure scenarios to try</h2>
+<p>Say what you expect before you run each one. Begin each with <code>python stats.py reset</code>, which also clears the mail service&#39;s settings.</p>
+<ol>
+<li><strong>A killed worker.</strong> Enqueue one email. Run <code>python worker.py --name A --pause 60</code> and press Ctrl+C while it is frozen. <code>stats.py</code> still shows <code>running 1</code>: nobody has told the queue. Start <code>python worker.py --name B --drain</code>. It waits for the lease to end, then does the job as attempt 2.</li>
+<li><strong>A worker that comes back late.</strong> Enqueue one email. Start <code>python worker.py --name A --pause 8 --drain</code>, and at once <code>python worker.py --name B --drain</code> in another terminal. B does the job after about 5 seconds. A wakes, calls the mail service, which ignores the key it has seen, and then prints <code>job 1: lease lost, result refused</code>. One email was sent. Note what the token did <strong>not</strong> do: it did not stop A from working. Only the key protected Bob.</li>
+<li><strong>A job that kills its worker.</strong> Run <code>python enqueue.py export</code>, then <code>python enqueue.py points ann 5</code>, then <code>python worker.py --keep-alive --drain</code>. <code>--keep-alive</code> restarts a dead worker, as a process supervisor does. The export dies 5 times. The points are added after the first death, because the export holds only its own lease. After about 26 seconds, <code>stats.py dead</code> shows <code>lease ended on the last attempt</code>.</li>
+<li><strong>Death after the work.</strong> Run <code>python enqueue.py points ann 10</code>, then <code>python worker.py --name A --crash-after-effect</code>. <code>stats.py points</code> already shows 10, and the job is still <code>running</code>. Run worker B with <code>--drain</code>. The balance stays 10. Repeat with an email and check <code>targets.py sent</code>.</li>
+<li><strong>A permanent failure.</strong> <code>python targets.py block bob@example.com</code>, enqueue an email to him, and drain. It is dead after one attempt. <code>stats.py redrive all</code> and drain again: dead again. A redrive helps only after the cause is gone. <code>python targets.py unblock bob@example.com</code>, then redrive.</li>
+<li><strong>A job longer than its lease.</strong> <code>python targets.py slow 7</code>, enqueue one email, and start A and B with <code>--drain</code> about a second apart. Each claim lasts 5 seconds and the work takes 7, so every worker is refused. After five claims the job is <code>dead</code>, <strong>although the email was sent</strong>. &quot;Dead&quot; means the system stopped trying, not that nothing happened. With only worker A it would succeed: nobody would claim the job in the meantime. What would fix this for any number of workers? See challenge 1.</li>
+<li><strong>A full queue.</strong> <code>python targets.py slow 1</code>, then <code>python enqueue.py email bob@example.com News --count 13</code> with no worker. Ten are accepted and three print <code>REFUSED: queue is full (10 of 10)</code>. Start five workers in the background or in several terminals, and watch <code>python stats.py watch</code>: <code>running</code> never passes 3. Then run the same enqueue command with <code>--wait</code>, so that the producer slows down instead of losing jobs. Set <code>slow 0</code> at the end.</li>
+</ol>
+<h2 id="independent-challenges">Independent challenges</h2>
+<p>No steps and no solution. Write a test for each before you write the code.</p>
+<ol>
+<li><strong>Heartbeat.</strong> While a worker works, let it move <code>lease_until</code> forward every second or two, only if it still holds the job. What should it do when the answer is no? Then repeat scenario 6. What if the job hangs for ever?</li>
+<li><strong>Clean shutdown.</strong> On Ctrl+C, finish the current job and claim no new one. On a second Ctrl+C, give the job back at once, without counting the attempt.</li>
+<li><strong>Priorities.</strong> Password reset emails go before newsletters. How do you stop newsletters from waiting for ever?</li>
+<li><strong>Circuit breaker.</strong> After 5 temporary failures of the mail service in a row, stop claiming <code>email</code> jobs for 30 seconds, but keep doing <code>points</code>. Where must the state live so that all workers see it?</li>
+<li><strong>A service with no keys.</strong> Suppose <code>mail.send</code> takes no key. Choose: record &quot;sent&quot; before the call or after it. Write down what can go wrong in each, and which you would choose for a receipt and for a login code.</li>
+<li><strong>Age limit.</strong> A login code that is 10 minutes old is useless. Let a job carry a time after which it is dead-lettered without being tried.</li>
+</ol>
+<h2 id="how-real-systems-do-this">How real systems do this</h2>
+<ul>
+<li>Amazon SQS has a <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"><code>maxReceiveCount</code></a>: how many times a message can be received before it moves to a dead-letter queue, a separate queue. Like your <code>attempts</code>, it counts receives, not reported failures. SQS also offers a <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html">redrive</a> back to the source queue.</li>
+<li>RabbitMQ can republish a message to a <a href="https://www.rabbitmq.com/docs/dlx">dead letter exchange</a> when it is rejected without requeue, expires, is dropped from a full queue, or passes a quorum queue&#39;s delivery limit.</li>
+<li>A job table in PostgreSQL usually claims with <code>FOR UPDATE SKIP LOCKED</code>, which <a href="https://www.postgresql.org/docs/current/sql-select.html">skips rows that another transaction has locked</a>, so workers do not wait for each other. SQLite has one writer at a time and needs <code>BEGIN IMMEDIATE</code> instead.</li>
+</ul>
+<h2 id="what-you-learned">What you learned</h2>
+<ul>
+<li>A claim must be one atomic step, and ownership must end by itself.</li>
+<li>A lease cannot tell a dead worker from a slow one. A token protects the queue. It does not protect the world outside: that needs idempotency.</li>
+<li>Retry what may succeed, later, with backoff and jitter, a limited number of times.</li>
+<li>Count attempts when a job is taken, so that a job that kills its worker is counted too.</li>
+<li>A dead-letter queue is work for a person. Watch it, find the cause, then redrive.</li>
+<li>Exactly-once effect is possible when the key and the effect are saved in one transaction. Across two systems you need help from the other one.</li>
+<li>A bounded queue says no early. Watch the age of the oldest job, not only the depth.</li>
+</ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#the-whole-story">The whole story</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#how-real-systems-do-this">How real systems do this</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asynchronous Processing and Overload · System Design Academy</title>
+<meta name="description" content="Asynchronous processing, Backpressure, load shedding. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Asynchronous Processing and Overload">
+<meta property="og:description" content="Asynchronous processing, Backpressure, load shedding. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/async-overload/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/async-overload/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Asynchronous Processing and Overload","learningResourceType":"Chapter","teaches":["Asynchronous processing","Backpressure","load shedding"],"url":"https://sanoy24.github.io/system-design-academy-site/async-overload/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="async-overload"><article class="page"><header class="ch-head"><p class="ch-part">Part 8: Scalability and High-Performance Systems</p><h1><span class="num">8.5</span> Asynchronous Processing and Overload</h1><p class="ch-meta"><span>Builds on <a href="../failure-handling/">Retries, Dead Letters and Backpressure</a>, <a href="../rate-limiting/">Rate Limiting Algorithms</a></span></p></header>
+<div class="prose"><p>A shop&#39;s order API can finish 100 requests a second. One evening 120 a second arrive. Every caller is inside its <a href="../rate-limiting/">rate limit</a>, so the limiter says yes to all of them.</p>
+<p>It is only 20 requests a second too many, so you might expect about 100 to succeed and 20 to fail. What happens can be far worse. The extra requests form a line, and the line grows by 20 every second. After 25 seconds it holds 500 requests, and a new one waits 5 seconds before anyone looks at it. The callers give up after half a second. The server does not know that. It works through the line in order, as fast as it can, and almost every answer it produces goes to somebody who has already left.</p>
+<p>The server is busy and reports success. The shop is down.</p>
+<p>A limiter answers &quot;may this caller do one more thing?&quot;. This chapter asks: <strong>can the system do one more thing right now?</strong> If not, something must wait, be refused or be thrown away. You choose which, or the machine chooses.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Decide which work can leave the request, and give the caller an honest answer about it.</li>
+<li>Explain why an overloaded server can finish much less useful work than its capacity.</li>
+<li>Refuse work early and cheaply, the least important first, using signals that show real overload.</li>
+<li>Carry backpressure from a database all the way to the client, and find the link that drops it.</li>
+<li>Explain why a system can stay overloaded after the cause has gone, and recover it.</li>
+</ul>
+<p>You should know <a href="../failure-handling/">retries, dead letters and backpressure</a> and <a href="../rate-limiting/">rate limiting</a>.</p>
+<h2 id="a-hospital-emergency-room">A hospital emergency room</h2>
+<p>An emergency room has a fixed number of doctors. On a bad night, more patients arrive than they can see.</p>
+<p>The room does not treat people strictly in order of arrival. A nurse at the door decides in a minute what each needs: now, later, or &quot;the clinic tomorrow&quot;. A doctor&#39;s time is far scarcer, so the sorting happens at the door, and a person turned away is told at once and can go elsewhere. A person who leaves a name and a phone number for a routine result goes home and is called later, which empties a chair.</p>
+<p>The nurse does three things this chapter covers: refusing early, ranking by importance, and moving work that can wait.</p>
+<p>The comparison is weak in one way. A patient who gives up walks out, and the doctor sees an empty chair. A server usually sees nothing. It keeps treating the empty chair.</p>
+<h2 id="moving-work-out-of-the-request">Moving work out of the request</h2>
+<p>The cheapest way to survive a burst is to not do everything while the caller waits. <strong>Asynchronous processing</strong> means the request only records what must be done, and the work happens later, usually in another process called a <strong>worker</strong>.</p>
+<p>It helps when at least one of these is true:</p>
+<ul>
+<li>The work takes longer than a caller should wait: a report, a video conversion, a bulk import.</li>
+<li>The caller does not need the result to continue: a receipt email, updating a search index.</li>
+<li>Work arrives in bursts and may be done at a steady rate.</li>
+<li>The work calls something slow or unreliable that would otherwise hold the request.</li>
+</ul>
+<p>It does not help when the caller cannot go on without the answer, such as a password check, or when the work takes a few milliseconds and a queue would add more delay and more parts than it saves.</p>
+<p><a href="../async-communication/#answering-when-the-work-is-not-finished">Synchronous and asynchronous communication</a> introduced the reply <code>202 Accepted</code> with a status address. Here is what has to be true for that reply to be honest.</p>
+<ol>
+<li>The client sends the job with an <a href="../connections-timeouts/#idempotency-keys">idempotency key</a>. If the reply is lost, it sends the same key again and gets the same job, not a second one.</li>
+<li>The API checks everything it can, then whether there is room. This is the last cheap moment to say no.</li>
+<li>It saves the job <strong>durably</strong> and only then answers <code>202</code>. A job held only in memory dies with the process, after the user was told it was accepted.</li>
+<li>A worker claims the job with a <strong>lease</strong>, a claim that expires. If the worker dies, the lease runs out and another worker takes the job. The job may then run twice, so a job with outside effects must be <a href="../delivery-idempotency/">idempotent</a>.</li>
+<li>The status resource shows <code>queued</code>, <code>running</code>, <code>done</code> or <code>failed</code>. It must always reach a final state.</li>
+</ol>
+<p>The HTTP standard is careful about what <code>202</code> promises: the request <a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.3.3">might or might not eventually be acted upon</a>. Your product should be less vague. Tell the user that the report is being prepared and will arrive by email, not that it is done. Say how long it is likely to take, how to check, and what happens if it fails.</p>
+<h3 id="when-a-queue-only-hides-the-overload">When a queue only hides the overload</h3>
+<p>A queue turns a peak into a delay, but does nothing about a lasting excess. If 100 jobs a second arrive and workers finish 80, the backlog grows by 20 a second, which is 72,000 after an hour, and a new job then waits 15 minutes. Meanwhile the API answers <code>202</code> in a few milliseconds, its error rate is zero and its dashboards are green.</p>
+<p>So watch the <strong>age of the oldest waiting job</strong>, which says in seconds how far behind you are. Amazon describes <a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">measuring the age of messages in a queue</a> for this reason, and SQS publishes it as <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html"><code>ApproximateAgeOfOldestMessage</code></a>. And give the queue a limit, so that the API starts saying no when accepting would be a lie.</p>
+<h2 id="why-overload-is-worse-than-full">Why overload is worse than &quot;full&quot;</h2>
+<p>Two words separate what a server does from what it achieves. <strong>Throughput</strong> is how many requests it finishes per second. <strong>Goodput</strong> is the part that is useful: finished <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">without errors and soon enough for the client to use the answer</a>. An answer that arrives after the caller&#39;s <a href="../connections-timeouts/#deadlines">deadline</a> counts in throughput and not in goodput.</p>
+<p><strong>Offered load</strong> is what arrives. Below capacity, goodput follows offered load. Above it, goodput should stay flat at the capacity. A server with no defence does something else: goodput <strong>falls</strong> as load rises, towards zero.</p>
+<p>The reason is waste. Every late answer used a worker that could have served somebody who was still waiting. It gets worse: a client that gave up often retries, so the server now has two copies of the same request. Real servers also have costs that grow with the number of requests in progress: memory, context switches, lock waiting, garbage collection.</p>
+<p><strong>Load shedding</strong> is refusing or dropping work on purpose, so that the work you keep is finished in time. It is how you keep serving 100 a second when 120 arrive.</p>
+<h3 id="which-waiting-request-next">Which waiting request next?</h3>
+<p>Once there is a line, the order in which you serve it matters.</p>
+<ul>
+<li><strong>FIFO</strong> (first in, first out) is fair and right in normal times. Under overload it always picks the request that has waited longest, the one most likely to be abandoned.</li>
+<li><strong>LIFO</strong> (last in, first out) picks the newest, which still has a caller. Old requests may wait for ever, so it needs a time limit that removes them.</li>
+<li><strong>Deadline check.</strong> When a worker takes a request from the line, it drops it if too little time remains to finish it.</li>
+<li><strong>Controlled delay</strong> looks at whether the line ever empties. A line that fills and drains is a burst, and is left alone. A line that has not been empty for a while is a <strong>standing queue</strong>, and requests in it are given much less patience.</li>
+</ul>
+<p>The last idea comes from <strong>CoDel</strong>, an algorithm for <a href="https://www.rfc-editor.org/rfc/rfc8289">queues in network devices</a>. Meta&#39;s open source library has a version for request queues, with <a href="https://github.com/facebook/folly/blob/main/folly/executors/Codel.h">a target wait of 5 ms and an interval of 100 ms</a>. Facebook has also described <strong>adaptive LIFO</strong>: <a href="https://blog.acolyer.org/2015/11/19/fail-at-scale-controlling-queue-delay/">first in, first out normally, newest first once a queue builds up</a>.</p>
+<h2 id="what-to-measure">What to measure</h2>
+<p>To shed load you must know when you are overloaded. Processor use alone is a poor signal. A server whose threads are all waiting for a slow database has idle processors and no capacity at all, which is how <a href="../stateless-scaling/">Slack&#39;s autoscaler was misled</a>. Requests per second is also poor, because one request may cost a thousand times more than another. Google&#39;s SRE book advises <a href="https://sre.google/sre-book/handling-overload/">measuring capacity in resources</a> instead.</p>
+<p>Two signals work well inside a service.</p>
+<p><strong>Concurrency</strong>: how many requests are in progress. <a href="../latency-throughput/#little-s-law">Little&#39;s law</a> says it equals arrival rate times time in the system. At 200 requests a second and 0.1 s each, 20 are in progress. If the database slows and each takes 1 s, the same traffic needs 200. A limit of, say, 30 catches that at once, whatever the cause.</p>
+<p><strong>Queue wait</strong>: how long work sat before a worker took it. It is measured on one machine with one clock, and it rises only when you are behind. A long queue that drains quickly is fine. A short queue that never drains is not.</p>
+<p>For judging the result, watch goodput, the rate of refusals, and the latency of <strong>accepted</strong> requests. Refusals are very fast, so mixing them into the latency graph <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">makes an overloaded service look quicker</a>.</p>
+<h3 id="a-limit-that-finds-itself">A limit that finds itself</h3>
+<p>A fixed concurrency limit has to be chosen, and the right value changes when you add hardware, deploy slower code or lose part of a database. An <strong>adaptive concurrency limit</strong> adjusts itself from latency, much as <a href="../tcp-udp/">TCP congestion control</a> adjusts a window.</p>
+<p>The idea: remember the best latency seen. When current latency is much higher, requests are waiting in a line somewhere, so lower the limit. When it is close to the best, try a higher limit. Netflix&#39;s <a href="https://github.com/Netflix/concurrency-limits">concurrency-limits</a> library offers algorithms of this kind, and Envoy has an <a href="https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter">adaptive concurrency filter</a>.</p>
+<p>The weakness is in the word &quot;best&quot;. If the work itself becomes slower, with no line at all, the method sees high latency and shrinks the limit, although more concurrency is what is needed. Real implementations keep remeasuring the baseline for this reason. Exercise 2 makes the failure happen.</p>
+<h2 id="where-to-refuse-what-first-and-what-to-say">Where to refuse, what first, and what to say</h2>
+<h3 id="as-early-and-as-cheaply-as-possible">As early and as cheaply as possible</h3>
+<p>A request costs more the further it travels. Refused at the gateway, it costs almost nothing. Refused after parsing, authentication and three database queries, it has used the capacity you were trying to save, and the work is thrown away.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Knows</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client</td>
+<td>Its own recent refusals</td>
+<td>Not sending at all</td>
+</tr>
+<tr>
+<td>Load balancer or gateway</td>
+<td>Route, caller, total in flight</td>
+<td>Coarse, cheap refusal</td>
+</tr>
+<tr>
+<td>Service door</td>
+<td>Its own concurrency and queue</td>
+<td>The main defence</td>
+</tr>
+<tr>
+<td>Before a costly step</td>
+<td>Time left, cost of the step</td>
+<td>Dropping doomed work</td>
+</tr>
+</tbody></table></div>
+<p>Refusing is not free. Google notes that for a very cheap request, <a href="https://sre.google/sre-book/handling-overload/">rejecting it can cost almost as much as serving it</a>, and a server can spend most of its processor time saying no. So keep the refusal path short, and do not log a stack trace for each one. For the same reason their clients throttle themselves: each counts what it sent and what was accepted over the last two minutes, and once it has sent more than a multiple K of what was accepted (they generally prefer 2), it <a href="https://sre.google/sre-book/handling-overload/">rejects some requests locally</a>.</p>
+<p>Once work is well advanced, the advice turns round. A request that is one step from done is worth more than a new one, so refuse the new one.</p>
+<h3 id="the-least-important-first">The least important first</h3>
+<p>Not all requests are worth the same. A payment matters more than a list of suggestions, and a person more than a crawler. Give each request a <strong>criticality</strong> (a priority class), and let low classes hit their ceiling first.</p>
+<p>Google&#39;s services use four classes, from <code>CRITICAL_PLUS</code> to <code>SHEDDABLE</code>, <a href="https://sre.google/sre-book/handling-overload/">propagate the class through their RPC system</a> to downstream calls, and an overloaded server rejects the lower classes sooner. Set the class near the edge, from the route and the kind of caller. If any client may declare itself critical, soon they all will.</p>
+<p>Two things must never be shed by accident. <strong>Health checks</strong>: if an overloaded server does not answer the load balancer&#39;s ping, it is <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">taken out of service and the rest get more load</a>. And the tools your operators need to repair the system.</p>
+<p>Priority does not stop one customer from using up a class, so keep per-customer <a href="../rate-limiting/">rate limits</a> too.</p>
+<h3 id="what-the-caller-is-told">What the caller is told</h3>
+<p>A refusal is a message, and a good one changes what happens next.</p>
+<ul>
+<li><strong><code>503 Service Unavailable</code></strong> says the server is <a href="https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4">temporarily unable to handle the request because of overload</a> or maintenance. It is the usual answer for shedding.</li>
+<li><strong><code>429 Too Many Requests</code></strong> says <a href="https://www.rfc-editor.org/rfc/rfc6585#section-4">this caller sent too many</a>. Use it for limits on a caller.</li>
+<li><strong><code>Retry-After</code></strong> says how long to wait. Both codes may carry it.</li>
+</ul>
+<p>Send the refusal fast. A slow &quot;no&quot; holds a connection and a thread, and a silent one makes the client wait out its whole timeout and then retry. The client, for its part, should use <a href="../connections-timeouts/#exponential-backoff">backoff with jitter</a>, honour <code>Retry-After</code>, and have a <a href="../connections-timeouts/#when-retries-make-things-worse">retry budget</a>.</p>
+<h3 id="work-whose-deadline-has-passed">Work whose deadline has passed</h3>
+<p>The best work to drop is work nobody wants any more. Pass the <a href="../connections-timeouts/#deadlines">remaining time</a> along with each request, and check it at the moments that cost something: when taking it from a queue, and before each expensive call. Google&#39;s advice is to <a href="https://sre.google/sre-book/addressing-cascading-failures/">check the deadline left at each stage</a> before doing more work.</p>
+<p>Start the clock early. Under extreme load, requests can wait in the operating system&#39;s <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">network buffers before your code reads them</a>, so a timer started on reading is already late.</p>
+<h2 id="backpressure-from-end-to-end">Backpressure from end to end</h2>
+<p><a href="../failure-handling/#backpressure">Failure handling</a> taught <strong>backpressure</strong>, a slow part telling the part before it to slow down, for one consumer and its queue. A real request passes through many links, and the signal has to cross every one.</p>
+<p>Solid arrows carry work forward. Dotted arrows carry the signal back. Suppose the database slows from 10 ms to 100 ms per job, and the workers share a pool of 20 connections.</p>
+<ol>
+<li><strong>Database.</strong> It had room for 20 / 0.01 = 2,000 jobs a second. Now it has 200. Its only signal is that answers come late.</li>
+<li><strong>Workers.</strong> Each needs a connection, so at most 20 jobs run. A worker that has no free connection takes nothing new from the queue.</li>
+<li><strong>Queue.</strong> 500 jobs a second keep arriving and 200 leave. It grows by 300 a second.</li>
+<li><strong>API.</strong> When the queue reaches its limit, or its oldest job is too old, the API stops inserting and answers <code>503</code>.</li>
+<li><strong>Gateway.</strong> It passes the refusal and <code>Retry-After</code> on, and does not try again by itself.</li>
+<li><strong>Client.</strong> It waits, with jitter, or tells the user to come back later.</li>
+</ol>
+<p>The limit needs care. With a 30 second useful wait, a count based on healthy speed is 2,000 × 30 = 60,000 jobs. At 200 a second, that queue takes five minutes to drain, and nearly everything in it is stale. A limit on the <strong>age</strong> of the oldest job follows the real speed by itself. With a count limit, you would want 200 × 30 = 6,000.</p>
+<h3 id="when-one-link-does-not-pass-the-signal-on">When one link does not pass the signal on</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Broken link</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Workers take messages with no limit</td>
+<td>The backlog hides in worker memory and dies with the process</td>
+</tr>
+<tr>
+<td>Callers wait for a pool with no timeout</td>
+<td>Threads pile up in front of the database</td>
+</tr>
+<tr>
+<td>Queue has no limit</td>
+<td>The API keeps saying yes to work that will be late</td>
+</tr>
+<tr>
+<td>API reports &quot;queue full&quot; as a 500</td>
+<td>Clients and tools cannot tell overload from a bug</td>
+</tr>
+<tr>
+<td>Gateway retries refusals elsewhere</td>
+<td>Each refusal is tried on more overloaded servers</td>
+</tr>
+<tr>
+<td>Client retries at once</td>
+<td>Refusals turn into extra load</td>
+</tr>
+</tbody></table></div>
+<p>The gateway row is easy to get wrong. nginx by default passes a request to the next server after <a href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html">an error or a timeout</a>, with no limit on the number of tries. A timeout is exactly what an overloaded server produces. It does not by default repeat a <code>POST</code> it has already sent, or retry a <code>503</code>. Adding <code>http_503</code> to that list sends every shed request round the whole group.</p>
+<p>Cancellation is a signal too, and it travels forward. When a client disconnects, nginx by default <a href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html">closes its connection to the server behind it</a>. Whether your code notices is another matter, and a query already running in the database carries on. PostgreSQL&#39;s <code>statement_timeout</code> is <a href="https://www.postgresql.org/docs/18/runtime-config-client.html">off by default</a>, so set it on the sessions that serve requests.</p>
+<h2 id="staying-down-after-the-cause-has-gone">Staying down after the cause has gone</h2>
+<p>Some overloads do not end when their cause ends. A paper on <a href="https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf">metastable failures</a> describes systems that enter a bad state through a <strong>trigger</strong> and are then held there by a <strong>sustaining effect</strong>, a loop that the system itself creates.</p>
+<ul>
+<li><strong>Stable</strong>: load is low enough that the system recovers from any trigger by itself.</li>
+<li><strong>Vulnerable</strong>: the system is healthy, but a large enough trigger can tip it over. Many systems run here all the time, because it is efficient.</li>
+<li><strong>Metastable</strong>: goodput is near zero and stays there until something pushes hard, usually by removing load.</li>
+</ul>
+<p>Retries are the common loop. The paper&#39;s example is a database that is fast below 300 queries a second, with an application sending 280 and retrying once after 1 second. A 10 second network outage is the trigger. Afterwards, every query is slow, every query is retried, the load stays at 560, and so every query stays slow.</p>
+<p>A cache can do the same. With a 90% hit rate, a database that serves 300 queries a second supports 3,000 requests a second. Empty the cache and all 3,000 reach the database, time out, and never refill it. <a href="../caching-patterns/">Caching patterns</a> covers the stampede that starts it.</p>
+<p>A later <a href="https://www.usenix.org/conference/osdi22/presentation/huang-lexiang">study of public incidents</a> examined 22 metastable failures at 11 organizations, and found that they caused at least 4 of 15 major Amazon Web Services outages in ten years.</p>
+<h3 id="getting-out">Getting out</h3>
+<p>Fixing the trigger is not enough. You must break the loop.</p>
+<ul>
+<li><strong>Cut the load</strong>, far below normal. Google suggests, for a service whose instances are all crashing, being aggressive enough to <a href="https://sre.google/sre-book/addressing-cascading-failures/">allow only 1% of the traffic</a>, then raising it gradually as instances become healthy.</li>
+<li><strong>Stop the amplifier</strong>: turn off retries, or cut their budget.</li>
+<li><strong>Throw away stale work</strong>: purge or set aside the backlog, if the data allows it.</li>
+<li><strong>Stop making it worse</strong>: a health check that restarts busy servers removes capacity during an overload.</li>
+<li><strong>Warm up</strong> caches and connections before full traffic returns.</li>
+</ul>
+<h2 id="build-it">Build it</h2>
+<p>The first four programs are simulations, so their numbers are the same on every run.</p>
+<h3 id="five-queue-policies">Five queue policies</h3>
+<p><code>goodput.py</code> has 4 workers that each take 40 ms, so the capacity is 100 requests a second. Clients give up after 500 ms. It runs 60 seconds at three offered loads and counts only answers that arrive in time.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque
+
+WORKERS, SERVICE = 4, 40      # 4 workers, 40 ms each: 100 per second
+PATIENCE = 500                # ms until the client gives up
+SECONDS = 60
+
+
+def run(rate, policy, limit=None):
+    queue, free_at = deque(), [0] * WORKERS
+    sent, good, waits, empty_at = 0, 0, [], 0
+    for now in range(SECONDS * 1000):
+        while sent * 1000 &lt; rate * (now + 1):      # arrivals
+            sent += 1
+            if limit is None or len(queue) &lt; limit:
+                queue.append(now)
+        for w in range(WORKERS):
+            while free_at[w] &lt;= now and queue:
+                if policy == &quot;lifo&quot;:
+                    came = queue.pop()
+                else:
+                    came = queue.popleft()
+                waited = now - came
+                doomed = waited + SERVICE &gt; PATIENCE
+                if policy == &quot;deadline&quot; and doomed:
+                    continue                        # doomed: skip it
+                if policy == &quot;codel&quot; and now - empty_at &gt; 100:
+                    if waited &gt; 10:
+                        continue                    # standing queue
+                free_at[w] = now + SERVICE
+                if waited + SERVICE &lt;= PATIENCE:
+                    good += 1
+                    waits.append(waited + SERVICE)
+        if not queue:
+            empty_at = now
+    waits.sort()
+    middle = waits[len(waits) // 2] if waits else 0
+    return good / SECONDS, middle
+
+
+RATES = (80, 120, 300)
+print(&quot;good answers per second (median ms of the good ones)&quot;)
+print(f&quot;{'policy':22}&quot; + &quot;&quot;.join(f&quot;{r:&gt;9}/s in&quot; for r in RATES))
+for name, policy, limit in (
+        (&quot;FIFO, no limit&quot;, &quot;fifo&quot;, None),
+        (&quot;FIFO, limit 200&quot;, &quot;fifo&quot;, 200),
+        (&quot;FIFO, limit 40&quot;, &quot;fifo&quot;, 40),
+        (&quot;skip expired&quot;, &quot;deadline&quot;, None),
+        (&quot;LIFO&quot;, &quot;lifo&quot;, None),
+        (&quot;controlled delay&quot;, &quot;codel&quot;, None)):
+    cells = [run(r, policy, limit) for r in RATES]
+    print(f&quot;{name:22}&quot; + &quot;&quot;.join(
+        f&quot;{g:&gt;7.0f} ({m:&gt;3})  &quot; for g, m in cells).rstrip())</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>good answers per second (median ms of the good ones)
+policy                       80/s in      120/s in      300/s in
+FIFO, no limit             80 ( 40)        5 (273)        1 (280)
+FIFO, limit 200            80 ( 40)        5 (273)        1 (280)
+FIFO, limit 40             80 ( 40)      100 (435)      100 (437)
+skip expired               80 ( 40)      100 (497)      100 (500)
+LIFO                       80 ( 40)      100 ( 44)      100 ( 40)
+controlled delay           80 ( 40)      100 ( 50)      100 ( 50)</code></pre></figure>
+<ol>
+<li><strong>Below capacity all six are identical.</strong> You cannot test an overload defence with normal traffic.</li>
+<li><strong>With no limit, goodput falls from 100 to 5</strong> when 120 arrive. The server is as busy as before.</li>
+<li><strong>A limit of 200 is no limit at all here.</strong> 200 requests at 100 a second is a 2 second wait, four times what a client will wait. A limit of 40 is 0.4 seconds, and it restores full goodput.</li>
+<li><strong>Skipping expired requests</strong> also restores it, but the typical answer arrives just in time, with nothing left for a slow network or for the next service.</li>
+<li><strong>LIFO and controlled delay</strong> give full goodput <strong>and</strong> short waits. What LIFO&#39;s numbers hide is the requests that are never picked: they stay in memory until a limit or a time limit removes them.</li>
+</ol>
+<p>The controlled delay here is a simplification: once the line has not been empty for 100 ms, it drops anything that waited more than 10 ms.</p>
+<h3 id="ranking-requests">Ranking requests</h3>
+<p><code>priority.py</code> allows 20 requests in progress, each for 100 ms, so about 200 a second, and it has no queue. With ranking, checkout may use all 20 places, browsing only while fewer than 17 are taken, and the crawler only while fewer than 12 are.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import heapq
+import random
+
+SERVICE = 0.1                    # seconds each: about 200 per second
+CLASSES = (&quot;checkout&quot;, &quot;browsing&quot;, &quot;crawler&quot;)
+FLAT = {&quot;checkout&quot;: 20, &quot;browsing&quot;: 20, &quot;crawler&quot;: 20}
+RANKED = {&quot;checkout&quot;: 20, &quot;browsing&quot;: 17, &quot;crawler&quot;: 12}
+
+
+def run(ceiling, rates, seconds=60):
+    rng = random.Random(7)
+    arrivals = []
+    for name in CLASSES:
+        t = rng.expovariate(rates[name])
+        while t &lt; seconds:
+            arrivals.append((t, name))
+            t += rng.expovariate(rates[name])
+    busy = []                 # finish times of requests in progress
+    served = dict.fromkeys(CLASSES, 0)
+    total = dict.fromkeys(CLASSES, 0)
+    for t, name in sorted(arrivals):
+        while busy and busy[0] &lt;= t:
+            heapq.heappop(busy)
+        total[name] += 1
+        if len(busy) &lt; ceiling[name]:
+            heapq.heappush(busy, t + SERVICE)
+            served[name] += 1
+    return &quot;&quot;.join(f&quot;{100 * served[n] / total[n]:&gt;10.0f}%&quot;
+                   for n in CLASSES)
+
+
+for title, rates in (
+        (&quot;Sale: 300/s offered&quot;, (60, 120, 120)),
+        (&quot;Checkout flood: 400/s offered&quot;, (280, 60, 60))):
+    rates = dict(zip(CLASSES, rates))
+    print(title)
+    print(f&quot;{'':10}&quot; + &quot;&quot;.join(f&quot;{n:&gt;11}&quot; for n in CLASSES))
+    print(f&quot;{'no rank':10}&quot; + run(FLAT, rates))
+    print(f&quot;{'ranked':10}&quot; + run(RANKED, rates))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Sale: 300/s offered
+             checkout   browsing    crawler
+no rank           62%        61%        62%
+ranked            99%        71%         5%
+Checkout flood: 400/s offered
+             checkout   browsing    crawler
+no rank           47%        48%        49%
+ranked            64%        10%         0%</code></pre></figure>
+<p>Without ranks, the sale fails 4 in 10 checkouts. With ranks almost none fail. The second case shows the limit of priority: checkout alone offers 280 a second to a service that can do about 200. Ranking cannot create capacity, so checkouts are refused too, and everything else is nearly shut off. If that is unacceptable, give each a small guaranteed share.</p>
+<h3 id="an-adaptive-limit">An adaptive limit</h3>
+<p><code>adaptive.py</code> is a model of the arithmetic, not a server. A request needs 50 ms of work. There are 24 slots, then from window 31 to 60 only 8, as when most of a database is lost. The controller estimates how many requests are only waiting, and moves the limit by one.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>SERVICE = 50.0                  # ms of real work for one request
+
+
+def window(limit, slots):
+    &quot;&quot;&quot;One window of full load: (latency in ms, done per second).&quot;&quot;&quot;
+    latency = SERVICE * max(1.0, limit / slots)
+    return latency, min(limit, slots) / SERVICE * 1000
+
+
+def adjust(limit, latency, best):
+    queued = limit * (1 - best / latency)    # estimated waiting line
+    if queued &lt; 3:
+        return limit + 1
+    if queued &gt; 6:
+        return limit - 1
+    return limit
+
+
+limit, best = 10, float(&quot;inf&quot;)
+print(&quot;window  slots  limit  latency  done/s   fixed limit 30&quot;)
+for n in range(1, 91):
+    slots = 8 if 31 &lt;= n &lt;= 60 else 24       # capacity falls, returns
+    latency, rate = window(limit, slots)
+    fixed, _ = window(30, slots)
+    best = min(best, latency)
+    if n in (1, 10, 20, 30, 31, 35, 45, 60, 61, 75, 90):
+        print(f&quot;{n:&gt;6}{slots:&gt;7}{limit:&gt;7}{latency:&gt;7.0f} ms&quot;
+              f&quot;{rate:&gt;8.0f}{fixed:&gt;12.0f} ms&quot;)
+    limit = adjust(limit, latency, best)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>window  slots  limit  latency  done/s   fixed limit 30
+     1     24     10     50 ms     200          62 ms
+    10     24     19     50 ms     380          62 ms
+    20     24     27     56 ms     480          62 ms
+    30     24     27     56 ms     480          62 ms
+    31      8     27    169 ms     160         188 ms
+    35      8     23    144 ms     160         188 ms
+    45      8     14     88 ms     160         188 ms
+    60      8     14     88 ms     160         188 ms
+    61     24     14     50 ms     280          62 ms
+    75     24     27     56 ms     480          62 ms
+    90     24     27     56 ms     480          62 ms</code></pre></figure>
+<p>When capacity falls, the limit comes down from 27 to 14, latency falls back towards 88 ms, and the same 160 requests a second are done. A fixed limit of 30 does no more work and keeps everyone waiting 188 ms. When capacity returns, the limit climbs again without anyone changing a setting.</p>
+<h3 id="a-retry-storm-that-does-not-stop">A retry storm that does not stop</h3>
+<p><code>metastable.py</code> serves 100 requests a second and receives 70. A client waits 1 second, then tries again, at most 3 attempts. From second 10 to second 20 the server does nothing. That is the whole trigger.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque
+
+RATE, SERVICE = 70, 10       # 70 new requests/s; 10 ms each: 100/s
+PATIENCE, TRIES = 1000, 3    # client waits 1 s, then tries again
+OUTAGE = range(10_000, 20_000)        # the trigger: 10 s of nothing
+
+
+def run(skip_expired=False, budget=None, limit=None):
+    queue, timers = deque(), deque()  # (sent at, request, attempt)
+    done, good = set(), [0] * 12      # good answers per 10 s
+    new, retries, free_at = 0, 0, 0
+
+    def send(now, request, attempt):
+        timers.append((now, request, attempt))
+        if limit is None or len(queue) &lt; limit:
+            queue.append((now, request))
+
+    for now in range(120_000):
+        while new * 1000 &lt; RATE * (now + 1):
+            send(now, new, 1)
+            new += 1
+        while timers and timers[0][0] + PATIENCE &lt;= now:
+            _, request, attempt = timers.popleft()
+            if request in done or attempt == TRIES:
+                continue
+            if budget is not None and retries &gt;= budget * new:
+                continue
+            retries += 1
+            send(now, request, attempt + 1)
+        while queue and free_at &lt;= now and now not in OUTAGE:
+            sent, request = queue.popleft()
+            late = now + SERVICE - sent &gt; PATIENCE
+            if late and skip_expired:
+                continue
+            free_at = now + SERVICE
+            if not late and request not in done:
+                done.add(request)
+                good[now // 10_000] += 1
+    return [g // 10 for g in good]
+
+
+print(&quot;good answers per second in each 10 s; outage in 10 to 20 s&quot;)
+print(f&quot;{'':20}&quot; + &quot;&quot;.join(f&quot;{s:&gt;4}&quot; for s in range(0, 120, 10)))
+for name, options in (
+        (&quot;as built&quot;, {}),
+        (&quot;retry budget 10%&quot;, {&quot;budget&quot;: 0.1}),
+        (&quot;skip expired work&quot;, {&quot;skip_expired&quot;: True}),
+        (&quot;queue limit 50&quot;, {&quot;limit&quot;: 50})):
+    print(f&quot;{name:20}&quot; + &quot;&quot;.join(f&quot;{g:&gt;4}&quot; for g in run(**options)))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>good answers per second in each 10 s; outage in 10 to 20 s
+                       0  10  20  30  40  50  60  70  80  90 100 110
+as built              70   0   0   0   0   0   0   0   0   0   0   0
+retry budget 10%      70   0   0   0   0  55  70  70  70  70  70  70
+skip expired work     70   0  82  70  70  70  70  70  70  70  70  70
+queue limit 50        70   0  75  70  70  70  70  70  70  70  70  70</code></pre></figure>
+<p><strong>As built, the service never comes back.</strong> The outage lasted 10 seconds, and 100 seconds later goodput is still zero, with a load that was comfortable before. Each request now costs three attempts, 210 a second against a capacity of 100, so the line only grows and every answer is late.</p>
+<p>A <strong>retry budget</strong> removes the amplification, but the old backlog must still be worked off, so recovery takes about 30 more seconds. Here the budget is counted over the whole run; a real one uses a recent window. <strong>Skipping expired work</strong> and a <strong>queue limit</strong> remove the backlog itself and recover at once. Use both kinds of defence: they cover different causes.</p>
+<h3 id="an-honest-202">An honest 202</h3>
+<p><code>jobs_api.py</code> is a real HTTP server with a job table in SQLite and a worker in a separate process. At most 10 jobs may be waiting or running. It sends 30 jobs at once, kills a worker in the middle of a job, and lets another one finish it.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+LIMIT = 10          # jobs waiting or running, at most
+LEASE = 1.0         # seconds a worker may hold a job
+MAX_TRIES = 3
+
+
+def connect(path):
+    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+    db.execute(&quot;PRAGMA journal_mode=WAL&quot;)
+    return db
+
+
+def submit(db, key, n):
+    &quot;&quot;&quot;Count and insert in one write transaction, or two requests
+    could both take the last free place.&quot;&quot;&quot;
+    db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    row = db.execute(
+        &quot;SELECT id FROM jobs WHERE key=?&quot;, (key,)).fetchone()
+    if row is None:
+        (open_jobs,) = db.execute(
+            &quot;SELECT count(*) FROM jobs &quot;
+            &quot;WHERE state IN ('queued','running')&quot;).fetchone()
+        if open_jobs &lt; LIMIT:
+            row = (db.execute(&quot;INSERT INTO jobs(key, n) VALUES (?,?)&quot;,
+                              (key, n)).lastrowid,)
+    db.execute(&quot;COMMIT&quot;)
+    return row[0] if row else None
+
+
+def work_one(db, crash=False):
+    db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    job = db.execute(
+        &quot;SELECT id, n, tries FROM jobs WHERE state='queued' &quot;
+        &quot;OR (state='running' AND lease_until &lt; ?) &quot;
+        &quot;ORDER BY id LIMIT 1&quot;,
+        (time.time(),)).fetchone()
+    if job is None:
+        db.execute(&quot;COMMIT&quot;)
+        return False
+    job_id, n, tries = job
+    if tries == MAX_TRIES:
+        db.execute(&quot;UPDATE jobs SET state='failed' WHERE id=?&quot;,
+                   (job_id,))
+        db.execute(&quot;COMMIT&quot;)
+        return True
+    db.execute(
+        &quot;UPDATE jobs SET state='running', tries=?, lease_until=? &quot;
+        &quot;WHERE id=?&quot;, (tries + 1, time.time() + LEASE, job_id))
+    db.execute(&quot;COMMIT&quot;)
+    if crash:
+        os._exit(1)                        # die with the job claimed
+    result = sum(range(n + 1))             # the slow work
+    db.execute(&quot;UPDATE jobs SET state='done', result=? &quot;
+               &quot;WHERE id=? AND tries=? AND state='running'&quot;,
+               (result, job_id, tries + 1))
+    return True
+
+
+class Api(BaseHTTPRequestHandler):
+    def reply(self, status, body, headers=()):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header(&quot;Content-Length&quot;, str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        size = int(self.headers[&quot;Content-Length&quot;])
+        n = json.loads(self.rfile.read(size))[&quot;n&quot;]
+        db = connect(self.server.path)
+        job_id = submit(db, self.headers[&quot;Idempotency-Key&quot;], n)
+        db.close()
+        if job_id is None:
+            self.reply(503, {&quot;error&quot;: &quot;queue full&quot;},
+                       [(&quot;Retry-After&quot;, &quot;5&quot;)])
+        else:
+            self.reply(202, {&quot;job&quot;: job_id},
+                       [(&quot;Location&quot;, f&quot;/jobs/{job_id}&quot;)])
+
+    def do_GET(self):
+        db = connect(self.server.path)
+        row = db.execute(
+            &quot;SELECT state, tries, result FROM jobs WHERE id=?&quot;,
+            (self.path.rsplit(&quot;/&quot;, 1)[1],)).fetchone()
+        db.close()
+        if row is None:
+            self.reply(404, {&quot;error&quot;: &quot;no such job&quot;})
+        else:
+            names = (&quot;state&quot;, &quot;tries&quot;, &quot;result&quot;)
+            self.reply(200, dict(zip(names, row)))
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64
+
+
+def call(method, url, key=None, n=None):
+    http = HTTPConnection(&quot;127.0.0.1&quot;, 8600, timeout=30)
+    body = None if n is None else json.dumps({&quot;n&quot;: n})
+    headers = {&quot;Idempotency-Key&quot;: key} if key else {}
+    http.request(method, url, body, headers)
+    answer = http.getresponse()
+    text = json.loads(answer.read())
+    http.close()
+    return answer.status, dict(answer.headers), text
+
+
+def run_worker(path, *args):
+    return subprocess.run(
+        [sys.executable, __file__, &quot;worker&quot;, path, *args]).returncode
+
+
+def demo(folder):
+    path = os.path.join(folder, &quot;jobs.db&quot;)
+    db = connect(path)
+    db.execute(&quot;CREATE TABLE jobs(id INTEGER PRIMARY KEY, &quot;
+               &quot;key TEXT UNIQUE, n INTEGER, &quot;
+               &quot;state TEXT DEFAULT 'queued', &quot;
+               &quot;tries INTEGER DEFAULT 0, &quot;
+               &quot;lease_until REAL, result INTEGER)&quot;)
+    server = Server((&quot;127.0.0.1&quot;, 8600), Api)
+    server.path = path
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    with ThreadPoolExecutor(30) as pool:
+        answers = list(pool.map(
+            lambda i: (i, call(&quot;POST&quot;, &quot;/jobs&quot;, f&quot;key-{i}&quot;, 1000)),
+            range(30)))
+    codes = [status for _, (status, _, _) in answers]
+    print(f&quot;30 at once: {codes.count(202)} x 202, &quot;
+          f&quot;{codes.count(503)} x 503&quot;)
+
+    winner, (_, headers, body) = min(
+        (a for a in answers if a[1][0] == 202),
+        key=lambda a: a[1][2][&quot;job&quot;])
+    print(&quot;202 Location:&quot;, headers[&quot;Location&quot;])
+    again = call(&quot;POST&quot;, &quot;/jobs&quot;, f&quot;key-{winner}&quot;, 1000)
+    print(&quot;same key again:&quot;, again[0], again[2])
+
+    print(&quot;worker exit code:&quot;, run_worker(path, &quot;crash&quot;))
+    print(&quot;after the crash:&quot;, call(&quot;GET&quot;, headers[&quot;Location&quot;])[2])
+    time.sleep(LEASE + 0.2)
+    run_worker(path)
+    print(&quot;after another worker:&quot;,
+          call(&quot;GET&quot;, headers[&quot;Location&quot;])[2])
+    status, _, _ = call(&quot;POST&quot;, &quot;/jobs&quot;, &quot;late&quot;, 5)
+    print(&quot;new job, now that there is room:&quot;, status)
+    server.shutdown()
+    server.server_close()
+    db.close()
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) &gt; 1:                  # worker process
+        db = connect(sys.argv[2])
+        while work_one(db, crash=&quot;crash&quot; in sys.argv):
+            pass
+        db.close()
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            demo(folder)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>30 at once: 10 x 202, 20 x 503
+202 Location: /jobs/1
+same key again: 202 {'job': 1}
+worker exit code: 1
+after the crash: {'state': 'running', 'tries': 1, 'result': None}
+after another worker: {'state': 'done', 'tries': 2, 'result': 500500}
+new job, now that there is room: 202</code></pre></figure>
+<p>What a crash does at each point:</p>
+<ul>
+<li><strong>After the job is saved, before the reply.</strong> The client retries with the same key and gets the same job.</li>
+<li><strong>After the claim.</strong> The job says <code>running</code> until the lease expires, then another worker takes it. That is what the run shows.</li>
+<li><strong>After the work, before <code>done</code> is saved.</strong> The work runs again. Here it only computes a number. Sending an email or charging a card would need its own idempotency key.</li>
+<li><strong>Three times on one job.</strong> It becomes <code>failed</code>, so it cannot block the queue for ever. A real service also stores the reason.</li>
+</ul>
+<p>A worker whose lease expired could finish late; the attempt number in the last update makes that result ignored. For a fuller worker, with delays between retries and a dead-letter state, use the <a href="../failure-handling/#a-job-queue-of-your-own">job queue lab</a>. On PostgreSQL, several workers would claim with <a href="../isolation-locking/"><code>SKIP LOCKED</code></a>.</p>
+<h2 id="worked-example-a-month-end-rush">Worked example: a month-end rush</h2>
+<p>An accounting product builds reports. It has 8 workers, the database can bear no more, and a report takes 20 seconds. That is 3 reports a minute for each worker, <strong>24 a minute</strong> in all. Normal demand is 10 a minute. On the last day of the month it is 60 a minute for half an hour. These are example figures.</p>
+<p><strong>Accept everything.</strong> The backlog grows by 36 a minute to <strong>1,080</strong>. The last report of the rush waits 1,080 / 24 = <strong>45 minutes</strong>. After the rush, spare capacity is 24 − 10 = 14, so the backlog takes about <strong>77 minutes</strong> to clear. Users see &quot;preparing&quot; for most of an hour, and many ask again.</p>
+<p><strong>Choose a useful wait.</strong> Say a report is still useful within 15 minutes. The limit is 24 × 15 = <strong>360</strong> jobs. It fills after 10 minutes. For the other 20 minutes, 36 requests a minute are refused, 720 in all, and each user is told at once to try again later. Those accepted wait at most about 15 minutes, and the backlog is gone 26 minutes after the rush.</p>
+<p><strong>Then improve the product.</strong> A second request for a report already queued returns the same job, so impatient clicks add nothing. Reports for closing the books go in a higher class than dashboard exports. Month end is on the calendar, so scheduled reports can be built the night before. More workers would help only if the database had room, because <a href="../message-queues/">adding consumers does not move a shared bottleneck</a>.</p>
+<p>Now the shop&#39;s order API, where callers wait. Its concurrency limit comes from Little&#39;s law: 200 requests a second × 0.1 s = 20 in progress.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>When short of capacity</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Health check</td>
+<td>Always answer, cheaply</td>
+<td>Losing servers makes it worse</td>
+</tr>
+<tr>
+<td>Checkout</td>
+<td>Refuse last</td>
+<td>Lost sales</td>
+</tr>
+<tr>
+<td>Product page</td>
+<td>Serve a cached copy, then refuse</td>
+<td>A slightly old price list is usable</td>
+</tr>
+<tr>
+<td>Recommendations, crawler</td>
+<td>Refuse first</td>
+<td>The page works without them</td>
+</tr>
+</tbody></table></div>
+<p>Serving a cheaper answer instead of a refusal is <strong>graceful degradation</strong>, which <a href="../containing-failure/">circuit breakers, bulkheads and degradation</a> takes up in full.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Protects against</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Queue for later</td>
+<td>Short peaks, slow work</td>
+<td>Delay, a status to build, one more system</td>
+</tr>
+<tr>
+<td>Concurrency limit</td>
+<td>Anything that makes requests slow</td>
+<td>Choosing or adapting the number</td>
+</tr>
+<tr>
+<td>Queue wait limit, LIFO</td>
+<td>Standing queues, abandoned work</td>
+<td>Unfair to some callers</td>
+</tr>
+<tr>
+<td>Priority classes</td>
+<td>Losing the important work</td>
+<td>Someone must rank, and keep ranking</td>
+</tr>
+<tr>
+<td>Autoscaling</td>
+<td>Lasting growth</td>
+<td>Minutes of delay, money, other limits</td>
+</tr>
+</tbody></table></div>
+<p><a href="../stateless-scaling/">Autoscaling</a> and shedding answer different time scales. Shedding acts in milliseconds and keeps you alive while new servers start. But they can fight: if shedding holds processor use below the level at which the autoscaler adds servers, <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">the servers never arrive</a>. Scale on a signal that shedding does not hide, such as refusals.</p>
+<p><strong>When none of this is needed.</strong> A small internal tool far below capacity needs a sensible timeout and a bounded connection pool, not priority classes. Every mechanism here is more code that runs only on the worst day, which is the day it is least tested.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Google</strong> describes clients that throttle themselves, four criticality classes, and two <a href="https://sre.google/sre-book/handling-overload/">retry budgets</a>: at most three attempts for a request, and retries only while they are under 10% of a client&#39;s requests. For queues, its SRE book suggests keeping them <a href="https://sre.google/sre-book/addressing-cascading-failures/">small relative to the thread pool</a>, 50% or less for steady traffic, so that overload is refused early.</p>
+<p><strong>Amazon</strong> recommends <a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/">load testing far past the breaking point</a> and checking that goodput stays flat. For asynchronous systems it describes <a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">separate and spillover queues for noisy customers, moving old traffic aside, and dropping expired messages</a>. Moving old messages to another queue is a way to get roughly LIFO behaviour from a queue that does not offer it.</p>
+<p><strong>Kubernetes</strong> protects its API server with <a href="https://kubernetes.io/docs/concepts/cluster-administration/flow-control/">API Priority and Fairness</a>. Requests are classified into priority levels, each with its own concurrency limit. Within a level, fair queuing stops one flow from starving the others, and a level may either queue the excess or reject it with <code>429</code>.</p>
+<p><strong>Envoy</strong> and Netflix&#39;s library, linked above, put adaptive limits in a proxy or a library, outside the business code.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Accepting everything because the queue can hold it.</strong> Disk space is not the limit. The longest useful wait is.</p>
+<p><strong>Watching only processor use.</strong> A server full of threads waiting on a slow dependency looks idle and serves nobody.</p>
+<p><strong>Answering <code>202</code> before the job is durable</strong>, or never giving it a final state. The user waits for something that no longer exists.</p>
+<p><strong>Testing only up to capacity.</strong> Overload paths never run until the worst moment. Google advises <a href="https://sre.google/sre-book/addressing-cascading-failures/">exercising degraded modes on purpose</a>.</p>
+<p><strong>Calling it fixed when the trigger is fixed.</strong> If goodput stays low, a loop is sustaining the failure. Cut the load.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-sync-or-async">1. Sync or async</h3>
+<p>A sign-up request checks that the email is free, creates the account, sends a welcome email and builds a sample project that takes 20 seconds. Which steps stay in the request?</p>
+<details><summary>Solution</summary><p>Checking the email and creating the account stay: the user needs the answer to continue, and a unique constraint must decide at once. The welcome email and the sample project become jobs, saved in the same transaction as the account (an <a href="../outbox-sagas/">outbox</a>), so that neither can be lost. The screen shows &quot;setting up your sample project&quot; with a real state.</p>
+</details><h3 id="2-fool-the-adaptive-limit">2. Fool the adaptive limit</h3>
+<p>In <code>adaptive.py</code>, keep 24 slots all the time, but make the work itself take 150 ms in windows 31 to 60. There is now no lack of capacity. Predict the limit, then change the program.</p>
+<details><summary>Solution</summary><p>Pass the service time into <code>window</code> and set it per window. The controller still compares with the best latency of 50 ms, so it estimates that two thirds of all requests are waiting in line. The limit falls from 27 to 8, and completions fall from 160 to 53 a second, although 24 slots stand mostly empty. A real controller must forget old baselines, at the risk of accepting a standing queue as normal.</p>
+</details><h3 id="3-remove-the-amplifier">3. Remove the amplifier</h3>
+<p>In <code>metastable.py</code>, set <code>TRIES = 1</code>, so nobody retries. Does &quot;as built&quot; recover, and when? What does this say about the cause of the outage?</p>
+<details><summary>Solution</summary><p>It recovers in the fifth column, seconds 40 to 50. The 10 second outage left about 700 requests in line, worked off at 100 − 70 = 30 a second, about 23 seconds. With three attempts it never recovers. The outage was the trigger; the retries were what kept the service down.</p>
+</details><h3 id="4-break-the-admission-check">4. Break the admission check</h3>
+<p>In <code>jobs_api.py</code>, delete the <code>BEGIN IMMEDIATE</code> and <code>COMMIT</code> lines inside <code>submit</code>, and add <code>time.sleep(0.01)</code> just before <code>if open_jobs &lt; LIMIT</code>. What goes wrong?</p>
+<details><summary>Solution</summary><p>More than 10 jobs are accepted. In nine runs it was anything from 11 to all 30; the number varies. Several requests read the same count, and each then inserts. A limit that is checked and then applied in two separate steps is not a limit under load. With the transaction restored, the sleep makes the program slower but the result stays exactly 10.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Asynchronous processing</strong> moves work out of the request. An honest <code>202</code> needs a durable job, a way to see its state, a final state, and a limit.</li>
+<li>A queue absorbs a <strong>peak</strong>, never a lasting <strong>excess</strong>. Watch the age of the oldest job.</li>
+<li>Under overload, <strong>goodput</strong> can fall towards zero while the server stays busy, because it works for callers who have left.</li>
+<li><strong>Load shedding</strong> refuses early and cheaply, the least important first, and says so with <code>503</code> or <code>429</code>. Measure concurrency and queue wait, not processor use alone.</li>
+<li><strong>Backpressure</strong> must cross every link from the database to the client. One link that buffers without limit or retries on refusal breaks it.</li>
+<li>A <strong>metastable failure</strong> outlives its trigger because of a sustaining loop. Recovery means cutting load and removing the loop.</li>
+</ul>
+<p>This chapter treated the database&#39;s capacity as fixed. Before refusing work, ask why each query takes as long as it does, and what would move that limit. That is <a href="../database-scaling/">finding and fixing database bottlenecks</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can decide which parts of a request can safely run later</li><li>I can design a 202 reply that survives a crash at any step</li><li>I can explain why goodput falls under overload, with numbers</li><li>I can size a queue limit from capacity and useful waiting time</li><li>I can choose what to measure and where to refuse</li><li>I can rank requests and say what each class gets when capacity runs out</li><li>I can trace backpressure through every link and find a broken one</li><li>I can recognise a metastable failure and say how to get out of it</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-hospital-emergency-room">A hospital emergency room</a></li><li><a href="#moving-work-out-of-the-request">Moving work out of the request</a></li><li><a href="#why-overload-is-worse-than-full">Why overload is worse than "full"</a></li><li><a href="#what-to-measure">What to measure</a></li><li><a href="#where-to-refuse-what-first-and-what-to-say">Where to refuse, what first, and what to say</a></li><li><a href="#backpressure-from-end-to-end">Backpressure from end to end</a></li><li><a href="#staying-down-after-the-cause-has-gone">Staying down after the cause has gone</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-month-end-rush">Worked example: a month-end rush</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

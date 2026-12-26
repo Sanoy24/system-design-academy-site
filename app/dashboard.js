@@ -52,7 +52,7 @@ function designs(state) {
   const n = Object.keys(state.designs).length;
   return h('section', { 'aria-labelledby': 'designs-title' }, h('h2', { id: 'designs-title' }, 'Design workspace'),
     h('p', { class: 'aside' }, n ? `You have ${plural(n, 'design')} in this browser.` : 'Take a real problem from its requirements to a diagram, then see which questions your design leaves open.'),
-    h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/design' }, n ? 'Open your designs' : 'Start a design')));
+    h('p', { class: 'actions' }, h('a', { class: 'btn', href: href('design') }, n ? 'Open your designs' : 'Start a design')));
 }
 
 function dataTools() {

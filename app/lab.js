@@ -2,9 +2,10 @@
 import { h, href } from './dom.js';
 import { loadMarked, dress, anchor, contents } from './chapter.js';
 import { zip } from './zip.js';
+import { BASE } from './routes.js';
 
 const load = async (id, file) => {
-  const r = await fetch(`labs/${id}/${file}`, { cache: 'no-cache' });
+  const r = await fetch(`${BASE}labs/${id}/${file}`, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
   return r;
 };
@@ -47,7 +48,7 @@ export async function renderLab(c, ctx) {
     h('p', { class: 'ch-part' }, 'Lab for ', h('a', { href: href(c.slug) }, `${c.number} ${c.title}`)),
     h('h1', { tabindex: '-1' }, lab ? lab.title : 'Lab'),
     lab && h('p', { class: 'ch-meta' }, h('span', {}, `About ${lab.minutes} minutes`), h('span', {}, 'Runs on your computer')));
-  main.replaceChildren(h('article', { class: 'page' }, header(), h('p', { class: 'aside', role: 'status' }, 'Loading lab')));
+  if (!main.querySelector(`[data-static="lab/${id}"]`)) main.replaceChildren(h('article', { class: 'page' }, header(), h('p', { class: 'aside', role: 'status' }, 'Loading lab')));
   let marked, lab, text;
   try { [marked, lab, text] = await Promise.all([loadMarked(), load(id, 'lab.json').then(r => r.json()), load(id, 'README.md').then(r => r.text())]); }
   catch (e) {
@@ -65,7 +66,7 @@ export async function renderLab(c, ctx) {
   // The README also works on disk, so its links to files are relative to the lab folder.
   for (const a of body.querySelectorAll('a[href]')) {
     const to = a.getAttribute('href');
-    if (!/^(#|[a-z]+:)/i.test(to)) { a.setAttribute('href', `labs/${id}/${to}`); a.download = ''; }
+    if (!/^(#|[a-z]+:)/i.test(to)) { a.setAttribute('href', `${BASE}labs/${id}/${to}`); a.download = ''; }
   }
   const toc = contents(body, `lab/${id}`, view);
   main.replaceChildren(h('div', { class: 'with-toc' },

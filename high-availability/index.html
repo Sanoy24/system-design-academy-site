@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>High Availability, Failover and Health Checks · System Design Academy</title>
+<meta name="description" content="High availability, Redundancy, Failover, Health checks. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="High Availability, Failover and Health Checks">
+<meta property="og:description" content="High availability, Redundancy, Failover, Health checks. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/high-availability/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/high-availability/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"High Availability, Failover and Health Checks","learningResourceType":"Chapter","teaches":["High availability","Redundancy","Failover","Health checks"],"url":"https://sanoy24.github.io/system-design-academy-site/high-availability/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="high-availability"><article class="page"><header class="ch-head"><p class="ch-part">Part 9: Reliability, Security and Observability</p><h1><span class="num">9.1</span> High Availability, Failover and Health Checks</h1><p class="ch-meta"><span>Builds on <a href="../reliability-basics/">Availability, Reliability and Fault Tolerance</a>, <a href="../consensus-raft/">Consensus, Leader Election and Raft</a>, <a href="../stateless-scaling/">Stateless Services and Load Distribution</a></span></p></header>
+<div class="prose"><p>A company runs its shop on two database servers: a primary and a standby that copies every change. The diagram on the wall says there is no single point of failure in the database. One night the primary stops. The site stays down for 50 minutes.</p>
+<p>The standby was fine the whole time. The alert woke an engineer after 5 minutes. The next 15 minutes went on making sure the primary was really dead, because promoting a standby while the primary still accepts writes is worse than an outage. Promoting took one minute. Then the applications kept connecting to the old address, which was written in three configuration files, and one of them was on a server nobody had touched in a year.</p>
+<p>The company had bought <strong>redundancy</strong>. It had not bought <strong>high availability</strong>, which is the property of a system that stays usable through the faults it is meant to survive, with interruptions short enough to fit its target. A spare part is one ingredient. The rest is everything that has to happen between the fault and the moment users are served again, and this chapter is about that.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what redundancy at each layer protects against, and what it does not.</li>
+<li>Break a failover into its five phases, and fit it into a yearly downtime budget.</li>
+<li>Choose detection settings, knowing the price of false alarms and of slowness.</li>
+<li>Design health checks that find a broken server without removing the whole fleet.</li>
+<li>Explain grey failure, and why a checker can see health while users see errors.</li>
+<li>Send clients to a new primary, and plan failback, maintenance and drills.</li>
+<li>Say when high availability is not worth its cost.</li>
+</ul>
+<p>This chapter builds on <a href="../reliability-basics/">availability, nines and failover</a>, on <a href="../consensus-raft/">elections and quorum</a> and on <a href="../stateless-scaling/">stateless servers</a>.</p>
+<h2 id="a-doctor-on-call">A doctor on call</h2>
+<p>A small clinic wants a doctor available all night. It names a second doctor as backup. That sounds complete until you ask the practical questions.</p>
+<p>How does anyone learn that the first doctor cannot come? If the rule is &quot;after one unanswered call&quot;, the backup is woken every time the first doctor is in the shower. If the rule is &quot;after an hour&quot;, a patient waits an hour. Who decides that the first doctor is really unavailable? Does the backup have the patient notes? Does the front desk have the new phone number? And if the first doctor turns up after all, who is in charge of the patient now?</p>
+<p>These are detection, decision, data, redirection and two primaries.</p>
+<p>The comparison is weak in one way. A person can say &quot;I am not well enough to work&quot;. A broken server often cannot, and sometimes it reports with great confidence that all is well.</p>
+<h2 id="redundancy-at-every-layer">Redundancy at every layer</h2>
+<p>A request passes through many layers, and each needs its own answer to &quot;what if this one stops?&quot;</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Usual redundancy</th>
+<th>What the spare needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Web and application servers</td>
+<td>Several behind a load balancer</td>
+<td>Nothing, if they are stateless</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>A pair, or a managed service</td>
+<td>The address clients use</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>A primary and standbys</td>
+<td>A copy of the data</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>Replicas</td>
+<td>A warm copy, or a database that survives misses</td>
+</tr>
+<tr>
+<td>Zone or data centre</td>
+<td>Two or three zones</td>
+<td>Capacity already running</td>
+</tr>
+</tbody></table></div>
+<p>Stateless servers are easy. Run more than you need, and when one dies the <a href="../proxies-load-balancers/">load balancer</a> stops choosing it. There is nothing to promote. Google&#39;s guide describes <a href="https://sre.google/sre-book/service-best-practices/">N + 2</a>, where peak load is still served with the two largest instances unavailable, one for planned work and one for a surprise.</p>
+<p>Stateful parts are the hard case, because the spare must have the data and only one copy may accept writes. <a href="../replication/#failover">Replication</a> covers how the copy is made and what can be lost.</p>
+<p>Capacity must be there before the fault. <a href="../estimation/">Estimation</a> showed the sum for losing a zone. The principle is <strong>static stability</strong>: a system that survives a fault <a href="https://builder.aws.com/content/3K9SiqiJ369TGkkGzqPM95BuYWI/static-stability-using-availability-zones">without having to change anything</a>. AWS separates the <strong>control plane</strong>, the machinery that makes changes such as starting a server, from the <strong>data plane</strong>, the daily work of what already runs. A recovery that must start new servers depends on the control plane working on the worst day.</p>
+<h3 id="what-a-standby-really-buys">What a standby really buys</h3>
+<p>On paper, two independent servers at 99.9% give 99.9999%. That assumes switching is instant and always works. <a href="../reliability-basics/#composing-availability">Composing availability</a> warned about this. A more useful model asks, of each fault of the active part: was it handled?</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>downtime = faults × ( coverage × failover time
+                    + (1 − coverage) × repair by hand )
+           + false alarms × failover time</code></pre></figure>
+<p><strong>Coverage</strong> is the share of faults that the failover really handles: it notices them, switches, and users recover. The rest fall to a human. With 4 faults a year, a failover of 60 seconds and a manual repair of an hour, a perfect failover costs 4 minutes a year. At 90% coverage it costs 27.6 minutes, and six sevenths of that comes from the one fault in ten that was missed. The figures are examples, computed in the <a href="../high-availability/#worked-example-what-can-a-payment-service-promise">worked example</a>. In general, <strong>the failovers that fail dominate the total</strong>, so testing usually buys more than a faster detector.</p>
+<p>Redundancy also adds parts that can fail by themselves: a monitor that fires wrongly, a standby that fell behind weeks ago, a promotion script that has never run.</p>
+<h3 id="shared-fate">Shared fate</h3>
+<p>Copies only help if they fail separately. Two parts have <strong>shared fate</strong> when one cause can take both. The familiar cases are a rack, a power feed or a zone, which you met as <a href="../reliability-basics/">correlated failure</a>. Less visible ones are these:</p>
+<ul>
+<li><strong>A shared dependency.</strong> Twenty servers that all need one sign-in service are one server, as far as that service is concerned.</li>
+<li><strong>The same software.</strong> A bug triggered by a date or a certain request hits every copy at once.</li>
+<li><strong>The same moment.</strong> A certificate or licence expires on all of them together.</li>
+<li><strong>Configuration.</strong> A setting pushed to every machine reaches the spare as fast as the primary. Replication does the same with data: a mistaken <code>DELETE</code> arrives on the standby too.</li>
+</ul>
+<p>The last kind is severe because it goes around all redundancy. In November 2025 a database permissions change made a file used by Cloudflare&#39;s traffic software <a href="https://blog.cloudflare.com/18-november-2025-outage/">double in size, and it was propagated to all the machines</a>. The software had a limit below that size and failed. No number of spare machines helps when every machine receives the same bad input. The defences are different in kind: send changes to a small part of the fleet first, watch, then continue; check generated configuration as carefully as user input; and keep a way to switch a feature off.</p>
+<h2 id="the-timeline-of-a-failover">The timeline of a failover</h2>
+<p>A failover is not an instant. It is five phases, and the user waits through all of them.</p>
+<ol>
+<li><strong>Detect.</strong> A checker asks &quot;are you there?&quot; every so often and waits for an answer. It needs several failures in a row before it believes them.</li>
+<li><strong>Decide.</strong> Something chooses whether to switch and to whom. Several monitors may need to agree, so that one monitor with a broken network cannot cause a switch. This is the <a href="../consensus-raft/">quorum</a> idea.</li>
+<li><strong>Promote.</strong> <a href="../replication/#split-brain">Fence</a> the old primary so that it cannot accept writes, then make the standby the primary. A standby that must first replay a backlog of changes takes longer here.</li>
+<li><strong>Redirect.</strong> New and existing connections must reach the new primary.</li>
+<li><strong>Recover.</strong> Every client reconnects at once. Caches on the new machine are cold. Work that queued up arrives in a burst. The service is &quot;up&quot; but slow, and may fall over again if clients retry without <a href="../connections-timeouts/">backoff and jitter</a>.</li>
+</ol>
+<h3 id="a-budget-of-minutes">A budget of minutes</h3>
+<p>A target of 99.99% allows about 52.6 minutes of downtime in a year, and 99.999% allows about 5. Here are two example failovers against the first budget.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Proxy in front</th>
+<th>DNS change</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Detect</td>
+<td>30 s</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td>Decide and fence</td>
+<td>2 s</td>
+<td>2 s</td>
+</tr>
+<tr>
+<td>Promote</td>
+<td>10 s</td>
+<td>10 s</td>
+</tr>
+<tr>
+<td>Redirect</td>
+<td>1 s</td>
+<td>60 s</td>
+</tr>
+<tr>
+<td>Recover</td>
+<td>30 s</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>73 s</strong></td>
+<td><strong>132 s</strong></td>
+</tr>
+<tr>
+<td>Failovers that fit in 52.6 min</td>
+<td>43</td>
+<td>23</td>
+</tr>
+</tbody></table></div>
+<p>Bad releases and operator mistakes draw on the same budget. A person in the loop changes the scale. Google&#39;s guide notes that a tight target leads to a <a href="https://sre.google/sre-book/being-on-call/">response time in minutes</a>, with 5 minutes typical for critical services, and that is only the time to start looking. So the arithmetic often decides it: <strong>above roughly three nines, failover must be automatic</strong>, and a single hand-run incident can spend the whole year.</p>
+<p>Managed services publish such figures. Amazon says that for an RDS Multi-AZ DB instance, <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html">failover times are typically 60–120 seconds</a>, longer with large transactions or a lengthy recovery.</p>
+<h2 id="detecting-failure-fast-or-right">Detecting failure: fast or right</h2>
+<p>A checker that hears nothing cannot tell a dead server from a slow one, a paused one or a cut cable. <a href="../distributed-challenges/">Distributed systems challenges</a> explains why no timeout can settle it. So each setting trades one mistake for another.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Too eager</th>
+<th>Too patient</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Time between checks</td>
+<td>More check traffic</td>
+<td>Late first signal</td>
+</tr>
+<tr>
+<td>Timeout</td>
+<td>A slow server looks dead</td>
+<td>Each failed check takes long</td>
+</tr>
+<tr>
+<td>Failures needed</td>
+<td>A blip causes a switch</td>
+<td>Users hit a dead server</td>
+</tr>
+</tbody></table></div>
+<p>With checks every <code>I</code> seconds, a timeout <code>T</code> and <code>k</code> failures needed, a silent server is declared dead after roughly <code>(k − 1) × I + T</code> to <code>k × I + T</code>, when the next check starts <code>I</code> seconds after the last one started. A checker that waits <code>I</code> after each answer or timeout takes longer, about <code>k × (I + T)</code>.</p>
+<p>A <strong>false positive</strong> is a healthy part declared dead. For a stateless server among twenty it costs little: the others absorb 5% more load for a while. For a database primary it costs a full failover: an outage, possible <a href="../replication/#lost-writes">lost writes</a>, a cold cache, and a standby to rebuild. So the two deserve different settings. Be quick to stop sending requests to one web server. Be slower to promote a database.</p>
+<p>The quick settings carry their own trap. A server that is slow because it is overloaded fails its checks, is removed, and pushes its share onto the others, which become slower and fail too. A checker with no limit on how much it may remove can walk through the whole fleet like this.</p>
+<h3 id="hysteresis">Hysteresis</h3>
+<p><strong>Hysteresis</strong> means using a stricter rule to change back than to change. In health checking, a server is removed after a few failures and returns only after more successes. Without it, a server on the edge goes in and out, which is called <strong>flapping</strong>.</p>
+<p>AWS Application Load Balancer is a concrete example. By default it checks <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html">every 30 seconds, with a 5 second timeout, removes a target after 2 failures and takes it back after 5 successes</a>. Leaving takes about a minute at most, returning takes about two and a half. Kubernetes has the same pair, <code>failureThreshold</code> with a default of <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">3 and <code>successThreshold</code> with a default of 1</a>, checked every 10 seconds by default, so raise the second for readiness where flapping matters. For liveness it must stay 1.</p>
+<h2 id="what-should-a-health-check-test">What should a health check test?</h2>
+<p><a href="../proxies-load-balancers/#shallow-and-deep-checks">Shallow and deep checks</a> introduced the idea. Amazon&#39;s <a href="https://builder.aws.com/content/3Ev53O39izHCtWLzp4XU6t8PC1O/implementing-health-checks">article on health checks</a> splits it more finely, and the split is worth adopting.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>It asks</th>
+<th>It misses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Liveness or shallow</td>
+<td>Is a process answering?</td>
+<td>Almost any real fault</td>
+</tr>
+<tr>
+<td>Local</td>
+<td>Do my own disk, memory and helper processes work?</td>
+<td>Faults in dependencies</td>
+</tr>
+<tr>
+<td>Dependency or deep</td>
+<td>Can I use my database and other services?</td>
+<td>Little, but see below</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>deep check</strong> sounds best: it tests what users need. Its flaw is that the answer is the same on every server. When the shared database stalls, all of them fail together. The balancer then removes the entire fleet, including the servers&#39; ability to serve pages that never touch the database. Removing a server can only help if <strong>other servers are better</strong>. For a shared dependency, none is.</p>
+<p>So a useful rule is: <strong>let the balancer act on faults that belong to this server</strong>, and send faults of shared dependencies to monitoring and alarms. Faults that a server cannot see about itself need a view from outside. Comparing servers with each other, called <strong>anomaly detection</strong> or outlier detection, finds the one whose error rate or latency is unlike the rest.</p>
+<p>The same reasoning applies to restarts. In Kubernetes a failed <strong>liveness</strong> probe restarts the container, while a failed <strong>readiness</strong> probe only takes it out of the Service. The documentation warns that <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">incorrect liveness probes can lead to cascading failures</a>. A liveness probe that queries the database restarts every Pod when the database is slow, which adds a reconnect storm to the original problem. <a href="../service-communication/">Readiness against liveness</a> has more.</p>
+<h3 id="fail-open">Fail open</h3>
+<p>A safety net catches checks that are wrong. When <strong>all</strong> backends look unhealthy, a balancer can ignore the checks and send to all of them, which is <a href="../proxies-load-balancers/#fail-open">failing open</a>. A wrong check or a shared fault is likelier than every server being dead. Amazon states that <a href="https://builder.aws.com/content/3Ev53O39izHCtWLzp4XU6t8PC1O/implementing-health-checks">the AWS Network Load Balancer fails open if no servers are reporting as healthy</a>.</p>
+<p>It is a net with holes. In this form it opens only when nothing is left, so if 1 server of 20 still passes, all the traffic goes to that one. A limit on removal is stronger. Envoy&#39;s outlier detection has a default limit on <a href="https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/outlier_detection.proto">ejection, 10% of a cluster</a>. And fail open also sends requests to a server that really is broken, as the program below shows.</p>
+<h3 id="grey-failure">Grey failure</h3>
+<p>A <strong>grey failure</strong> is a part that is partly working: a link that drops a few packets, a disk that has become ten times slower, a server that answers <code>/health</code> while one kind of request fails. A crash is easy by comparison. A <a href="https://www.microsoft.com/en-us/research/wp-content/uploads/2017/06/paper-1.pdf">2017 paper from Microsoft</a> argues that such failures lie behind most cloud incidents, and names their key feature <strong>differential observability</strong>: the failure detector sees health while applications suffer. In its words, gray failure is when at least one application finds the system unhealthy, but the observer finds it healthy.</p>
+<p>The paper&#39;s examples are worth knowing.</p>
+<ul>
+<li><strong>The check takes another path.</strong> A virtual machine&#39;s network was broken, but its heartbeat travelled through a local agent that still worked. Nothing recovered until a user complained.</li>
+<li><strong>More redundancy hurts.</strong> If each request fans out to many back ends that pass through several core switches, one switch that silently drops packets touches almost every request. More switches mean a greater chance that one of them is sick.</li>
+<li><strong>Recovery that harms.</strong> A storage server short of capacity was not detected as such, so it kept receiving writes, crashed, restarted and received more. Removing it at last increased pressure on the others.</li>
+</ul>
+<p>The defence is to measure what users experience: error rates and latency of real requests, per server, from the client side. That is <a href="../proxies-load-balancers/#passive-checks">passive checking</a> and outlier detection, beside active checks and never instead of them, since an idle standby gets no real traffic to judge.</p>
+<h2 id="finding-the-new-primary">Finding the new primary</h2>
+<p>After promotion, every client must learn where writes go now.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>How clients are redirected</th>
+<th>Catch</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DNS</td>
+<td>The name points to the new address</td>
+<td>Cached answers, open connections</td>
+</tr>
+<tr>
+<td>Virtual IP</td>
+<td>The address moves to the new machine</td>
+<td>Usually one network segment</td>
+</tr>
+<tr>
+<td>Proxy</td>
+<td>The proxy changes its backend</td>
+<td>The proxy needs its own redundancy</td>
+</tr>
+<tr>
+<td>Client list</td>
+<td>The client tries each host</td>
+<td>Every client must be configured</td>
+</tr>
+</tbody></table></div>
+<p><strong>DNS</strong> is simple and works across data centres. It is slowed by the <a href="../dns/#dns-failover-and-its-limits">TTL and by clients that ignore it</a>. Amazon advises a Java virtual machine that talks to RDS to cache names for <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html">no more than 60 seconds</a>.</p>
+<p>A <strong>virtual IP</strong> is an address that is not tied to one machine. The standby takes it over, and clients keep using the same number, as with <a href="../proxies-load-balancers/">VRRP</a> for a pair of balancers.</p>
+<p>A <strong>proxy</strong> in front of the database checks which node is primary and forwards to it. Patroni, a tool that manages PostgreSQL failover, offers an HTTP endpoint <code>/primary</code> that returns <a href="https://patroni.github.io/latest/rest_api.html">200 only on the node that is primary and holds the leader lock</a>, so a balancer&#39;s health check can do the routing.</p>
+<p>A <strong>client list</strong> puts the choice in the driver. PostgreSQL&#39;s client library accepts several hosts and, with <a href="https://www.postgresql.org/docs/18/libpq-connect.html"><code>target_session_attrs=read-write</code></a>, keeps only a server that accepts writes. You will try it below.</p>
+<p>All four have the same gap: <strong>connections that already exist</strong>. A TCP connection to a machine that lost power receives no error, only silence. A query on it can wait a very long time. Set a timeout on every query, give pooled connections a <a href="../connections-timeouts/">maximum lifetime</a>, and consider TCP settings such as keepalives and <code>tcp_user_timeout</code>, which <a href="https://www.postgresql.org/docs/18/libpq-connect.html">limits how long sent data may stay unacknowledged</a> where the operating system supports it.</p>
+<h2 id="after-the-failover-and-before-the-next-one">After the failover, and before the next one</h2>
+<h3 id="failback">Failback</h3>
+<p>A failover leaves you with one server. PostgreSQL&#39;s documentation calls this a <a href="https://www.postgresql.org/docs/18/warm-standby-failover.html">degenerate state</a>: until a new standby exists, the next fault is an outage. Rebuilding it is urgent.</p>
+<p><strong>Failback</strong> is returning the role to the original machine. It is not urgent, and it should not be automatic. The old primary comes back with data that may have diverged, so it must rejoin as a standby, for PostgreSQL by a fresh copy or <a href="../replication/#bringing-the-old-primary-back-with-pg-rewind"><code>pg_rewind</code></a>, and catch up first. Switching back is another interruption, so do it at a quiet hour, if at all. A system that fails back by itself to a machine with an intermittent fault will move back and forth for as long as the fault lasts.</p>
+<h3 id="maintenance">Maintenance</h3>
+<p>Most interruptions that you can plan should not be outages. A <strong>switchover</strong> is a failover that you start on purpose while the old primary is healthy: stop new writes, wait for the standby to catch up, then swap. Nothing is lost. For stateless servers, upgrade one at a time and <a href="../proxies-load-balancers/#draining">drain</a> each first. Google calls a server in this state a <strong>lame duck</strong>: it <a href="https://sre.google/sre-book/load-balancing-datacenter/">can still serve, but asks clients to stop sending requests</a>.</p>
+<p>During maintenance you have one spare fewer. Tell the failover tool what you are doing, or it will treat your restart as a fault. Patroni has a <a href="https://patroni.github.io/latest/pause.html">pause mode</a> in which it does not promote replicas on its own. Remember to turn it off: a paused cluster has no automatic failover.</p>
+<h3 id="drills">Drills</h3>
+<p>A failover path that has not run recently is a guess. Passwords change, a standby falls behind, a new service is given only the primary&#39;s address. PostgreSQL&#39;s documentation says <a href="https://www.postgresql.org/docs/18/warm-standby-failover.html">regular switching from primary to standby is useful</a>, both for maintenance and as a test of the mechanism. Google runs <a href="https://sre.google/sre-book/being-on-call/">a yearly company-wide disaster recovery event, DiRT</a>.</p>
+<p>A good drill has a written aim, a time when the team is awake, a way to stop, and a measurement. Start with a planned switchover. Then kill a process. Then do the harder thing and make a server silent or slow, since that is what grey failures look like.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="a-fleet-and-its-health-checks">A fleet and its health checks</h3>
+<p>This program starts a fake database and four web servers. Each server has two pages: <code>/home</code> needs no database, <code>/orders</code> does. The balancer checks every server once with one policy and then sends 20 requests to each page. Save it as <code>fleet.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Four web servers, one database, and three kinds of health check.&quot;&quot;&quot;
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DB_PORT = 8901
+SERVER_PORTS = [8902, 8903, 8904, 8905]
+db = {&quot;down&quot;: False}
+faults = {}                      # port -&gt; &quot;disk full&quot; or &quot;bad config&quot;
+
+
+class Quiet(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status):
+        self.send_response(status)
+        self.send_header(&quot;Content-Length&quot;, &quot;0&quot;)
+        self.end_headers()
+
+
+def get(port, path):
+    &quot;&quot;&quot;Return the status code of one request.&quot;&quot;&quot;
+    url = f&quot;http://127.0.0.1:{port}{path}&quot;
+    try:
+        with urllib.request.urlopen(url, timeout=2) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+
+
+class Database(Quiet):
+    def do_GET(self):
+        self.reply(503 if db[&quot;down&quot;] else 200)
+
+
+class Server(Quiet):
+    def do_GET(self):
+        fault = faults.get(self.server.server_port)
+        disk_ok = fault != &quot;disk full&quot;
+        if self.path == &quot;/check/shallow&quot;:      # the process answers
+            ok = True
+        elif self.path == &quot;/check/local&quot;:      # my own parts work
+            ok = disk_ok
+        elif self.path == &quot;/check/deep&quot;:       # and the database
+            ok = disk_ok and get(DB_PORT, &quot;/ping&quot;) == 200
+        elif self.path == &quot;/home&quot;:             # needs no database
+            ok = disk_ok
+        else:                                  # /orders
+            ok = (disk_ok and fault != &quot;bad config&quot;
+                  and get(DB_PORT, &quot;/query&quot;) == 200)
+        self.reply(200 if ok else 500)
+
+
+def start(port, handler):
+    server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def run(check, fail_open):
+    &quot;&quot;&quot;Check every server once, then send 20 requests to each page.&quot;&quot;&quot;
+    healthy = [p for p in SERVER_PORTS
+               if get(p, f&quot;/check/{check}&quot;) == 200]
+    targets = healthy or (SERVER_PORTS if fail_open else [])
+    result = [f&quot;{len(healthy)} healthy&quot;]
+    for page in (&quot;/home&quot;, &quot;/orders&quot;):
+        good = 0
+        for i in range(20):
+            if targets:           # otherwise the balancer says 503
+                good += get(targets[i % len(targets)], page) == 200
+        result.append(f&quot;{page[1:]} {good:2}/20&quot;)
+    return &quot;   &quot;.join(result)
+
+
+start(DB_PORT, Database)
+for port in SERVER_PORTS:
+    start(port, Server)
+
+scenarios = [
+    (&quot;database down&quot;, True, {}),
+    (&quot;disk full on one server&quot;, False, {8903: &quot;disk full&quot;}),
+    (&quot;database down + disk full&quot;, True, {8903: &quot;disk full&quot;}),
+    (&quot;bad config on one server&quot;, False, {8905: &quot;bad config&quot;}),
+]
+policies = [(&quot;shallow&quot;, False), (&quot;local&quot;, False),
+            (&quot;deep&quot;, False), (&quot;deep&quot;, True)]
+for title, db_down, bad in scenarios:
+    db[&quot;down&quot;] = db_down
+    faults.clear()
+    faults.update(bad)
+    print(title)
+    for check, fail_open in policies:
+        name = check + (&quot; + fail open&quot; if fail_open else &quot;&quot;)
+        print(f&quot;  {name:17}{run(check, fail_open)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>database down
+  shallow          4 healthy   home 20/20   orders  0/20
+  local            4 healthy   home 20/20   orders  0/20
+  deep             0 healthy   home  0/20   orders  0/20
+  deep + fail open 0 healthy   home 20/20   orders  0/20
+disk full on one server
+  shallow          4 healthy   home 15/20   orders 15/20
+  local            3 healthy   home 20/20   orders 20/20
+  deep             3 healthy   home 20/20   orders 20/20
+  deep + fail open 3 healthy   home 20/20   orders 20/20
+database down + disk full
+  shallow          4 healthy   home 15/20   orders  0/20
+  local            3 healthy   home 20/20   orders  0/20
+  deep             0 healthy   home  0/20   orders  0/20
+  deep + fail open 0 healthy   home 15/20   orders  0/20
+bad config on one server
+  shallow          4 healthy   home 20/20   orders 15/20
+  local            4 healthy   home 20/20   orders 15/20
+  deep             4 healthy   home 20/20   orders 15/20
+  deep + fail open 4 healthy   home 20/20   orders 15/20</code></pre></figure>
+<ol>
+<li><strong>Database down.</strong> No policy can save <code>/orders</code>. The deep check also destroys <code>/home</code>, which never needed the database. Fail open undoes that damage.</li>
+<li><strong>Disk full on one server.</strong> The shallow check keeps sending it a quarter of the traffic. Local and deep checks remove it.</li>
+<li><strong>Both at once.</strong> Fail open now sends traffic to the broken server too, so <code>/home</code> loses 5 requests. Only the local check gets everything that can be got.</li>
+<li><strong>Bad configuration.</strong> Every check passes, even the deep one: it pings the database, and the fault is in the path that real orders take. This is a grey failure. Exercise 3 catches it.</li>
+</ol>
+<h3 id="measuring-a-failover">Measuring a failover</h3>
+<p>The second program runs a primary and a standby as two real processes. A monitor checks the primary, and a client writes continuously. Then the primary <strong>freezes</strong>: it accepts connections and answers nothing until it wakes, like a machine in a very long pause. Promotion takes half a second here, to stand for replay. Two monitors are compared. The eager one checks every 0.2 s and needs 2 failures. The patient one checks every second and needs 3. Save it as <code>timeline.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Measure a failover between two real processes.&quot;&quot;&quot;
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PRIMARY, STANDBY = 8911, 8912
+REPLAY = 0.5             # seconds a standby needs before it can write
+
+
+def node(port, role):
+    &quot;&quot;&quot;One database-like server, run as its own process.&quot;&quot;&quot;
+    state = {&quot;role&quot;: role, &quot;epoch&quot;: 1, &quot;frozen_until&quot;: 0.0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path, _, value = self.path.partition(&quot;?&quot;)
+            if path == &quot;/freeze&quot;:
+                wake = time.monotonic() + float(value)
+                state[&quot;frozen_until&quot;] = wake
+            else:                      # a frozen process answers late
+                time.sleep(max(0, state[&quot;frozen_until&quot;]
+                               - time.monotonic()))
+            if path == &quot;/promote&quot;:
+                time.sleep(REPLAY)
+                state.update(role=&quot;primary&quot;, epoch=int(value))
+            ok = path != &quot;/write&quot; or state[&quot;role&quot;] == &quot;primary&quot;
+            body = json.dumps(state).encode()
+            try:
+                self.send_response(200 if ok else 503)
+                self.send_header(&quot;Content-Length&quot;, str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                pass                    # the caller stopped waiting
+            if path == &quot;/quit&quot;:
+                os._exit(0)
+
+    ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), Handler).serve_forever()
+
+
+def ask(port, path, timeout):
+    &quot;&quot;&quot;Return the node's state, or None if no good answer came.&quot;&quot;&quot;
+    try:
+        url = f&quot;http://127.0.0.1:{port}{path}&quot;
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return json.load(response)
+    except OSError:
+        return None
+
+
+def experiment(freeze, interval, timeout, fall):
+    pairs = ((PRIMARY, &quot;primary&quot;), (STANDBY, &quot;standby&quot;))
+    nodes = [subprocess.Popen([sys.executable, __file__, str(p), r])
+             for p, r in pairs]
+    for port in (PRIMARY, STANDBY):
+        while ask(port, &quot;/health&quot;, 1) is None:
+            time.sleep(0.05)
+    target = {&quot;port&quot;: PRIMARY}          # where the clients are sent
+    events, writes = {}, []
+    stop = threading.Event()
+
+    def monitor():
+        failures = 0
+        while not stop.wait(interval):
+            if target[&quot;port&quot;] != PRIMARY:
+                continue
+            if ask(PRIMARY, &quot;/health&quot;, timeout):
+                failures = 0
+                continue
+            failures += 1
+            if failures == fall:
+                events[&quot;detected&quot;] = time.monotonic()
+                ask(STANDBY, &quot;/promote?2&quot;, 5)
+                events[&quot;promoted&quot;] = time.monotonic()
+                target[&quot;port&quot;] = STANDBY
+
+    def client():
+        while not stop.wait(0.05):
+            sent = time.monotonic()
+            ok = ask(target[&quot;port&quot;], &quot;/write&quot;, 0.3) is not None
+            writes.append((sent, time.monotonic(), ok))
+
+    threads = [threading.Thread(target=f) for f in (monitor, client)]
+    for thread in threads:
+        thread.start()
+    time.sleep(1)
+    fault = time.monotonic()
+    ask(PRIMARY, f&quot;/freeze?{freeze}&quot;, 1)
+    time.sleep(8)
+    stop.set()
+    for thread in threads:
+        thread.join()
+
+    lost = [w for w in writes if w[1] &gt; fault and not w[2]]
+    last_bad = max((w[1] for w in lost), default=fault)
+    back = min(w[1] for w in writes if w[2] and w[1] &gt; last_bad)
+    for name in (&quot;detected&quot;, &quot;promoted&quot;):
+        if name in events:
+            print(f&quot;  {name:9} after {events[name] - fault:4.1f} s&quot;)
+        else:
+            print(f&quot;  {name:9} never&quot;)
+    print(f&quot;  writes work again after {back - fault:4.1f} s,&quot;
+          f&quot; {len(lost)} failed&quot;)
+    if events:
+        time.sleep(max(0, fault + freeze - time.monotonic()))
+        for port in (PRIMARY, STANDBY):
+            s = ask(port, &quot;/health&quot;, 2)
+            if s:
+                print(f&quot;  node {port} says: {s['role']},&quot;
+                      f&quot; epoch {s['epoch']}&quot;)
+    for port in (PRIMARY, STANDBY):
+        ask(port, &quot;/quit&quot;, 40)
+    for process in nodes:
+        process.wait(timeout=40)
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) &gt; 1:
+        node(int(sys.argv[1]), sys.argv[2])
+    fast = {&quot;interval&quot;: 0.2, &quot;timeout&quot;: 0.2, &quot;fall&quot;: 2}
+    slow = {&quot;interval&quot;: 1.0, &quot;timeout&quot;: 1.0, &quot;fall&quot;: 3}
+    for title, freeze in ((&quot;primary freezes for 10 s&quot;, 10),
+                          (&quot;primary pauses for 1.5 s&quot;, 1.5)):
+        for name, settings in ((&quot;eager&quot;, fast), (&quot;patient&quot;, slow)):
+            print(f&quot;{title}, {name} monitor&quot;)
+            experiment(freeze, **settings)</code></pre></figure>
+<p>The run takes under a minute. The times vary between runs and machines, by up to about a second:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>primary freezes for 10 s, eager monitor
+  detected  after  0.7 s
+  promoted  after  1.2 s
+  writes work again after  1.5 s, 4 failed
+  node 8911 says: primary, epoch 1
+  node 8912 says: primary, epoch 2
+primary freezes for 10 s, patient monitor
+  detected  after  5.1 s
+  promoted  after  5.6 s
+  writes work again after  5.7 s, 15 failed
+  node 8911 says: primary, epoch 1
+  node 8912 says: primary, epoch 2
+primary pauses for 1.5 s, eager monitor
+  detected  after  0.7 s
+  promoted  after  1.2 s
+  writes work again after  1.5 s, 4 failed
+  node 8911 says: primary, epoch 1
+  node 8912 says: primary, epoch 2
+primary pauses for 1.5 s, patient monitor
+  detected  never
+  promoted  never
+  writes work again after  1.5 s, 4 failed</code></pre></figure>
+<p>Note four things.</p>
+<ul>
+<li><strong>Detection dominates.</strong> Promotion costs 0.5 s in every case. The settings decide whether the outage is 1.5 s or 5.7 s.</li>
+<li><strong>The eager monitor gains nothing on a short pause.</strong> It restored writes no sooner than waiting did, and replaced a healthy primary to do it. In a real database that means possible lost writes, a cold cache and a standby to rebuild.</li>
+<li><strong>The patient monitor rode the pause out</strong> and paid for it in the other scenario.</li>
+<li><strong>Two primaries.</strong> The old node woke up and still says <code>primary</code>. It does not know it was replaced. Only the client&#39;s target changed. Any client with the old address would write to it. That is <a href="../replication/#split-brain">split brain</a>, and the epoch helps only if whatever accepts writes <a href="../coordination-locks/">checks it</a>.</li>
+</ul>
+<p>The program has one monitor, so a fault on the monitor&#39;s own network would look like a dead primary. Real tools get agreement from several places.</p>
+<h3 id="connection-strings-and-two-postgresql-servers">Connection strings and two PostgreSQL servers</h3>
+<p>You need Docker. These commands run a primary on port 5433 and a standby on port 5434 inside one throwaway container, which keeps networking out of the way:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name ha-demo postgres:18 sleep infinity
+docker exec -u postgres ha-demo bash -c '
+  export PATH=/usr/lib/postgresql/18/bin:$PATH
+  initdb -D /tmp/a &gt;/dev/null
+  pg_ctl -D /tmp/a -o &quot;-p 5433&quot; -l /tmp/a.log start
+  pg_basebackup -p 5433 -D /tmp/b -R
+  pg_ctl -D /tmp/b -o &quot;-p 5434&quot; -l /tmp/b.log start'</code></pre></figure>
+<p>Now ask for any server that accepts writes. The query prints the port it reached and whether that server is a standby:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec -u postgres ha-demo psql \
+  &quot;host=localhost,localhost port=5433,5434 \
+   target_session_attrs=read-write connect_timeout=2&quot; \
+  -Atc &quot;SELECT inet_server_port(), pg_is_in_recovery()&quot;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>5433|f</code></pre></figure>
+<p>Stop the primary, promote the standby, and run the same <code>psql</code> command again. The string does not change:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec -u postgres ha-demo bash -c '
+  export PATH=/usr/lib/postgresql/18/bin:$PATH
+  pg_ctl -D /tmp/a stop -m immediate
+  pg_ctl -D /tmp/b promote'</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>5434|f</code></pre></figure>
+<p>Now do the dangerous thing: start the old primary again, as a careless reboot would, then repeat the <code>psql</code> command:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec -u postgres ha-demo bash -c '
+  export PATH=/usr/lib/postgresql/18/bin:$PATH
+  pg_ctl -D /tmp/a -o &quot;-p 5433&quot; -l /tmp/a.log start'</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>5433|f</code></pre></figure>
+<p>The client went back to the old primary. It is first in the list and it accepts writes, which is all that was asked. A connection string <strong>finds</strong> a writable server. It cannot know which writable server is the right one, so fencing has to stop this.</p>
+<p>Note <code>connect_timeout</code>. It <a href="https://www.postgresql.org/docs/18/libpq-connect.html">applies separately to each host</a>, and when unset the library waits indefinitely, so a silent first host can stall every new connection. Remove the container with <code>docker rm -f ha-demo</code>.</p>
+<h2 id="worked-example-what-can-a-payment-service-promise">Worked example: what can a payment service promise?</h2>
+<p>A payment service has 6 stateless servers in three zones and a PostgreSQL primary with a standby in a second zone. The business asks for 99.99%, about 52.6 minutes a year. Assume, as example figures, 4 faults of the database primary a year, an automatic failover of 60 seconds and an hour for a repair by hand. Save this as <code>budget.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Yearly downtime of one service under different failover quality.&quot;&quot;&quot;
+FAULTS = 4               # faults of the active part, per year
+MANUAL = 60 * 60         # seconds to repair it by hand
+AUTO = 60                # seconds for a failover that works
+BUDGET = 0.0001 * 365 * 24 * 60     # 99.99%, in minutes
+
+
+def downtime_minutes(coverage, false_alarms=0):
+    &quot;&quot;&quot;coverage: share of faults that the failover really handles.&quot;&quot;&quot;
+    per_fault = coverage * AUTO + (1 - coverage) * MANUAL
+    return (FAULTS * per_fault + false_alarms * AUTO) / 60
+
+
+print(f&quot;budget for 99.99%: {BUDGET:.1f} minutes a year&quot;)
+rows = [
+    (&quot;no standby, repair by hand&quot;, 0.0, 0),
+    (&quot;failover works every time&quot;, 1.0, 0),
+    (&quot;works 9 times in 10&quot;, 0.9, 0),
+    (&quot;never tested: works 1 in 2&quot;, 0.5, 0),
+    (&quot;9 in 10, plus 6 false alarms&quot;, 0.9, 6),
+]
+for name, coverage, false_alarms in rows:
+    minutes = downtime_minutes(coverage, false_alarms)
+    verdict = &quot;within&quot; if minutes &lt;= BUDGET else &quot;over&quot;
+    print(f&quot;{name:30}{minutes:7.1f} min  {verdict}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>budget for 99.99%: 52.6 minutes a year
+no standby, repair by hand      240.0 min  over
+failover works every time         4.0 min  within
+works 9 times in 10              27.6 min  within
+never tested: works 1 in 2      122.0 min  over
+9 in 10, plus 6 false alarms     33.6 min  within</code></pre></figure>
+<p>Now decide, piece by piece.</p>
+<p><strong>The web servers.</strong> Six across three zones, sized so that four carry the peak, which covers a lost zone. Local health checks every 5 s with 2 failures to remove and 3 to return: removal in about 10 s. They are cheap to remove and return, so eager is fine.</p>
+<p><strong>The health check.</strong> It tests the process and the disk. It does not query the database, or ask whether the connection pool has room: a stalled database fills the pool on every server at once. A database alarm goes to the on-call engineer instead.</p>
+<p><strong>The database.</strong> Automatic failover with fencing, decided by three voters in three zones so that one cut link cannot cause it. Detection around 30 s, because a false alarm here is expensive.</p>
+<p><strong>The data.</strong> A synchronous standby, so that an acknowledged payment is not lost. The price is a slower commit, and if the only standby is down, writes stop. With money, that is usually the right side of <a href="../replication/#synchronous-or-asynchronous">the trade</a>. A third copy removes that dilemma and costs a server.</p>
+<p><strong>Redirection.</strong> Multi-host connection strings or a proxy, with a query timeout and a maximum connection lifetime.</p>
+<p><strong>The promise.</strong> The table says 99.99% is reachable only if coverage is high, and coverage is a number you only know from drills. Until the team has run monthly switchovers and a few hard kills, promising 99.95% (about 4.4 hours) is honest. The other faults, releases above all, also need room in the budget.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You pay</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Automatic failover</td>
+<td>Outages of seconds or minutes</td>
+<td>False alarms, split brain if unfenced</td>
+</tr>
+<tr>
+<td>Manual failover</td>
+<td>A person judges</td>
+<td>Outages of many minutes</td>
+</tr>
+<tr>
+<td>Eager detection</td>
+<td>Short outages</td>
+<td>Needless switches under load</td>
+</tr>
+<tr>
+<td>Deep checks</td>
+<td>Finds broken dependencies</td>
+<td>Can empty the fleet</td>
+</tr>
+<tr>
+<td>Synchronous standby</td>
+<td>No lost commits</td>
+<td>Slower writes, more copies needed</td>
+</tr>
+<tr>
+<td>Three zones</td>
+<td>Survives losing one</td>
+<td>Extra capacity, cross-zone traffic</td>
+</tr>
+</tbody></table></div>
+<p><strong>When is high availability not worth it?</strong> When the cost of an outage is lower than the cost of preventing it. An internal reporting tool used in office hours can be restored from a backup the next morning. A standby doubles the database bill, adds a failover system that must be understood and drilled, and can itself cause outages. A single well-monitored server with tested backups, a written restore procedure and a managed service&#39;s restart is a reasonable design for many products. A small team with automatic failover that it never tests can easily be less available than one with a single server.</p>
+<p>Ask three questions. What does one hour of downtime cost? How long would a restore take today, measured? Who will maintain and drill the failover? Note that high availability is not backup: it keeps the service running, and copies your mistakes faithfully. <a href="../disaster-recovery/">Disaster recovery</a> deals with getting data back.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Patroni and PostgreSQL.</strong> PostgreSQL <a href="https://www.postgresql.org/docs/18/warm-standby-failover.html">does not provide the software to detect a failed primary</a>, so tools add it. Patroni nodes keep a leader lock in a distributed store such as etcd. The lock has a <a href="https://patroni.github.io/latest/dynamic_configuration.html"><code>ttl</code> of 30 seconds by default, refreshed by a loop every 10 seconds</a>. By arithmetic, when a whole node dies the lock expires about 20 to 30 seconds later, and only then does the election start. If only PostgreSQL crashes while Patroni lives, <code>primary_start_timeout</code>, <a href="https://patroni.github.io/latest/dynamic_configuration.html">300 seconds by default</a>, gives the primary time to recover before a failover. A <a href="https://patroni.github.io/latest/watchdog.html">watchdog</a> can reset a machine whose Patroni has stopped responding, by default 5 seconds before the lock expires, which is fencing by hardware or kernel.</p>
+<p><strong>The failover system&#39;s own dependency.</strong> If a Patroni primary cannot update its lock, it <a href="https://patroni.github.io/latest/dcs_failsafe_mode.html">demotes PostgreSQL to read-only</a>, because it cannot tell a network split from a broken lock store. So an outage of the store can stop writes on a healthy database. The optional failsafe mode lets the primary continue if it can still reach every other member.</p>
+<p><strong>Kubernetes.</strong> By default a probe runs <a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">every 10 seconds, times out after 1 second and needs 3 failures</a>, so noticing takes some tens of seconds unless you change it.</p>
+<p><strong>Cloudflare, November 2020.</strong> A network switch failed <a href="https://blog.cloudflare.com/a-byzantine-failure-in-the-real-world/">partially for six minutes</a>: some protocols worked while traffic was dropped. The etcd cluster kept holding elections that blocked writes, and two database clusters, unable to report that their primary was healthy, promoted replicas automatically. A defect then required all replicas to be rebuilt, and one cluster needed a replica to perform well. The API and dashboard were affected for 6 hours and 33 minutes. A grey failure led to a failover that was not needed, and the cost was in recovery.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Counting a standby as availability.</strong> Without detection, redirection and practice, it is a spare tyre in a locked boot.</p>
+<p><strong>A health check that queries the shared database.</strong> One slow database removes every server.</p>
+<p><strong>Failover without fencing.</strong> The old primary returns and accepts writes.</p>
+<p><strong>A liveness probe that tests a dependency.</strong> The platform restarts healthy processes in a loop while the real fault is elsewhere.</p>
+<p><strong>No timeout on existing connections.</strong> The new primary is ready, and the application is still waiting for the old one.</p>
+<p><strong>Automatic failback.</strong> A flaky machine takes the role back and drops it again.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-fit-the-budget">1. Fit the budget</h3>
+<p>A service targets 99.95%. Its failover takes: detection 25 s, decision 5 s, promotion 40 s, redirection 60 s, recovery 50 s. How many such failovers fit in a year? Which single change helps most?</p>
+<details><summary>Solution</summary><p>99.95% allows 0.0005 × 525,600 = 262.8 minutes a year. One failover takes 25 + 5 + 40 + 60 + 50 = 180 s, or 3 minutes. So about 87 fit, and failover time is not the main risk for this target: one manual incident of two hours takes nearly half the budget. Among the phases, redirection is the largest, so a proxy or a multi-host connection string is the best single change. Testing coverage matters more than any of them.</p>
+</details><h3 id="2-read-the-settings">2. Read the settings</h3>
+<p>A balancer checks every 10 s, with a 5 s timeout, removes after 3 failures and returns after 5 successes. Checks start every 10 s. Estimate the time to remove a silent server and to take back a recovered one. What happens to a server that fails every second check?</p>
+<details><summary>Solution</summary><p>Removal: (3 − 1) × 10 + 5 = 25 s if a check starts right after the fault, up to 3 × 10 + 5 = 35 s if one has just passed. Return: the fifth success comes 40 to 50 s after recovery.</p>
+<p>A server that fails every second check never reaches 3 failures in a row, so it is never removed, although it fails half of its checks. Consecutive-count thresholds cannot see this. A rate over a window, or comparison with other servers, can.</p>
+</details><h3 id="3-catch-the-grey-failure">3. Catch the grey failure</h3>
+<p>Add to <code>fleet.py</code> a detector that compares servers: send 10 requests for <code>/orders</code> to each, and report servers whose failures exceed the median by more than 3. Predict its result for the bad configuration and for the database being down.</p>
+<details><summary>Solution</summary><p>Add <code>import statistics</code> at the top and this function, and call it after setting up the faults:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>def outliers(page):
+    failed = {p: sum(get(p, page) != 200 for _ in range(10))
+              for p in SERVER_PORTS}
+    typical = statistics.median(failed.values())
+    return [p for p in SERVER_PORTS if failed[p] &gt; typical + 3]</code></pre></figure>
+<p>For the bad configuration it returns <code>[8905]</code>: that server has 10 failures against a median of 0. With the database down it returns <code>[]</code>: everyone has 10 failures, so no server is unusual, and removing one would not help. This is why comparison is safer than a deep check. Its limit: if most servers are broken, the median is broken and the healthy ones look odd or go unnoticed. Cap how many may be removed.</p>
+</details><h3 id="4-ride-out-a-longer-pause">4. Ride out a longer pause</h3>
+<p>The patient monitor of <code>timeline.py</code> fails over for a 10 s freeze. Suppose pauses of up to 7 s are normal for your database and must not cause a failover. Change the settings, then say what you gave up.</p>
+<details><summary>Solution</summary><p>With <code>interval</code> 1, <code>timeout</code> 1 and <code>fall</code> 3, a freeze of 7 s still causes a failover: detection takes about 5 to 6 s. Set <code>fall</code> to 5 and detection needs 9 to 10 s, so the 7 s pause passes. In a run on one machine, writes then returned after about 7 s, with no failover.</p>
+<p>You gave up speed: a dead primary now takes about 10 s to detect, not about 5. Better still, find out why the database pauses for 7 s.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>High availability</strong> is redundancy plus everything between a fault and recovery: detect, decide, promote, redirect, recover.</li>
+<li><strong>Coverage</strong>, the share of faults the failover really handles, often matters more than speed. Only drills measure it.</li>
+<li>Copies help only if they fail separately. <strong>Shared fate</strong> includes dependencies, software and configuration.</li>
+<li>Fast <strong>detection</strong> causes false alarms, slow detection longer outages. Use <strong>hysteresis</strong>, and be quicker with stateless servers than with databases.</li>
+<li>A <strong>local</strong> health check removes broken servers. A <strong>deep</strong> check on a shared dependency can remove them all. <strong>Fail open</strong> and removal limits are safety nets.</li>
+<li><strong>Grey failures</strong> look healthy to the checker. Watch real requests and compare servers.</li>
+<li>Clients find a new primary through DNS, a virtual IP, a proxy or a host list, and none of these <strong>fences</strong> the old one.</li>
+</ul>
+<p>All this handles a part that fails. It does not help when the data itself is wrong or a whole site is gone, and the standby holds the same damage as the primary. How much data can you afford to lose, and how long may recovery take? That is <a href="../disaster-recovery/">disaster recovery</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can say what each layer's redundancy protects against and what it needs</li><li>I can break a failover into five phases and fit it into a yearly budget</li><li>I can estimate detection time from interval, timeout and threshold</li><li>I can explain why a deep check on a shared dependency can empty a fleet</li><li>I can give an example of a grey failure and a way to detect it</li><li>I can compare DNS, virtual IP, proxy and host list for redirection</li><li>I can explain why a connection string does not replace fencing</li><li>I can plan a failover drill and say when high availability is not worth it</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-doctor-on-call">A doctor on call</a></li><li><a href="#redundancy-at-every-layer">Redundancy at every layer</a></li><li><a href="#the-timeline-of-a-failover">The timeline of a failover</a></li><li><a href="#detecting-failure-fast-or-right">Detecting failure: fast or right</a></li><li><a href="#what-should-a-health-check-test">What should a health check test?</a></li><li><a href="#finding-the-new-primary">Finding the new primary</a></li><li><a href="#after-the-failover-and-before-the-next-one">After the failover, and before the next one</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-what-can-a-payment-service-promise">Worked example: what can a payment service promise?</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

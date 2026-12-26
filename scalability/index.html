@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scalability: Up and Out · System Design Academy</title>
+<meta name="description" content="Scalability fundamentals, Vertical vs horizontal scaling, Performance vs scalability, Amdahl's law. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Scalability: Up and Out">
+<meta property="og:description" content="Scalability fundamentals, Vertical vs horizontal scaling, Performance vs scalability, Amdahl's law. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/scalability/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/scalability/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Scalability: Up and Out","learningResourceType":"Chapter","teaches":["Scalability fundamentals","Vertical vs horizontal scaling","Performance vs scalability","Amdahl's law"],"url":"https://sanoy24.github.io/system-design-academy-site/scalability/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="scalability"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.5</span> Scalability: Up and Out</h1><p class="ch-meta"><span>Builds on <a href="../latency-throughput/">Latency, Throughput and Concurrency</a>, <a href="../requirements/">Requirements and Constraints</a></span></p></header>
+<div class="prose"><p>Exam results go online at 9:00. At 8:59 the site is fast. At 9:01 it shows a spinning circle, then an error. Nothing is broken: no disk has failed and nobody has released new code. The same program that answered one student in a blink cannot answer forty thousand.</p>
+<p>The school has money for better hardware. Should it buy one much larger server, or several ordinary ones? Would either have worked? And if ten servers are not enough, will twenty be?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>This chapter is about what happens to a system when the load grows, and what you can do about it.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Tell <strong>performance</strong> and <strong>scalability</strong> apart, and say which one a given problem is.</li>
+<li>Explain the two ways of adding capacity, and what each one needs from your program.</li>
+<li>Find the part that will stop your system from growing.</li>
+<li>Use <strong>Amdahl&#39;s law</strong> to work out how much faster extra workers can make a job, before you pay for them.</li>
+<li>Turn a traffic figure into a number of servers, and state what you assumed.</li>
+</ul>
+<p>You need <a href="../latency-throughput/">Latency, Throughput and Concurrency</a> and <a href="../requirements/">Requirements and Constraints</a>. As a reminder: <strong>throughput</strong> is the number of requests completed each second, <strong>latency</strong> is the time one request takes, and a non-functional requirement is a number with its conditions, such as &quot;95 of every 100 pages load in under 1 second while 600 requests arrive each second&quot;.</p>
+<h2 id="a-laundrette">A laundrette</h2>
+<p>A laundrette has one washing machine. A wash takes 40 minutes, and by Saturday noon there is a queue out of the door. The owner has two choices.</p>
+<ul>
+<li><strong>Buy a bigger machine.</strong> It takes four loads at once. A wash still takes 40 minutes, but four customers are served in that time.</li>
+<li><strong>Buy three more ordinary machines.</strong> Again, four loads at once. If one breaks, three still run. But now someone has to direct each customer to a free machine.</li>
+</ul>
+<p>Neither choice makes <em>your</em> washing finish sooner once it is in the drum. Both let more people be served per hour, so you spend less time in the queue.</p>
+<p>Then the owner adds a tenth machine and finds that nothing improves. All the machines take hot water from one boiler, and the boiler can fill only so many machines an hour. The extra machines stand waiting for water. Buying more of them is money spent on the wrong thing.</p>
+<p>The comparison stops being true in one important way. Two loads of washing have nothing to do with each other. Two requests to a computer system often do: they may want the last seat on the same bus, or one may need to read what the other just wrote. Keeping many machines in agreement is work of its own, and a laundrette never has to do it.</p>
+<h2 id="performance-is-not-scalability">Performance is not scalability</h2>
+<p><strong>Performance</strong> is how well a system does with the resources it has: how quickly it answers, and how many requests it completes, on this hardware.</p>
+<p><strong>Scalability</strong> is the ability to handle more load by adding resources, while still meeting the requirements. It is a statement about what <em>changes</em> when you add something.</p>
+<p><strong>Load</strong> is whatever puts pressure on the system, and you have to say which kind you mean: requests per second, users connected at once, or gigabytes of data stored. A system can cope well with one kind and badly with another. <strong>Capacity</strong> is the largest load it can handle while still meeting its requirements.</p>
+<p>The two ideas can move independently:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Scales well</th>
+<th>Scales badly</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Fast</strong></td>
+<td>Answers in 50 ms. Twice the servers handle twice the requests.</td>
+<td>Answers in 5 ms, but only one copy can run, so its limit is one machine.</td>
+</tr>
+<tr>
+<td><strong>Slow</strong></td>
+<td>Answers in 800 ms, and still does with a hundred times the servers and load.</td>
+<td>Answers in 800 ms, and more servers change nothing.</td>
+</tr>
+</tbody></table></div>
+<p>This tells you which problem you have. If <strong>one user on an idle system</strong> already waits too long, you have a performance problem: find where the time goes and make that shorter. More servers will not help, because the lonely request has nothing to share the work with. If one user is fine and the system becomes slow <strong>only when many arrive</strong>, requests are waiting their turn for something, and you have a capacity problem. Then either make each request need less of that thing, or add more of it.</p>
+<p>Making each request cheaper improves both. A query that takes 2 ms where it used to take 20 ms answers sooner, and also lets the database serve about ten times as many. That is why measuring and tuning usually comes before buying.</p>
+<h2 id="two-ways-to-add-capacity">Two ways to add capacity</h2>
+<h3 id="scaling-up">Scaling up</h3>
+<p><strong>Vertical scaling</strong>, or <strong>scaling up</strong>, means giving one machine more: more CPU cores, more memory, faster disks.</p>
+<p>Its great strength is that the program usually does not change. It still runs in one place, with one memory. There is nothing to coordinate.</p>
+<p>It has three limits.</p>
+<ul>
+<li><strong>The program must be able to use what you buy.</strong> From <a href="../inside-a-server/">Inside a Server</a>: a thread runs on one core at a time. A program that does all its work on one thread gains nothing from the other 63 cores. It needs several threads or processes, and they must not spend their time waiting for each other.</li>
+<li><strong>Machines stop getting bigger.</strong> There is a largest one you can buy or rent. You may be far from it today, but it is a wall, and the last steps before it tend to cost much more for what they add.</li>
+<li><strong>It is still one machine.</strong> When it stops, everything stops. Replacing it with a bigger one usually means a pause too.</li>
+</ul>
+<h3 id="scaling-out">Scaling out</h3>
+<p><strong>Horizontal scaling</strong>, or <strong>scaling out</strong>, means adding more machines that share the work.</p>
+<p>Something now has to decide which machine gets each request. That is a <strong>load balancer</strong>: a program or device that receives every request and passes it to one of several servers. It also sends each server a small test request at regular intervals, called a <strong>health check</strong>, and stops sending work to a server that fails it. A later chapter, <a href="../proxies-load-balancers/">Reverse Proxies and Load Balancers</a>, shows how they choose and how they fail.</p>
+<ol>
+<li>Every request goes to the load balancer, which is the only address users know.</li>
+<li>The load balancer picks one server, for example each in turn.</li>
+<li>That server does the work, asking the shared database for whatever must be remembered.</li>
+<li>The answer goes back the same way. The user cannot tell which server did the work.</li>
+</ol>
+<p>Adding a server is now a routine action: start it, and let the load balancer know. But it only works if any server can handle any request. That is what <strong>stateless</strong> servers from <a href="../what-is-system-design/">chapter 1.1</a> give you. If Server 1 keeps a student&#39;s login in its own memory, the next request may land on Server 2, which has never heard of that student.</p>
+<h3 id="side-by-side">Side by side</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Scale up</th>
+<th>Scale out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Change to the program</td>
+<td>Often none, if it already uses all cores</td>
+<td>Servers must be stateless, or share state carefully</td>
+</tr>
+<tr>
+<td>Upper limit</td>
+<td>The largest machine</td>
+<td>Set by whatever the machines share</td>
+</tr>
+<tr>
+<td>One machine fails</td>
+<td>Everything stops</td>
+<td>The others carry on, if they have room</td>
+</tr>
+<tr>
+<td>Adding capacity</td>
+<td>Usually a restart or a move</td>
+<td>Start another copy</td>
+</tr>
+<tr>
+<td>Things to run</td>
+<td>One machine</td>
+<td>Several machines and a load balancer</td>
+</tr>
+<tr>
+<td>Calls between parts</td>
+<td>Inside one machine, very fast</td>
+<td>Over a network, slower and able to fail</td>
+</tr>
+</tbody></table></div>
+<p>Neither is the grown-up choice. Real systems mix them: several application servers <em>out</em>, and one database <em>up</em>, is a very common shape, because copies of application code are easy and copies of data are hard.</p>
+<h2 id="watch-the-limit-move">Watch the limit move</h2>
+<p>The simulation has users, a load balancer, some servers and one database. Its numbers are chosen to be easy to follow, not measured from a real product:</p>
+<ul>
+<li>A <strong>1× server</strong> has 4 cores and finishes 100 requests a second. A 2× server finishes 200 and a 4× server 400.</li>
+<li>The <strong>database</strong> finishes 300 requests a second, whatever you put in front of it. Each request needs it once.</li>
+<li>A request that waits for nothing takes 50 ms: 40 ms on the server and 10 ms at the database.</li>
+<li>A line can hold one second&#39;s worth of work. A request that finds it full is turned away.</li>
+</ul>
+<p>One press of <strong>Step</strong> is one second of simulated time. Use Step and not Play for one exact story, because Play just keeps running seconds. <strong>Reset</strong> empties the lines and keeps your settings. Changing the number or size of servers also starts afresh. Predict each result before you press.</p>
+<ol>
+<li>Leave <strong>1</strong> server, <strong>1×</strong>, <strong>80</strong> requests a second. Press Step. All 80 are answered in 50 ms.</li>
+<li>Choose <strong>150</strong> and press Reset. Press Step three times. Watch the time for one request go to 550 ms, then 1,050 ms, and then see 50 requests turned away.</li>
+<li>Choose size <strong>2×</strong> and press Step. Then try <strong>2</strong> servers of size <strong>1×</strong> and press Step. Both ways answer all 150 in 50 ms.</li>
+<li>Choose <strong>350</strong>, with <strong>4</strong> servers of size <strong>1×</strong>. Press Step seven times. The servers have room for 400, yet only 300 are answered.</li>
+<li>Keep 350 and choose size <strong>4×</strong>. Press Step seven times again.</li>
+<li>Choose <strong>4</strong> servers, size <strong>1×</strong>, <strong>250</strong> requests. Press Step, then turn off <strong>Server 1</strong>, then press Step twice.</li>
+<li>Choose <strong>1</strong> server, size <strong>4×</strong>, <strong>250</strong> requests. Press Step, turn the server off, and press Step.</li>
+</ol>
+<p><viz-horizontal-scaling></viz-horizontal-scaling></p>
+<p><strong>Steps 1 to 3: capacity is not speed.</strong> Below the limit, the small server, the big one and the pair all take 50 ms. Extra capacity did not speed up any single request. What it removed was the waiting. Above the limit, the line grows first, so requests get slow, and only when it is full are they refused. Slowness is the early warning.</p>
+<p><strong>Steps 4 and 5: the shared part decides.</strong> With 350 arriving, the database completes 300 and the other 50 join its line, every second. Sixteen server cores or sixty-four, the answer is the same. The part that limits the whole system is called the <strong>bottleneck</strong>, and adding anything elsewhere does not help.</p>
+<p><strong>Step 6: spare capacity pays off.</strong> In the second when Server 1 stops, the load balancer has not noticed yet, so its 63 requests fail. Then the health check removes it, and three servers with room for 300 easily handle 250. In real systems the time to notice is often several seconds or more, because one missed check is not proof.</p>
+<p><strong>Step 7: one big server has no spare.</strong> It had plenty of room for 250. When it stopped, the room did not matter.</p>
+<p>The model is simpler than life in one way you should remember. Its requests arrive perfectly evenly, so a server at 99% has no line at all. Real requests bunch together, and as <a href="../latency-throughput/">chapter 1.4</a> showed, waiting climbs steeply well before a server is completely busy.</p>
+<h2 id="see-it-on-your-own-machine">See it on your own machine</h2>
+<p>This program imitates servers and a database with <code>sleep</code>, so it behaves in much the same way on any computer. Each request needs 40 ms of work on a server, then 10 ms at a database that handles one request at a time. Save it as <code>servers.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+OWN = 0.040      # seconds of work on the server itself
+SHARED = 0.010   # seconds at the database, one at a time
+REQUESTS = 200
+
+database = threading.Lock()
+
+def handle(number):
+    start = time.perf_counter()
+    time.sleep(OWN)                # many of these can happen at once
+    with database:                 # only one of these at a time
+        time.sleep(SHARED)
+    return time.perf_counter() - start
+
+print(&quot;servers  requests/s  average ms&quot;)
+for servers in (1, 2, 4, 8, 16):   # one request per server at once
+    start = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=servers) as pool:
+        times = list(pool.map(handle, range(REQUESTS)))
+    seconds = time.perf_counter() - start
+    rate = REQUESTS / seconds
+    average = 1000 * sum(times) / len(times)
+    print(f&quot;{servers:&gt;7}  {rate:10.0f}  {average:10.0f}&quot;)</code></pre></figure>
+<p><code>ThreadPoolExecutor</code> keeps a fixed number of threads and hands each the next request as soon as it is free, so each thread plays one server. A <code>Lock</code> can be held by one thread at a time, so the <code>with database:</code> block plays the shared part.</p>
+<p>On the machine used to write this chapter it printed the following. Your figures will differ a little, because <code>sleep</code> often lasts slightly longer than asked.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>servers  requests/s  average ms
+      1          20          51
+      2          39          51
+      4          77          51
+      8          93          84
+     16          93         165</code></pre></figure>
+<p>Read it in three stages.</p>
+<ul>
+<li>From 1 to 4 servers, throughput doubles each time and latency does not move. This is as good as scaling gets.</li>
+<li>At 8 servers you get 93 requests a second, not the 160 that doubling would give. The database needs 10 ms for each request, so it can never pass more than 100 a second.</li>
+<li>At 16 servers throughput does not change at all, and latency <strong>doubles</strong>. The new servers only add to the crowd waiting at the lock. <a href="../latency-throughput/">Little&#39;s law</a> agrees: 16 requests in progress divided by 93 completed per second is about 0.17 seconds each.</li>
+</ul>
+<p>You can put the ceiling in one line. With <code>n</code> servers, a request&#39;s own time <code>w</code> and shared time <code>q</code>, in seconds:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>throughput is at most  the smaller of  n / (w + q)  and  1 / q</code></pre></figure>
+<p>Here that is the smaller of <code>20 × n</code> and <code>100</code>. Change <code>SHARED</code> to 0.005 and the ceiling moves to 200. Change <code>OWN</code> to 0.020 and each request is quicker, but the ceiling stays at 100. To raise a ceiling, you must work on the shared part.</p>
+<h2 id="amdahl-s-law">Amdahl&#39;s law</h2>
+<p>The same idea applies to a single large job that you want to finish sooner by splitting it. Some of it can be split. Some of it cannot: reading the input file, or combining the results at the end.</p>
+<p>Suppose a fraction <code>s</code> of the job must be done by one worker alone. This is the <strong>serial fraction</strong>. The rest, <code>1 − s</code>, can be shared equally among <code>n</code> workers. If the job took 1 unit of time with one worker, it now takes <code>s + (1 − s) / n</code>. The <strong>speedup</strong>, which is how many times faster it finishes, is:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>speedup(n) = 1 / ( s + (1 − s) / n )</code></pre></figure>
+<p>This is <strong>Amdahl&#39;s law</strong>, named after the computer scientist <a href="https://en.wikipedia.org/wiki/Amdahl%27s_law">Gene Amdahl, who presented the argument in 1967</a>. Look at what happens as <code>n</code> grows very large: <code>(1 − s) / n</code> shrinks towards nothing, and the speedup approaches <code>1 / s</code>. A job that is 10% serial can never run more than 10 times faster, with any number of workers.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Serial fraction</th>
+<th>2 workers</th>
+<th>4 workers</th>
+<th>16 workers</th>
+<th>64 workers</th>
+<th>Limit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1%</td>
+<td>1.98</td>
+<td>3.88</td>
+<td>13.91</td>
+<td>39.26</td>
+<td>100</td>
+</tr>
+<tr>
+<td>5%</td>
+<td>1.90</td>
+<td>3.48</td>
+<td>9.14</td>
+<td>15.42</td>
+<td>20</td>
+</tr>
+<tr>
+<td>10%</td>
+<td>1.82</td>
+<td>3.08</td>
+<td>6.40</td>
+<td>8.77</td>
+<td>10</td>
+</tr>
+<tr>
+<td>25%</td>
+<td>1.60</td>
+<td>2.29</td>
+<td>3.37</td>
+<td>3.82</td>
+<td>4</td>
+</tr>
+</tbody></table></div>
+<p>Read the 5% row. Going from 16 to 64 workers costs four times as much and takes you from 9 times faster to 15.</p>
+<p>Check it against a real run. This job has 0.2 seconds that must happen first, and then 40 pieces of 0.02 seconds that can happen in any order, so a fifth of it is serial. Save it as <code>report.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import time
+from concurrent.futures import ThreadPoolExecutor
+
+def alone():                       # must be done first, by one worker
+    time.sleep(0.2)
+
+def piece(number):                 # 40 of these, in any order
+    time.sleep(0.02)
+
+def run(workers):
+    start = time.perf_counter()
+    alone()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(piece, range(40)))
+    return time.perf_counter() - start
+
+def amdahl(serial, workers):
+    return 1 / (serial + (1 - serial) / workers)
+
+one = run(1)
+print(&quot;workers  seconds  speedup  Amdahl&quot;)
+for n in (1, 2, 4, 8, 16, 40):
+    seconds = one if n == 1 else run(n)
+    speedup, predicted = one / seconds, amdahl(0.2, n)
+    print(f&quot;{n:&gt;7}  {seconds:7.2f}  {speedup:7.2f}  {predicted:6.2f}&quot;)</code></pre></figure>
+<p>On the same machine:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>workers  seconds  speedup  Amdahl
+      1     1.02     1.00    1.00
+      2     0.61     1.67    1.67
+      4     0.41     2.51    2.50
+      8     0.31     3.32    3.33
+     16     0.27     3.85    4.00
+     40     0.24     4.34    4.55</code></pre></figure>
+<p>The measurements follow the formula closely and then fall a little behind. With 16 workers, 40 pieces do not divide evenly: it takes three rounds, and in the last one half the workers have nothing to do. Starting threads costs something too. The formula is a <strong>best case</strong>.</p>
+<p>A warning about where to use it. Amdahl&#39;s law describes one job of fixed size. A web service handles a stream of separate requests, and its ceiling is better found the way <code>servers.py</code> did it, from the shared part. The lesson is the same in both: whatever cannot be shared out sets the limit.</p>
+<p>Real systems can do worse than either. If workers must keep informing each other of their changes, each new worker adds work for all the others, and throughput can <em>fall</em> as you add them. Neil Gunther&#39;s <a href="http://www.perfdynamics.com/Manifesto/USLscalability.html">Universal Scalability Law</a> extends Amdahl&#39;s formula with a term for exactly that.</p>
+<h2 id="worked-example-results-day">Worked example: results day</h2>
+<p>The school has 40,000 students. You are asked how many servers it needs.</p>
+<p><strong>Turn people into requests.</strong> Ask what a student does: assume three requests (sign in, open results, open one detail page), and that nearly all students do this in the first 10 minutes. That is 120,000 requests in 600 seconds, or 200 a second on average. They will not arrive evenly. Most will try in the first minutes, so assume the peak is three times the average: <strong>600 requests a second</strong>. Both assumptions are guesses. Write them down, so someone can challenge them.</p>
+<p><strong>Measure one server.</strong> Suppose a load test shows that one 4-core server tops out at 150 requests a second. Running it at its top means long lines, so plan to use at most 70% of that, which is 105 a second. Then 600 ÷ 105 = 5.7, so you need <strong>6 servers</strong>, and a seventh so that one can fail.</p>
+<p><strong>Check what they share.</strong> Suppose the database can do 900 queries a second and each request needs one. At 600 a second it is 67% busy. That is acceptable, with little to spare.</p>
+<p><strong>Now ask &quot;what if&quot;.</strong> The guess was low and 1,200 a second arrive. Fourteen servers would cope with that, and the site would still fail, because the database stops at 900. The fix is not more servers. Results do not change after 9:00, so each student&#39;s page could be prepared in advance and served as a saved copy, without asking the database each time. That is <strong>caching</strong>, and <a href="../caching-basics/">Part 4</a> is about it.</p>
+<p><strong>Would one big server do?</strong> If the program uses cores perfectly, 32 cores would top out at 8 × 150 = 1,200 a second, or 840 at 70%. That covers 600. It is simpler to run, and it is one machine on the one morning of the year when failure is most visible. Seven small servers, running for a few hours and then switched off, fit this problem better. For a site with steady, modest traffic all year, the single server with a standby might well win.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Let&#39;s Encrypt</strong>, which issues certificates for hundreds of millions of websites, runs its certificate authority against a single main database, to keep the system simple. By late 2020 the old database machine was averaging over 90% CPU. They scaled <strong>up</strong>, from 24 to 64 CPU cores with more memory and much faster disks. CPU use fell to about 25%, and the time for a median API request fell from about 90 ms to about 9 ms. They note that they may one day have to split the database, but that better hardware has let them avoid it so far. (<a href="https://letsencrypt.org/2021/01/21/next-gen-database-servers">Their write-up</a>)</p>
+<p>Latency improved there, although this chapter said that capacity is not speed. There is no contradiction. A machine at over 90% CPU makes requests wait, so removing the wait helps, and faster disks also shorten the work itself.</p>
+<p><strong>Figma</strong> reported that in 2020 it ran one database on the largest physical machine its cloud provider offered for it. There was no bigger step up to take. Over the following years it added caching and read-only copies, and split the data across a dozen databases by group of tables, and then began splitting single large tables across machines. (<a href="https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/">Their write-up</a>)</p>
+<p>Together they give a fair picture. Scaling up is cheap in engineering time and can carry you a long way. Scaling data out is a large project, so it pays to know how much room you have left before you need it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Adding servers before finding the bottleneck.</strong> If the database is at its limit, ten new application servers only send it more waiting requests. Measure which part is busy first.</p>
+<p><strong>Calling a slow system unscalable.</strong> If one request on an idle system takes 3 seconds, no number of servers will change that.</p>
+<p><strong>Quoting a capacity without a requirement.</strong> &quot;It handles 5,000 requests a second&quot; means little if half of them take 8 seconds. Capacity is the load you can carry <em>while meeting the target</em>.</p>
+<p><strong>Planning to run at 100%.</strong> Waiting grows sharply as a part nears full use, and a failed server hands its share to the others. Keep room for both.</p>
+<p><strong>Scaling out with state left behind.</strong> Logins in memory or uploads on a local disk work with one server and break with two.</p>
+<p><strong>Forgetting the new parts.</strong> A load balancer is another thing that can fail. If you add one to survive a server failure and run only one of it, you have moved the weak point. The next chapter is about finding these.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-name-the-problem">1. Name the problem</h3>
+<p>For each, is it performance or scalability? (a) A search takes 4 seconds even at 3 a.m. with one user. (b) Checkout takes 200 ms at night and 9 seconds at noon. (c) A nightly job took 1 hour with 1 million records and takes 30 hours with 10 million.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) Performance.</strong> There is no crowd to blame. Look inside the one request.</li>
+<li><strong>(b) Capacity, so scalability is the question.</strong> Something fills up at noon. Find it, then ask whether you can add more of it.</li>
+<li><strong>(c) Scalability, with load measured in data.</strong> Ten times the records took thirty times as long, so the work grows faster than the data. More machines would buy time, but the method itself needs attention.</li>
+</ul>
+</details><h3 id="2-predict-the-ceiling">2. Predict the ceiling</h3>
+<p>In <code>servers.py</code>, a request needs 90 ms on its server and 5 ms at the database. What is the highest throughput possible, and roughly how many servers reach it?</p>
+<details><summary>Solution</summary><p>The database allows 1 ÷ 0.005 = <strong>200 requests a second</strong>. One server completes 1 ÷ 0.095 ≈ 10.5 a second, so about 200 × 0.095 = <strong>19 servers</strong> reach the ceiling. In a real run you will fall a little short of both figures, because each sleep runs slightly long.</p>
+</details><h3 id="3-use-amdahl-s-law">3. Use Amdahl&#39;s law</h3>
+<p>A video processing job takes 100 minutes on one worker. Of that, 10 minutes must be done by one worker. How long does it take with 4 workers, and with 16? What is the shortest possible time?</p>
+<details><summary>Solution</summary><p>The serial part stays at 10 minutes and the other 90 are shared.</p>
+<ul>
+<li>4 workers: 10 + 90 ÷ 4 = <strong>32.5 minutes</strong>, a speedup of about 3.08.</li>
+<li>16 workers: 10 + 90 ÷ 16 = <strong>15.6 minutes</strong>, a speedup of 6.4.</li>
+<li>It can approach <strong>10 minutes</strong> and never beat it, a speedup of 10.</li>
+</ul>
+<p>If you had 10 videos, though, you could process them side by side on 10 workers, and finish 10 times as many per hour. Splitting separate jobs is far easier than splitting one.</p>
+</details><h3 id="4-size-a-service">4. Size a service</h3>
+<p>A service peaks at 2,000 requests a second. One server tops out at 250, and you plan to use at most 60%. You want to survive two servers failing at once. The database tops out at 2,500 queries a second, and each request makes two queries. What do you advise?</p>
+<details><summary>Solution</summary><p>Each server may carry 0.6 × 250 = 150 a second, so 2,000 needs 13.3, rounded up to <strong>14</strong>, plus 2 spares: <strong>16 servers</strong>.</p>
+<p>But the database would receive 2 × 2,000 = <strong>4,000 queries a second</strong>, and it stops at 2,500. The application tier is not the problem. Cut the queries first (can one query replace two? can answers be reused?), or add database capacity. With 16 servers and this database the site tops out at 1,250 requests a second.</p>
+</details><h3 id="5-break-the-ceiling">5. Break the ceiling</h3>
+<p>Change <code>servers.py</code> so that the program has two databases, and each request uses one of them according to its number. Predict the output before you run it. Then say what would be hard about this with real data.</p>
+<details><summary>Solution</summary><p>Replace the single lock with two, and pick one inside <code>handle</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>databases = [threading.Lock(), threading.Lock()]
+
+def handle(number):
+    start = time.perf_counter()
+    time.sleep(OWN)
+    with databases[number % 2]:
+        time.sleep(SHARED)
+    return time.perf_counter() - start</code></pre></figure>
+<p>Each lock still passes at most 100 a second, so together the limit is 200. With 8 servers you should see throughput not far below 8 × 20 = 160, and with 16 something somewhat under 200. The exact figures depend on your machine.</p>
+<p>With real data you cannot split by request number. A student&#39;s results have to be in the database you ask, so you must split by something like the student number, and keep the same rule everywhere. Questions about all students now need both databases. And if most requests want data from one side, that side fills while the other idles. This is <strong>sharding</strong>, covered in <a href="../partitioning-sharding/">Partitioning and Sharding</a>.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Performance</strong> is how well the system does with what it has. <strong>Scalability</strong> is how much more it can do when you add to it, while still meeting its requirements.</li>
+<li><strong>Scaling up</strong> gives one machine more. It is simple, has a ceiling, and leaves one point of failure.</li>
+<li><strong>Scaling out</strong> adds machines behind a <strong>load balancer</strong>. It can go much further and survive failures, but servers must be interchangeable.</li>
+<li>Below the limit, extra capacity does not make a request faster. It removes waiting.</li>
+<li>The <strong>bottleneck</strong> sets the capacity of the whole. Adding elsewhere changes nothing.</li>
+<li><strong>Amdahl&#39;s law</strong>: with a serial fraction <code>s</code>, a job can never be sped up more than <code>1 / s</code> times.</li>
+<li>Size from numbers, write down your assumptions, and leave room for peaks and failures.</li>
+</ul>
+<p>Several times in this chapter the argument for a second server was not load but failure. The next chapter, <a href="../reliability-basics/">Availability, Reliability and Fault Tolerance</a>, measures that: how much a spare is really worth, and when it is worth nothing.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can tell a performance problem from a capacity problem, and say how I would check which it is</li><li>I can explain scaling up and scaling out, with one limit of each</li><li>I can say why scaling out needs stateless servers</li><li>I can find the bottleneck in a system with shared parts, and predict what adding servers will do</li><li>I can work out a speedup with Amdahl's law and state its limit</li><li>I ran servers.py and explained why 16 servers were no better than 8</li><li>I can turn a number of users into requests per second and a number of servers, with my assumptions written down</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-laundrette">A laundrette</a></li><li><a href="#performance-is-not-scalability">Performance is not scalability</a></li><li><a href="#two-ways-to-add-capacity">Two ways to add capacity</a></li><li><a href="#watch-the-limit-move">Watch the limit move</a></li><li><a href="#see-it-on-your-own-machine">See it on your own machine</a></li><li><a href="#amdahl-s-law">Amdahl's law</a></li><li><a href="#worked-example-results-day">Worked example: results day</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -2,12 +2,13 @@
 import { bySlug } from '../curriculum/curriculum.js';
 import { briefs, briefById } from '../curriculum/briefs.js';
 import { h, icon, hidden, href, plural, toast } from './dom.js';
+import { go } from './routes.js';
 import { getState, update, persistent } from './progress.js';
 import { steps, decisionFields, newDesign, newId, filled, review, toMarkdown } from './design.js';
 import { buildBoard } from './board.js';
 
 const titleOf = d => d.title.trim() || 'Untitled design';
-const open = (id, step) => { location.hash = `#/design/${id}${step ? '/' + step : ''}`; };
+const open = (id, step) => go(`design/${id}${step ? '/' + step : ''}`);
 const read = slug => bySlug[slug]?.done && h('a', { href: href(slug) }, bySlug[slug].title);
 const storageNotice = () => !persistent && h('p', { class: 'notice' }, 'This browser is blocking storage or has no room left, so your work will be lost when you close the page. Download it from the Review step before you leave.');
 
@@ -38,7 +39,7 @@ export function renderDesigns(ctx) {
     const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
     mine.replaceChildren(storageNotice() || '', ...(list.length ? [h('section', { 'aria-labelledby': 'mine-title' }, h('h2', { id: 'mine-title' }, 'Your designs'),
       h('ul', { class: 'plain ws-list' }, list.map(([id, d]) => h('li', {},
-        h('div', {}, h('a', { href: `#/design/${id}` }, titleOf(d)), h('p', { class: 'aside' }, `Changed ${day.format(d.at)}. ${plural(d.nodes.length, 'component')}, ${plural(d.decisions.length, 'decision')}.`)),
+        h('div', {}, h('a', { href: href(`design/${id}`) }, titleOf(d)), h('p', { class: 'aside' }, `Changed ${day.format(d.at)}. ${plural(d.nodes.length, 'component')}, ${plural(d.decisions.length, 'decision')}.`)),
         h('button', { type: 'button', class: 'btn quiet', 'aria-label': `Delete ${titleOf(d)}`, onclick: () => {
           if (!confirm(`Delete "${titleOf(d)}"? This cannot be undone.`)) return;
           update(s => { delete s.designs[id]; });
@@ -62,7 +63,7 @@ export function renderDesigns(ctx) {
 export function renderDesign(id, ctx) {
   const { main, view } = ctx;
   let d = Object.hasOwn(getState().designs, id) ? getState().designs[id] : null;
-  if (!d) { toast('That design does not exist in this browser.'); location.replace('#/design'); return; }
+  if (!d) { toast('That design does not exist in this browser.'); go('design', true); return; }
   const brief = d.brief && briefById[d.brief];
 
   // ---- saving: shortly after the last change, and at once when leaving ----
@@ -91,7 +92,7 @@ export function renderDesign(id, ctx) {
   view.refresh = () => {
     const now = getState().designs[id];
     if (timer) return;
-    if (!now) { toast('This design was deleted.'); location.replace('#/design'); return; }
+    if (!now) { toast('This design was deleted.'); go('design', true); return; }
     if (now.at !== d.at) { d = now; title.value = d.title; rename(); show(step); }
   };
 
@@ -100,11 +101,11 @@ export function renderDesign(id, ctx) {
   title.value = d.title;
   const rename = () => { heading.textContent = titleOf(d); document.title = `${titleOf(d)} · System Design Academy`; };
   const heading = h('h1', { tabindex: '-1', class: 'vh' }, titleOf(d));
-  const tabs = steps.map(s => h('a', { href: `#/design/${id}/${s.id}` }, h('span', { class: 'mark' }), s.name));
+  const tabs = steps.map(s => h('a', { href: href(`design/${id}/${s.id}`) }, h('span', { class: 'mark' }), s.name));
   const marks = () => steps.forEach((s, i) => { const ok = filled(d, s); tabs[i].firstChild.replaceChildren(...(ok ? [icon('check'), hidden('filled in: ')] : [])); });
   const body = h('div', { class: 'ws-body' });
   main.replaceChildren(h('div', { class: 'ws' },
-    h('header', {}, h('p', { class: 'ch-part' }, h('a', { href: '#/design' }, 'All designs')), heading, h('div', { class: 'ws-top' }, title, status), warn,
+    h('header', {}, h('p', { class: 'ch-part' }, h('a', { href: href('design') }, 'All designs')), heading, h('div', { class: 'ws-top' }, title, status), warn,
       briefBox = brief && h('details', { class: 'ws-brief', open: true }, h('summary', {}, icon('chevron'), 'The problem'), h('div', {},
         h('p', { class: 'ws-ask' }, brief.ask),
         h('div', { class: 'ws-cols' }, h('div', {}, h('h2', {}, 'What you are told'), h('ul', {}, brief.facts.map(f => h('li', {}, f)))),
@@ -148,7 +149,7 @@ export function renderDesign(id, ctx) {
   function findings() {
     const all = review(d), drawn = all.filter(f => f.ids.length || f.step === 'diagram'), rest = all.filter(f => !drawn.includes(f));
     const part = (name, items) => items.length > 0 && h('section', {}, h('h3', {}, name), h('ul', { class: 'plain ws-findings' }, items.map(f => h('li', {}, h('h4', {}, f.title), h('p', {}, f.text),
-      h('p', { class: 'ws-links' }, h('a', { href: `#/design/${id}/${f.ids.length ? 'diagram' : f.step}`, onclick: () => { focusOn = f.ids[0] ?? null; } }, f.ids.length ? 'Show it in the diagram' : 'Go to that step'),
+      h('p', { class: 'ws-links' }, h('a', { href: href(`design/${id}/${f.ids.length ? 'diagram' : f.step}`), onclick: () => { focusOn = f.ids[0] ?? null; } }, f.ids.length ? 'Show it in the diagram' : 'Go to that step'),
         read(f.read) && h('span', {}, 'Read: ', read(f.read)))))));
     const download = () => {
       const url = URL.createObjectURL(new Blob([toMarkdown(d, brief)], { type: 'text/markdown' }));
@@ -171,7 +172,7 @@ export function renderDesign(id, ctx) {
     const next = steps[i + 1];
     body.replaceChildren(h('h2', { tabindex: '-1', class: board ? 'vh' : 'ws-h2' }, s.name),
       ...(board ? [board.root] : s.id === 'decisions' ? decisions() : s.id === 'review' ? findings() : s.fields.map(([k, label, hint]) => box(label, hint, d.notes[k], v => { d.notes[k] = v; }))),
-      next ? h('p', { class: 'actions ws-next' }, h('a', { class: 'btn', href: `#/design/${id}/${next.id}` }, `Next: ${next.name}`)) : '');
+      next ? h('p', { class: 'actions ws-next' }, h('a', { class: 'btn', href: href(`design/${id}/${next.id}`) }, `Next: ${next.name}`)) : '');
     if (board) { board.shown(); if (briefBox) briefBox.open = false; } // the diagram needs the height
     marks();
     tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });

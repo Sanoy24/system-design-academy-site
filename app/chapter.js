@@ -1,6 +1,7 @@
 // Chapter page: header, Markdown body, special blocks, contents list, finish button.
 import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, icon, href, toast, slugify } from './dom.js';
+import { BASE, address } from './routes.js';
 import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
 import { parseQuiz, quizBlock } from './quiz.js';
@@ -80,6 +81,7 @@ export function dress(root, c) {
   }
   for (const t of root.querySelectorAll('table')) { const box = h('div', { class: 'table', tabindex: '0', role: 'region', 'aria-label': 'Table' }); t.replaceWith(box); box.append(t); }
   for (const a of root.querySelectorAll('a[href^="http"]')) { a.target = '_blank'; a.rel = 'noopener'; }
+  for (const a of root.querySelectorAll('a[href^="#/"]')) a.href = address(a.getAttribute('href').slice(2));
 }
 
 function quiz(pre, c, marked) {
@@ -177,12 +179,14 @@ export async function renderChapter(c, ctx) {
   const status = statusOf(c, state);
   if (status === 'unwritten') { main.replaceChildren(unwritten(c, state)); return; }
   const opened = state.chapters[c.slug];
-  if (status === 'locked' && !opened) { main.replaceChildren(locked(c, state, () => { updateChapter(c.slug, () => {}); renderChapter(c, ctx).then(() => main.querySelector('h1').focus({ preventScroll: true })); scrollTo(0, 0); })); return; }
+  // Somebody who comes straight here, from a search engine or a link, came for this chapter: show it.
+  if (status === 'locked' && !opened && !ctx.direct) { main.replaceChildren(locked(c, state, () => { updateChapter(c.slug, () => {}); renderChapter(c, ctx).then(() => main.querySelector('h1').focus({ preventScroll: true })); scrollTo(0, 0); })); return; }
 
-  main.replaceChildren(h('article', { class: 'page' }, header(c, state), h('p', { class: 'aside', role: 'status' }, 'Loading chapter')));
+  // The page file already holds the text (tools/pages.mjs): leave it there until the full chapter is ready.
+  if (!main.querySelector(`[data-static="${c.slug}"]`)) main.replaceChildren(h('article', { class: 'page' }, header(c, state), h('p', { class: 'aside', role: 'status' }, 'Loading chapter')));
   let text, marked;
   try {
-    [marked, text] = await Promise.all([loadMarked(), fetch(`chapters/${c.slug}.md`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })]);
+    [marked, text] = await Promise.all([loadMarked(), fetch(`${BASE}chapters/${c.slug}.md`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })]);
   } catch (e) {
     console.error(e);
     if (alive()) main.replaceChildren(h('article', { class: 'page' }, header(c, state), h('p', { class: 'notice' }, 'This chapter could not be loaded. Check your connection, then try again.'),

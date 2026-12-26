@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding and Fixing Database Bottlenecks · System Design Academy</title>
+<meta name="description" content="Database bottlenecks, Read/write optimization, Connection pooling, online schema changes. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Finding and Fixing Database Bottlenecks">
+<meta property="og:description" content="Database bottlenecks, Read/write optimization, Connection pooling, online schema changes. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/database-scaling/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/database-scaling/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Finding and Fixing Database Bottlenecks","learningResourceType":"Chapter","teaches":["Database bottlenecks","Read/write optimization","Connection pooling","online schema changes"],"url":"https://sanoy24.github.io/system-design-academy-site/database-scaling/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="database-scaling"><article class="page"><header class="ch-head"><p class="ch-part">Part 8: Scalability and High-Performance Systems</p><h1><span class="num">8.6</span> Finding and Fixing Database Bottlenecks</h1><p class="ch-meta"><span>Builds on <a href="../stateless-scaling/">Stateless Services and Load Distribution</a>, <a href="../choosing-a-database/">Choosing the Right Database</a>, <a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a>, <a href="../caching-patterns/">Caching Patterns</a></span></p></header>
+<div class="prose"><p>An online shop&#39;s database is at its limit, and <a href="../async-overload/">load shedding</a> has started refusing requests. The team is discussing a bigger server, a read replica and sharding.</p>
+<p>On a laptop, a smaller version of that database answered about 100 queries a second. After one statement that took about a second to run, it answered about 8,600. No bigger server, no replica, no sharding.</p>
+<p>The <a href="../async-overload/">previous chapter</a> treated the database&#39;s capacity as fixed. It is not. Before refusing work, ask why each query takes as long as it does, and what would move the limit.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Find out which statements use the database&#39;s time, and what sessions are waiting for.</li>
+<li>Choose a fix for slow reads or slow writes, cheapest first, and know when to stop.</li>
+<li>Size connection pools for a whole fleet, and say what a transaction pooler breaks.</li>
+<li>Explain how one <code>ALTER TABLE</code> can stop every query on a table, and prevent it.</li>
+<li>Change a schema on a live table in steps that survive a crash.</li>
+</ul>
+<p>You should know <a href="../connections-timeouts/">connection pools and timeouts</a>, <a href="../stateless-scaling/">autoscaling</a>, <a href="../choosing-a-database/">choosing a database</a> and <a href="../caching-patterns/">caching patterns</a>. The programs use PostgreSQL 18 in Docker.</p>
+<h2 id="a-kitchen-with-one-oven">A kitchen with one oven</h2>
+<p>A restaurant is slow. The owner can hire cooks, or first stand in the doorway and watch. Watching shows that most cooks are queuing for the oven, because one popular dish is baked from raw each time. Hiring more cooks makes the queue longer. Preparing that dish in advance empties it.</p>
+<p>A database is that kitchen. Connections are cooks, and the processor, disk and locks are the ovens and sinks. Adding connections when they are all waiting for the same thing adds only waiting.</p>
+<p>The comparison is weak in one way. An owner sees the queue at a glance; a database answers only when asked.</p>
+<h2 id="find-the-bottleneck-first">Find the bottleneck first</h2>
+<p>The <strong>bottleneck</strong> is the one resource that limits how much gets done. Improving anything else changes nothing. Do not guess. Ask the database four questions, in this order.</p>
+<ol>
+<li><strong>Where does the total time go?</strong> The <a href="https://www.postgresql.org/docs/18/pgstatstatements.html"><code>pg_stat_statements</code></a> extension adds up, for each shape of query, how often it ran and for how long. Constants are replaced by placeholders, so <code>WHERE id = 1</code> and <code>WHERE id = 2</code> count together. It must be loaded at server start.</li>
+<li><strong>What are sessions waiting for now?</strong> The view <code>pg_stat_activity</code> has a row for each session, with a <a href="https://www.postgresql.org/docs/18/monitoring-stats.html"><strong>wait event</strong></a> when the session is waiting for something. An active session with no wait event is running, or ready to run, on a processor.</li>
+<li><strong>Why is that statement expensive?</strong> <a href="../query-optimization/#reading-a-plan"><code>EXPLAIN (ANALYZE, BUFFERS)</code></a> runs it and shows the plan, the rows and the pages touched. It really executes the statement, so be careful with writes.</li>
+<li><strong>What happened when nobody was looking?</strong> The <strong>slow query log</strong> records statements over a threshold. <a href="https://www.postgresql.org/docs/18/runtime-config-logging.html"><code>log_min_duration_statement</code></a> is off by default. <code>log_lock_waits</code>, which reports long waits for locks, is off by default in 18 and <a href="https://www.postgresql.org/docs/19/release-19.html">on by default from PostgreSQL 19</a>.</li>
+</ol>
+<p>Rank by <strong>total</strong> time, not by the slowest query. A 2 second report that runs once an hour costs 2 seconds. A 20 ms query that runs 100 times a second costs 2 seconds of work <strong>every second</strong>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Bottleneck</th>
+<th>What you see</th>
+<th>First things to try</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Processor</td>
+<td>Active sessions with no wait event</td>
+<td>Fewer rows read per query, fewer queries</td>
+</tr>
+<tr>
+<td>Disk reads</td>
+<td><code>IO:DataFileRead</code>, many pages <code>read</code></td>
+<td>Indexes, more memory, less data</td>
+</tr>
+<tr>
+<td>Commits</td>
+<td><code>IO:WalSync</code>, <code>LWLock:WALWrite</code></td>
+<td>Fewer commits, faster disk</td>
+</tr>
+<tr>
+<td>Locks</td>
+<td><code>Lock:...</code></td>
+<td>Shorter transactions, less contention</td>
+</tr>
+<tr>
+<td>Connections</td>
+<td>Callers wait for a pool, database not busy</td>
+<td>Find what holds connections, then size</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Fast in the database, slow in the app</td>
+<td>Fewer round trips, smaller results</td>
+</tr>
+</tbody></table></div>
+<p>One look at <code>pg_stat_activity</code> is one photograph. Take many and count.</p>
+<h2 id="build-it-find-and-fix-one">Build it: find and fix one</h2>
+<p>Start a database with the statistics extension loaded, and a second container for the connection pooler used later. The second shares the first one&#39;s network.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name dbs-pg -e POSTGRES_PASSWORD=learn postgres:18 \
+  -c shared_preload_libraries=pg_stat_statements
+docker run -d --name dbs-pgb --network container:dbs-pg \
+  postgres:18 sleep infinity
+docker exec dbs-pgb bash -c \
+  &quot;apt-get update &amp;&amp; apt-get install -y pgbouncer&quot;</code></pre></figure>
+<p>Wait a few seconds for the database to start. The programs run <code>psql</code> and <code>pgbench</code>, the load tool that comes with PostgreSQL, inside these containers. If you use other names, set the variables <code>PG</code> and <code>PGB</code>. Remove both later with <code>docker rm -f -v dbs-pgb dbs-pg</code>. Timings depend on your machine and vary between runs. The numbers here come from a container on a 14 processor laptop.</p>
+<p><code>find.py</code> creates 500,000 orders with no index on <code>customer_id</code>. Eight clients then send 300 order list queries for every one report. It asks, adds an index, and asks again.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import time
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)      # your container's name
+
+
+def run(*command, text=None):
+    done = subprocess.run([&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, *command],
+                          input=text, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(done.stderr)
+    return done.stdout.rstrip()
+
+
+def sql(statement, db=&quot;shop&quot;):
+    return run(&quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-d&quot;, db, &quot;-X&quot;, &quot;-q&quot;,
+               &quot;-At&quot;, &quot;-F&quot;, &quot; | &quot;, &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;,
+               text=statement)
+
+
+def load(seconds=8):
+    &quot;&quot;&quot;8 clients. 300 order lists for every report.&quot;&quot;&quot;
+    out = run(&quot;pgbench&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-n&quot;, &quot;-c&quot;, &quot;8&quot;, &quot;-j&quot;, &quot;4&quot;,
+              &quot;-T&quot;, str(seconds), &quot;-f&quot;, &quot;/tmp/list.sql@300&quot;,
+              &quot;-f&quot;, &quot;/tmp/report.sql@1&quot;, &quot;shop&quot;)
+    return float(out.split(&quot;tps = &quot;)[1].split()[0])
+
+
+sql(&quot;DROP DATABASE IF EXISTS shop WITH (FORCE)&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE DATABASE shop&quot;, db=&quot;postgres&quot;)
+sql(&quot;&quot;&quot;
+CREATE EXTENSION pg_stat_statements;
+CREATE TABLE orders (id bigserial PRIMARY KEY, customer_id int,
+                     total int, note text);
+INSERT INTO orders (customer_id, total, note)
+  SELECT 1 + (i::bigint * 7919) % 20000, i % 500, repeat('x', 80)
+  FROM generate_series(1, 500000) i;
+VACUUM ANALYZE orders;
+&quot;&quot;&quot;)
+for name, query in (
+        (&quot;list&quot;, r&quot;&quot;&quot;\set c random(1, 20000)
+SELECT id, total FROM orders WHERE customer_id = :c
+  ORDER BY id DESC LIMIT 10;
+&quot;&quot;&quot;),
+        (&quot;report&quot;, &quot;&quot;&quot;SELECT total, count(*), max(note) FROM orders
+  GROUP BY total ORDER BY count(*) DESC, total LIMIT 3;
+&quot;&quot;&quot;)):
+    run(&quot;sh&quot;, &quot;-c&quot;, f&quot;cat &gt; /tmp/{name}.sql&quot;, text=query)
+
+plan = &quot;&quot;&quot;EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT id, total FROM orders WHERE customer_id = 4242
+ORDER BY id DESC LIMIT 10&quot;&quot;&quot;
+
+
+def measure(title):
+    sql(&quot;SELECT pg_stat_statements_reset()&quot;)
+    worker = subprocess.Popen(
+        [&quot;docker&quot;, &quot;exec&quot;, PG, &quot;sh&quot;, &quot;-c&quot;,
+         &quot;sleep 4; psql -U postgres -At -F ' ' -c \&quot;SELECT &quot;
+         &quot;coalesce(wait_event_type, 'running'), count(*) &quot;
+         &quot;FROM pg_stat_activity WHERE datname = 'shop' &quot;
+         &quot;AND state = 'active' AND pid &lt;&gt; pg_backend_pid() &quot;
+         &quot;GROUP BY 1 ORDER BY 2 DESC\&quot;&quot;],
+        stdout=subprocess.PIPE, text=True)
+    tps = load()
+    waits = worker.communicate()[0].split(&quot;\n&quot;)
+    print(f&quot;--- {title}: {tps:.0f} queries per second&quot;)
+    print(&quot;active sessions at one moment:&quot;,
+          &quot;, &quot;.join(filter(None, waits)))
+    print(&quot;calls | mean ms | total s | query&quot;)
+    print(sql(&quot;&quot;&quot;
+      SELECT calls, round(mean_exec_time::numeric, 1),
+             round((total_exec_time / 1000)::numeric, 1),
+             left(query, 34)
+      FROM pg_stat_statements
+      WHERE query LIKE 'SELECT%FROM orders%'
+      ORDER BY total_exec_time DESC&quot;&quot;&quot;))
+    for line in sql(plan).split(&quot;\n&quot;):
+        if line.startswith(&quot;Planning&quot;):
+            break
+        print(line.split(&quot; (actual&quot;)[0])
+
+
+measure(&quot;before&quot;)
+started = time.time()
+sql(&quot;CREATE INDEX CONCURRENTLY orders_customer &quot;
+    &quot;ON orders (customer_id, id DESC)&quot;)
+print(f&quot;--- index built in {time.time() - started:.1f} s&quot;)
+measure(&quot;after&quot;)</code></pre></figure>
+<p>One run. The times vary between runs:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>--- before: 118 queries per second
+active sessions at one moment: running 8, IPC 6
+calls | mean ms | total s | query
+952 | 66.3 | 63.1 | SELECT id, total FROM orders WHERE
+3 | 148.6 | 0.4 | SELECT total, count(*), max(note)
+Limit
+  Buffers: shared hit=8098
+  -&gt;  Gather Merge
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=8098
+        -&gt;  Parallel Index Scan Backward using orders_pkey on orders
+              Filter: (customer_id = 4242)
+              Rows Removed by Filter: 141033
+              Index Searches: 1
+              Buffers: shared hit=8098
+--- index built in 0.5 s
+--- after: 8715 queries per second
+active sessions at one moment: running 8, Client 1
+calls | mean ms | total s | query
+245 | 152.1 | 37.3 | SELECT total, count(*), max(note) 
+71227 | 0.1 | 3.6 | SELECT id, total FROM orders WHERE
+Limit
+  Buffers: shared hit=13
+  -&gt;  Index Scan using orders_customer on orders
+        Index Cond: (customer_id = 4242)
+        Index Searches: 1
+        Buffers: shared hit=13</code></pre></figure>
+<p>What it shows:</p>
+<ol>
+<li><strong>Total time names the culprit.</strong> The report is the slowest query, but the order list used 63 seconds against 0.4. (Eight clients for 8 seconds is about 64 seconds of waiting in all.)</li>
+<li><strong>Sessions were running, not waiting on disk.</strong> Every page was already in memory (<code>hit</code>). <code>IPC</code> is parallel workers passing rows to each other.</li>
+<li><strong>The plan shows why.</strong> It says <code>Index Scan</code>, which sounds healthy. It walks the whole primary key from the newest order, throwing away about 420,000 rows to find ten. An index being used does not make it the right one.</li>
+<li><strong>The fix cuts about 8,100 pages to 13.</strong> That is stable from run to run, unlike the times.</li>
+<li><strong>The bottleneck moved.</strong> The report now uses the most time, 37 seconds, because it runs far more often once the list is out of its way. That is the next thing to look at. Or stop, if the goal is met.</li>
+</ol>
+<p>Choosing columns and their order is in <a href="../indexing/#composite-indexes">indexing</a>.</p>
+<h2 id="faster-reads">Faster reads</h2>
+<p>In order of rising cost:</p>
+<p><strong>Fix the query and its index.</strong> As above. See <a href="../query-optimization/">query optimization</a>.</p>
+<p><strong>Ask fewer questions.</strong> The <a href="../query-optimization/#the-n-1-problem">N+1 problem</a> runs one query per item of a list. Each is fast, so the slow query log misses it, but <code>calls</code> in <code>pg_stat_statements</code> does not.</p>
+<p><strong>Page by key, not by offset.</strong> <code>OFFSET 100000</code> still <a href="https://www.postgresql.org/docs/18/queries-limit.html">computes the 100,000 rows it skips</a>. <a href="../relational-sql/#keyset-paging-revisited">Keyset pagination</a> asks for the rows after the last one seen, so page 5,000 costs about the same as page 1. It cannot jump to an arbitrary page number.</p>
+<p><strong>Cache.</strong> A result that is read often and may be slightly old need not reach the database. The patterns and their failure cases are in <a href="../caching-patterns/">caching patterns</a>. A cache that hides 90% of reads also means that losing it multiplies the load by ten.</p>
+<p><strong>Precompute.</strong> Keep a summary table, updated as orders arrive, or a materialized view that you refresh on a schedule. The report then reads hundreds of rows, not half a million. The price is staleness and work on every write or refresh. A plain <code>REFRESH</code> locks out readers; <a href="https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html"><code>CONCURRENTLY</code></a> does not, and needs a unique index.</p>
+<p><strong>Add read replicas.</strong> They share the reads, not the writes. A replica is behind by some amount, so a user may not see what they just saved. <a href="../replication/#replication-lag">Replication</a> shows the lag and the ways round it.</p>
+<h2 id="faster-writes">Faster writes</h2>
+<p>Every transaction that changes data must by default reach the <a href="../storage-engines/#the-write-ahead-log">write-ahead log</a> on disk before <code>COMMIT</code> returns. That forced write, a <strong>flush</strong>, is often what limits small writes.</p>
+<p><code>writes.py</code> inserts 3,000 rows four ways and counts the flushes.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import time
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)
+
+
+def sql(statements, db=&quot;writes&quot;):
+    done = subprocess.run(
+        [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, &quot;psql&quot;,
+         &quot;-U&quot;, &quot;postgres&quot;, &quot;-d&quot;, db, &quot;-X&quot;, &quot;-q&quot;, &quot;-At&quot;,
+         &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;],
+        input=statements, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(done.stderr)
+    return done.stdout.strip()
+
+
+def flushes():
+    &quot;&quot;&quot;Times the write-ahead log has been forced to disk.&quot;&quot;&quot;
+    return int(sql(&quot;SELECT pg_stat_force_next_flush(); &quot;
+                   &quot;SELECT sum(fsyncs) FROM pg_stat_io &quot;
+                   &quot;WHERE object = 'wal'&quot;).split()[-1])
+
+
+sql(&quot;DROP DATABASE IF EXISTS writes WITH (FORCE)&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE DATABASE writes&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE TABLE event (id int, body text)&quot;)
+
+N = 3000
+one = [f&quot;INSERT INTO event VALUES ({i}, 'clicked');&quot;
+       for i in range(N)]
+rows = &quot;,&quot;.join(f&quot;({i}, 'clicked')&quot; for i in range(N))
+cases = (
+    (&quot;one commit per row&quot;, &quot;\n&quot;.join(one)),
+    (&quot;one transaction&quot;, &quot;BEGIN;\n&quot; + &quot;\n&quot;.join(one) + &quot;\nCOMMIT;&quot;),
+    (&quot;one INSERT, 3000 rows&quot;, f&quot;INSERT INTO event VALUES {rows};&quot;),
+    (&quot;per row, sync commit off&quot;,
+     &quot;SET synchronous_commit = off;\n&quot; + &quot;\n&quot;.join(one)),
+)
+print(f&quot;{'3,000 rows':26}{'seconds':&gt;8}{'log flushes':&gt;13}&quot;)
+for name, script in cases:
+    before = flushes()
+    started = time.perf_counter()
+    sql(script)
+    seconds = time.perf_counter() - started
+    time.sleep(1)                       # let statistics arrive
+    print(f&quot;{name:26}{seconds:&gt;8.2f}{flushes() - before:&gt;13}&quot;)</code></pre></figure>
+<p>One run. The seconds vary between runs, and the flush counts may differ by a few:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>3,000 rows                 seconds  log flushes
+one commit per row            2.34         3000
+one transaction               0.32            2
+one INSERT, 3000 rows         0.17            2
+per row, sync commit off      0.36            3</code></pre></figure>
+<p>One client committing row by row forced the log 3,000 times. The options, in order of preference:</p>
+<ul>
+<li><strong>Batch.</strong> Many rows in one statement or one transaction need one flush. One statement also saves round trips. The batch succeeds or fails as a whole, and a very large transaction <a href="../transactions/">holds its row locks</a> longer.</li>
+<li><strong>Let commits share.</strong> With many clients, one flush makes several waiting transactions durable. This <a href="../transactions/">group commit</a> happens by itself.</li>
+<li><strong>Turn off <code>synchronous_commit</code> for data you can lose.</strong> Commit returns before the flush. A crash can <a href="https://www.postgresql.org/docs/18/runtime-config-wal.html">lose the last moments of commits</a>, though it does not corrupt the database. Set it for one transaction, never for payments.</li>
+</ul>
+<p>Then make each row cheaper.</p>
+<ul>
+<li><strong>Drop indexes nobody uses.</strong> Each one is another write. In <a href="../indexing/#the-write-cost-of-indexes">indexing</a>, five extra indexes made inserts about five times slower.</li>
+<li><strong>Keep updates HOT.</strong> When no indexed column changes and the page has room, PostgreSQL can skip the index writes. This is a <a href="https://www.postgresql.org/docs/18/storage-hot.html"><strong>HOT update</strong></a>. Lowering the table&#39;s <code>fillfactor</code> leaves room, at the price of a bigger table. An index on a frequently updated column removes the benefit.</li>
+<li><strong>Partition data that expires.</strong> Removing a month with <code>DELETE</code> leaves dead rows to vacuum. <a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">Dropping that month&#39;s partition</a> is far faster and avoids it.</li>
+<li><strong>Move work out.</strong> Write the order now; update counters and search indexes <a href="../async-overload/">later</a>.</li>
+</ul>
+<p>The last step is <a href="../partitioning-sharding/">sharding</a>: several primaries, each with part of the data. It can multiply write capacity, and it takes away cheap joins and transactions across shards. A few very <a href="../hot-spots/">busy rows or keys</a> can defeat it.</p>
+<h2 id="connections">Connections</h2>
+<h3 id="more-is-not-faster">More is not faster</h3>
+<p>Each PostgreSQL connection is served by its own process, and <code>max_connections</code> is <a href="https://www.postgresql.org/docs/18/runtime-config-connection.html">typically 100 by default</a>.</p>
+<p><code>poolsize.py</code> keeps 4, 16, 32 and 90 connections busy without pause, first with small reads and then with small update transactions.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)
+
+
+def run(*command, text=None):
+    done = subprocess.run([&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, *command],
+                          input=text, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(done.stderr)
+    return done.stdout.strip()
+
+
+def sql(statement, db=&quot;bench&quot;):
+    return run(&quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-d&quot;, db, &quot;-X&quot;, &quot;-q&quot;, &quot;-At&quot;,
+               &quot;-F&quot;, &quot; &quot;, text=statement)
+
+
+def start(script, clients, seconds=5):
+    return subprocess.Popen(
+        [&quot;docker&quot;, &quot;exec&quot;, PG, &quot;pgbench&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-n&quot;,
+         &quot;-c&quot;, str(clients), &quot;-j&quot;, &quot;8&quot;, &quot;-T&quot;, str(seconds),
+         &quot;-f&quot;, f&quot;/tmp/{script}.sql&quot;, &quot;bench&quot;],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def result(process):
+    out, err = process.communicate()
+    if process.returncode:
+        raise SystemExit(err)
+    number = lambda label: float(out.split(label)[1].split()[0])
+    return number(&quot;tps = &quot;), number(&quot;latency average = &quot;)
+
+
+sql(&quot;DROP DATABASE IF EXISTS bench WITH (FORCE)&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE DATABASE bench&quot;, db=&quot;postgres&quot;)
+run(&quot;pgbench&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-i&quot;, &quot;-s&quot;, &quot;10&quot;, &quot;-q&quot;, &quot;bench&quot;)
+for name, body in (
+        (&quot;read&quot;, r&quot;&quot;&quot;\set a random(1, 999000)
+SELECT sum(abalance) FROM pgbench_accounts
+  WHERE aid BETWEEN :a AND :a + 999;
+&quot;&quot;&quot;),
+        (&quot;write&quot;, r&quot;&quot;&quot;\set a random(1, 1000000)
+\set b random(1, 10)
+BEGIN;
+UPDATE pgbench_accounts SET abalance = abalance + 1 WHERE aid = :a;
+UPDATE pgbench_branches SET bbalance = bbalance + 1 WHERE bid = :b;
+COMMIT;
+&quot;&quot;&quot;)):
+    run(&quot;sh&quot;, &quot;-c&quot;, f&quot;cat &gt; /tmp/{name}.sql&quot;, text=body)
+
+print(&quot;connections   reads/s      ms   writes/s      ms&quot;)
+for clients in (4, 16, 32, 90):
+    reads, read_ms = result(start(&quot;read&quot;, clients))
+    writer = start(&quot;write&quot;, clients)
+    if clients == 90:
+        waits = sql(&quot;&quot;&quot;SELECT pg_sleep(3);
+            SELECT coalesce(wait_event_type || ':' || wait_event,
+                            'running'), count(*)
+            FROM pg_stat_activity
+            WHERE datname = 'bench' AND state = 'active'
+              AND pid &lt;&gt; pg_backend_pid()
+            GROUP BY 1 ORDER BY 2 DESC LIMIT 4&quot;&quot;&quot;)
+    writes, write_ms = result(writer)
+    print(f&quot;{clients:&gt;11}{reads:&gt;10.0f}{read_ms:&gt;8.1f}&quot;
+          f&quot;{writes:&gt;11.0f}{write_ms:&gt;8.1f}&quot;)
+print(&quot;what 90 writers were doing at one moment:&quot;)
+print(waits.strip())</code></pre></figure>
+<p>One run. All these numbers vary, the writes widely:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>connections   reads/s      ms   writes/s      ms
+          4      7612     0.5       1403     2.9
+         16     16678     1.0       2533     6.3
+         32     17094     1.9       3082    10.4
+         90     12768     7.0       2339    38.5
+what 90 writers were doing at one moment:
+Lock:transactionid 71
+Lock:tuple 8
+LWLock:WALWrite 7
+Client:ClientRead 1</code></pre></figure>
+<ul>
+<li><strong>Reads</strong> rise up to 16 connections and then stop rising. In 13 of 16 runs on this machine, 90 connections finished <strong>fewer</strong> reads than 16, usually by 10 to 30%. Other work on the machine can reverse that, as it did in the other three. In every run, each read took several times longer.</li>
+<li><strong>Writes</strong> swung too much between runs to rank 16, 32 and 90. What held in every run is that each transaction took longer with 90 than with 16.</li>
+<li><strong>The waits explain the writes.</strong> Most of the 90 were waiting for another transaction to finish, because all of them update one of only 10 branch rows. More connections are more people at the same locks.</li>
+</ul>
+<p>So a pool of 16 can serve 90 callers as well as 90 connections, and often better. A caller waits briefly for a connection, instead of competing inside the database. The HikariCP maintainers quote a <a href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing">starting point from the PostgreSQL project</a>, about <code>(core_count * 2) + effective_spindle_count</code>, and say it has not been analyzed for SSDs. Treat it as a first guess and measure around it. Here it gives about 29, and the reads peaked between 16 and 32.</p>
+<h3 id="size-for-the-fleet-not-for-one-server">Size for the fleet, not for one server</h3>
+<p>The database sees the <strong>sum</strong> of all pools:</p>
+<p><strong>connections = servers × pool size per server + workers + tools</strong></p>
+<p>Take the fleet from <a href="../stateless-scaling/">stateless scaling</a>: 97 ordinary connections, 30 reserved for workers and jobs, 67 left, and at most 30 servers during a deployment. A pool of 2 gives 60. That fits, and leaves each server almost no room. When a query slows from 10 ms to 100 ms, 2 connections serve only 20 requests a second.</p>
+<p>First hold connections for less time: faster queries, and no transaction left open during a call to another service. If that is not enough, put a shared pool in front of the database.</p>
+<h3 id="a-connection-pooler">A connection pooler</h3>
+<p><a href="https://www.pgbouncer.org/features.html"><strong>PgBouncer</strong></a> is a small proxy. Programs connect to it as if it were PostgreSQL, and it lends them a few real server connections. What matters is when it takes one back.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Server connection returns</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Session (default)</td>
+<td>When the client disconnects</td>
+<td>Little sharing among long-lived clients</td>
+</tr>
+<tr>
+<td>Transaction</td>
+<td>When a transaction ends</td>
+<td>Session features break</td>
+</tr>
+<tr>
+<td>Statement</td>
+<td>After each statement</td>
+<td>Multi-statement transactions are refused</td>
+</tr>
+</tbody></table></div>
+<p><strong>Transaction mode</strong> is the one that lets hundreds of clients share a few connections. The catch is that two transactions from one client may run on different server connections, and one server connection serves many clients. <code>pooler.py</code> shows what follows. It starts PgBouncer in transaction mode with only 2 server connections.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import time
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)       # the database
+PGB = os.environ.get(&quot;PGB&quot;, &quot;dbs-pgb&quot;)    # PgBouncer, same network
+
+
+def run(container, script, user=&quot;root&quot;, check=True):
+    done = subprocess.run(              # bytes: no CRLF on Windows
+        [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, &quot;-u&quot;, user, container, &quot;bash&quot;],
+        input=script.encode(), capture_output=True)
+    if check and done.returncode:
+        raise SystemExit((done.stdout + done.stderr).decode())
+    return done.stdout.decode().strip()
+
+
+def start_pgbouncer(pool_size):
+    run(PGB, f&quot;&quot;&quot;
+mkdir -p /tmp/p &amp;&amp; cd /tmp/p
+[ -f pid ] &amp;&amp; kill $(cat pid) 2&gt;/dev/null; sleep 1
+echo '&quot;postgres&quot; &quot;&quot;' &gt; users.txt
+cat &gt; pgb.ini &lt;&lt;END
+[databases]
+pooled = host=127.0.0.1 port=5432 dbname=pooled
+[pgbouncer]
+listen_addr = 127.0.0.1
+listen_port = 6432
+unix_socket_dir =
+auth_type = trust
+auth_file = /tmp/p/users.txt
+pool_mode = transaction
+default_pool_size = {pool_size}
+max_client_conn = 1000
+logfile = /tmp/p/log
+pidfile = /tmp/p/pid
+END
+chown -R postgres /tmp/p
+su postgres -c 'pgbouncer -d /tmp/p/pgb.ini'
+sleep 1
+&quot;&quot;&quot;)
+
+
+class Client:
+    &quot;&quot;&quot;One psql session through PgBouncer, kept open.&quot;&quot;&quot;
+
+    def __init__(self):
+        self.process = subprocess.Popen(
+            [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, &quot;sh&quot;, &quot;-c&quot;,
+             &quot;psql -h 127.0.0.1 -p 6432 -U postgres -d pooled &quot;
+             &quot;-X -q -At 2&gt;&amp;1&quot;],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def __call__(self, statement):
+        self.process.stdin.write(f&quot;{statement}\n\\echo .\n&quot;.encode())
+        self.process.stdin.flush()
+        lines = []
+        for line in iter(self.process.stdout.readline, b&quot;.\n&quot;):
+            lines.append(line.decode().strip())
+        return &quot; &quot;.join(filter(None, lines))
+
+    def close(self):
+        self.process.stdin.close()
+        self.process.wait()
+
+
+run(PG, &quot;psql -U postgres -qc 'DROP DATABASE IF EXISTS pooled WITH &quot;
+        &quot;(FORCE)' -c 'CREATE DATABASE pooled'&quot;)
+start_pgbouncer(pool_size=2)
+a, b = Client(), Client()
+
+print(&quot;1. SET outside a transaction&quot;)
+a(&quot;SET work_mem = '64MB';&quot;)
+print(&quot;   A's server:&quot;, a(&quot;SELECT pg_backend_pid();&quot;) ==
+      b(&quot;SELECT pg_backend_pid();&quot;) and &quot;also used by B&quot; or &quot;?&quot;)
+b(&quot;BEGIN;&quot;)                              # B now holds that server
+print(&quot;   A asks for its work_mem:&quot;, a(&quot;SHOW work_mem;&quot;))
+print(&quot;   B asks for its work_mem:&quot;, b(&quot;SHOW work_mem;&quot;))
+b(&quot;COMMIT;&quot;)
+
+print(&quot;2. a session advisory lock&quot;)
+print(&quot;   A locks 42:&quot;, a(&quot;SELECT pg_try_advisory_lock(42);&quot;))
+print(&quot;   B locks 42:&quot;, b(&quot;SELECT pg_try_advisory_lock(42);&quot;))
+
+print(&quot;3. PREPARE written in SQL&quot;)
+a(&quot;PREPARE q AS SELECT 1;&quot;)
+print(&quot;   B:&quot;, b(&quot;PREPARE q AS SELECT 2;&quot;))
+
+print(&quot;4. a prepared statement sent through the protocol&quot;)
+a(&quot;SELECT 'found it' \\parse s1&quot;)
+first = a(&quot;SELECT pg_backend_pid();&quot;)
+b(&quot;BEGIN;&quot;)
+second = a(&quot;SELECT pg_backend_pid();&quot;)
+print(&quot;   A moved to another server:&quot;, first != second)
+print(&quot;   A runs s1 there:&quot;, a(&quot;\\bind_named s1 \\g&quot;))
+b(&quot;COMMIT;&quot;)
+a.close()
+b.close()
+
+print(&quot;5. 300 clients, 5 seconds of small reads&quot;)
+bench = (&quot;pgbench -U postgres -n -S -j 8 -T 5 &quot;)
+run(PG, &quot;pgbench -U postgres -i -s 10 -q pooled 2&gt;&amp;1&quot;)
+direct = run(PG, bench + &quot;-c 300 pooled 2&gt;&amp;1&quot;, check=False)
+print(&quot;   direct:&quot;, &quot;refused, too many clients&quot;
+      if &quot;too many clients&quot; in direct else direct)
+start_pgbouncer(pool_size=16)
+via = &quot;-h 127.0.0.1 -p 6432&quot;
+for label, clients, where in ((&quot;16 direct&quot;, 16, &quot;&quot;),
+                              (&quot;16 pooled&quot;, 16, via),
+                              (&quot;300 pooled&quot;, 300, via)):
+    out = run(PG, f&quot;{bench}-c {clients} {where} pooled 2&gt;&amp;1&quot;)
+    tps = float(out.split(&quot;tps = &quot;)[1].split()[0])
+    ms = float(out.split(&quot;latency average = &quot;)[1].split()[0])
+    print(f&quot;   {label:11}{tps:&gt;7.0f} queries/s{ms:&gt;7.1f} ms&quot;)
+run(PGB, &quot;kill $(cat /tmp/p/pid)&quot;)</code></pre></figure>
+<p>One run. The last three lines vary between runs:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. SET outside a transaction
+   A's server: also used by B
+   A asks for its work_mem: 4MB
+   B asks for its work_mem: 64MB
+2. a session advisory lock
+   A locks 42: t
+   B locks 42: t
+3. PREPARE written in SQL
+   B: ERROR:  prepared statement &quot;q&quot; already exists
+4. a prepared statement sent through the protocol
+   A moved to another server: True
+   A runs s1 there: found it
+5. 300 clients, 5 seconds of small reads
+   direct: refused, too many clients
+   16 direct    73592 queries/s    0.2 ms
+   16 pooled    18069 queries/s    0.9 ms
+   300 pooled   17638 queries/s   17.0 ms</code></pre></figure>
+<ol>
+<li><strong>A lost its setting and B received it.</strong> No error was raised. A tenant ID or timeout set this way can apply to another user&#39;s query. Use <code>SET LOCAL</code> inside a transaction.</li>
+<li><strong>Both hold the same exclusive lock.</strong> The lock belongs to the server session, which both used. Use <code>pg_advisory_xact_lock</code>, which ends with the transaction.</li>
+<li><strong>SQL <code>PREPARE</code> collides</strong>, because the statement stays on a connection that others reuse.</li>
+<li><strong>Protocol-level prepared statements work.</strong> Most drivers prepare this way. PgBouncer records them and prepares them on whichever server connection it uses. Support arrived in <a href="https://www.pgbouncer.org/changelog.html">version 1.21 and has been on by default since 1.24</a>, through <a href="https://www.pgbouncer.org/config.html"><code>max_prepared_statements</code></a>, now 200. Old advice to disable prepared statements dates from before this.</li>
+<li><strong>The pooler admits 300 clients and costs speed.</strong> For these tiny reads it was several times slower than a direct connection. <a href="https://www.pgbouncer.org/config.html">PgBouncer uses one processor core per instance</a>, and here every query passes through it. For slower queries the share is much smaller, and large setups run several instances.</li>
+</ol>
+<p>PgBouncer&#39;s own <a href="https://www.pgbouncer.org/features.html">feature table</a> also lists <code>LISTEN</code>, cursors declared <code>WITH HOLD</code>, and temporary tables that outlive a transaction as unusable in transaction mode.</p>
+<p>A pooler does not create capacity. When all server connections are busy, clients queue, and after <a href="https://www.pgbouncer.org/config.html"><code>query_wait_timeout</code></a>, 120 seconds by default, they are disconnected. Set it far lower for requests that a person is waiting on. It is also one more thing on the path of every query, so it needs a spare and monitoring.</p>
+<h2 id="an-order-of-steps">An order of steps</h2>
+<ol>
+<li><strong>Measure</strong>, and write down the goal, such as 95% of order pages under 200 ms. Without a goal there is no place to stop.</li>
+<li><strong>Fix queries and indexes.</strong> Cheap, and often the largest gain.</li>
+<li><strong>Change how the application uses the database</strong>: a right-sized pool, batches, a cache, precomputed results.</li>
+<li><strong>Buy a bigger machine.</strong> It needs no code change. It has a ceiling and costs more at the top.</li>
+<li><strong>Add replicas</strong> if reads are the limit and some staleness is acceptable.</li>
+<li><strong>Split the data</strong> when writes or size exceed one machine: first separate tables or services, then shards.</li>
+</ol>
+<p>After each step, measure again. <strong>Stop when the goal is met with room to grow.</strong> The order is a default: if a disk is plainly full, replace it today.</p>
+<h2 id="changing-the-schema-without-downtime">Changing the schema without downtime</h2>
+<h3 id="the-lock-queue">The lock queue</h3>
+<p>Most forms of <code>ALTER TABLE</code> take an <a href="https://www.postgresql.org/docs/18/sql-altertable.html"><code>ACCESS EXCLUSIVE</code> lock</a>, which conflicts even with a plain <code>SELECT</code>. Often the change itself takes milliseconds. The danger is the wait to get the lock.</p>
+<p>The user query is compatible with the report. It is still made to wait, because it arrived after the <code>ALTER</code>. <a href="../isolation-locking/#table-locks-and-the-queue-behind-them">Isolation and locking</a> introduced this. <code>lockqueue.py</code> measures it, then tries the remedy: give the change a short <code>lock_timeout</code>, and retry.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import time
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)
+
+
+def psql(statement, db=&quot;locks&quot;):
+    return subprocess.Popen(
+        [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, &quot;psql&quot;,
+         &quot;-U&quot;, &quot;postgres&quot;, &quot;-d&quot;, db, &quot;-X&quot;, &quot;-q&quot;, &quot;-At&quot;,
+         &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;, &quot;-c&quot;, statement],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def sql(statement, db=&quot;locks&quot;):
+    process = psql(statement, db)
+    out, err = process.communicate()
+    if process.returncode:
+        raise RuntimeError(err.strip())
+    return out.strip()
+
+
+def read_time():
+    &quot;&quot;&quot;How long the server took over a one-row read, in seconds.&quot;&quot;&quot;
+    return float(sql(
+        &quot;SELECT set_config('lab.t', clock_timestamp()::text, false); &quot;
+        &quot;SELECT count(*) FROM ticket WHERE id = 1; &quot;
+        &quot;SELECT extract(epoch FROM clock_timestamp() - &quot;
+        &quot;current_setting('lab.t')::timestamptz)&quot;).split()[-1])
+
+
+def long_report(seconds):
+    process = psql(f&quot;BEGIN; SELECT count(*) FROM ticket; &quot;
+                   f&quot;SELECT pg_sleep({seconds}); COMMIT&quot;)
+    while sql(&quot;SELECT count(*) FROM pg_stat_activity &quot;
+              &quot;WHERE wait_event = 'PgSleep'&quot;) != &quot;1&quot;:
+        time.sleep(0.1)
+    return process
+
+
+sql(&quot;DROP DATABASE IF EXISTS locks WITH (FORCE)&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE DATABASE locks&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE TABLE ticket (id int PRIMARY KEY, title text); &quot;
+    &quot;INSERT INTO ticket VALUES (1, 'printer on fire')&quot;)
+
+print(&quot;1. a plain ALTER TABLE behind a long report&quot;)
+report = long_report(6)
+alter = psql(&quot;ALTER TABLE ticket ADD COLUMN priority int&quot;)
+time.sleep(1)
+print(sql(&quot;&quot;&quot;
+    SELECT CASE WHEN query LIKE 'ALTER%'
+                THEN 'ALTER' ELSE 'report' END,
+           wait_event_type || ':' || wait_event
+    FROM pg_stat_activity
+    WHERE datname = 'locks' AND pid &lt;&gt; pg_backend_pid()
+    ORDER BY query_start&quot;&quot;&quot;))
+waited = read_time()
+print(f&quot;a one-row read took {waited:.1f} s&quot;)
+alter.communicate()
+report.communicate()
+
+print(&quot;2. the same with lock_timeout and retries&quot;)
+report = long_report(6)
+slowest, reads, attempt = 0.0, 0, 0
+while True:
+    attempt += 1
+    alter = psql(&quot;SET lock_timeout = '300ms'; &quot;
+                 &quot;ALTER TABLE ticket ADD COLUMN owner text&quot;)
+    time.sleep(0.1)                    # arrive while the ALTER waits
+    slowest = max(slowest, read_time())
+    reads += 1
+    error = alter.communicate()[1]
+    if alter.returncode == 0:
+        break
+    if &quot;lock timeout&quot; not in error:
+        raise SystemExit(error)
+    time.sleep(0.7)
+report.communicate()
+print(f&quot;ALTER succeeded on attempt {attempt}&quot;)
+print(f&quot;slowest of {reads} reads: {slowest:.2f} s&quot;)</code></pre></figure>
+<p>One run. The times and the number of attempts vary with the machine:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. a plain ALTER TABLE behind a long report
+report|Timeout:PgSleep
+ALTER|Lock:relation
+a one-row read took 4.4 s
+2. the same with lock_timeout and retries
+ALTER succeeded on attempt 6
+slowest of 6 reads: 0.22 s</code></pre></figure>
+<p>Without the limit, a read of one row waited for the rest of the report. With it, no read waited much longer than the 300 ms limit. The change still went through, as soon as the report ended. GitLab&#39;s migration helpers do this, with <a href="https://docs.gitlab.com/development/migration_style_guide/">several short attempts so that other statements can proceed</a>.</p>
+<p><code>lock_timeout</code> is <a href="https://www.postgresql.org/docs/18/runtime-config-client.html">off by default</a>. It limits the wait for a lock, not the time the change holds it. And if a report runs for hours, every attempt fails, so alarm on that and schedule around it.</p>
+<h3 id="safe-recipes">Safe recipes</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Risk</th>
+<th>Safer way</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Create an index</td>
+<td>Blocks writes while it builds</td>
+<td><code>CREATE INDEX CONCURRENTLY</code></td>
+</tr>
+<tr>
+<td>Column with a volatile default</td>
+<td>Rewrites the table</td>
+<td>Add it empty, then backfill</td>
+</tr>
+<tr>
+<td><code>NOT NULL</code>, <code>CHECK</code>, foreign key</td>
+<td>Scans while locked</td>
+<td>Add <code>NOT VALID</code>, then <code>VALIDATE</code></td>
+</tr>
+<tr>
+<td>Change a column&#39;s type</td>
+<td>Often rewrites table and indexes</td>
+<td>New column, expand and contract</td>
+</tr>
+<tr>
+<td>Rename or drop a column</td>
+<td>Running code still uses it</td>
+<td>Expand and contract</td>
+</tr>
+</tbody></table></div>
+<p>The facts behind the table:</p>
+<ul>
+<li>A plain <code>CREATE INDEX</code> blocks writes. <a href="https://www.postgresql.org/docs/18/sql-createindex.html"><code>CONCURRENTLY</code></a> does not, but scans twice, waits for older transactions, takes longer, and cannot run inside a transaction block. If it fails, it <strong>leaves an invalid index</strong> that still costs writes. Drop it and try again.</li>
+<li>A column with a constant default is <a href="https://www.postgresql.org/docs/18/sql-altertable.html">stored as metadata</a>, so existing rows are not touched. A volatile one, such as a random ID, needs a value for each row.</li>
+<li><code>NOT VALID</code> skips checking old rows, while new writes are checked at once. <code>VALIDATE CONSTRAINT</code> then checks the old rows under a <code>SHARE UPDATE EXCLUSIVE</code> lock, which lets reads and writes continue. Adding the constraint still needs a brief stronger lock, so keep the <code>lock_timeout</code>. <code>NOT VALID</code> for not-null constraints is new in 18; earlier versions use a <code>CHECK (col IS NOT NULL)</code> constraint for the same purpose.</li>
+</ul>
+<h3 id="expand-and-contract">Expand and contract</h3>
+<p>Old and new code run at the same time during every deployment, so a change must work with both. <strong>Expand and contract</strong> does it in stages:</p>
+<ol>
+<li><strong>Expand</strong>: add the new column or table. Nothing reads it.</li>
+<li><strong>Keep it in step</strong>: new writes fill both, by a trigger or by the application.</li>
+<li><strong>Backfill</strong>: fill the old rows in small batches.</li>
+<li><strong>Verify</strong>, then move reads to the new form.</li>
+<li><strong>Stop writing</strong> the old form, and much later <strong>contract</strong>: remove it.</li>
+</ol>
+<p>Each stage can be rolled back until the last. <a href="../strangler/#moving-the-data">The strangler pattern</a> does the same between systems. <code>migrate.py</code> runs the stages while another program keeps updating the table, and breaks the backfill on purpose.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+
+PG = os.environ.get(&quot;PG&quot;, &quot;dbs-pg&quot;)
+
+
+def docker(*command, text=None):
+    return subprocess.run([&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, PG, *command],
+                          input=text, capture_output=True, text=True)
+
+
+def sql(statement, db=&quot;migrate&quot;):
+    done = docker(&quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-d&quot;, db, &quot;-X&quot;, &quot;-q&quot;,
+                  &quot;-At&quot;, &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;, text=statement)
+    if done.returncode:
+        first = done.stderr.strip().split(&quot;\n&quot;)[0]
+        return first.split(&quot;ERROR:  &quot;)[-1]
+    return done.stdout.strip()
+
+
+def file_of():
+    return sql(&quot;SELECT pg_relation_filenode('payment')&quot;)
+
+
+sql(&quot;DROP DATABASE IF EXISTS migrate WITH (FORCE)&quot;, db=&quot;postgres&quot;)
+sql(&quot;CREATE DATABASE migrate&quot;, db=&quot;postgres&quot;)
+sql(&quot;&quot;&quot;
+CREATE TABLE payment (id bigserial PRIMARY KEY, ref text,
+                      amount numeric(10,2) NOT NULL);
+INSERT INTO payment (ref, amount)
+  SELECT 'R' || (i % 199999), (i % 9000) / 100.0
+  FROM generate_series(1, 200000) i;
+&quot;&quot;&quot;)
+
+print(&quot;1. which new columns rewrite the table?&quot;)
+for label, column in (
+        (&quot;constant default&quot;, &quot;status text DEFAULT 'new'&quot;),
+        (&quot;volatile default&quot;, &quot;token uuid DEFAULT gen_random_uuid()&quot;)):
+    before = file_of()
+    sql(f&quot;ALTER TABLE payment ADD COLUMN {column}&quot;)
+    print(f&quot;   {label}: rewritten = {file_of() != before}&quot;)
+
+print(&quot;2. a unique index, built without blocking writes&quot;)
+print(&quot;  &quot;, sql(&quot;CREATE UNIQUE INDEX CONCURRENTLY payment_ref &quot;
+                &quot;ON payment (ref)&quot;))
+invalid = (&quot;SELECT coalesce(string_agg(&quot;
+           &quot;indexrelid::regclass::text, ','), 'none') &quot;
+           &quot;FROM pg_index WHERE NOT indisvalid&quot;)
+print(&quot;   invalid indexes left behind:&quot;, sql(invalid))
+sql(&quot;DROP INDEX CONCURRENTLY payment_ref&quot;)
+print(&quot;   after DROP INDEX CONCURRENTLY:&quot;, sql(invalid))
+
+print(&quot;3. expand: amount (numeric) gets a twin, amount_cents&quot;)
+sql(&quot;&quot;&quot;
+SET lock_timeout = '2s';
+ALTER TABLE payment ADD COLUMN amount_cents bigint;
+CREATE FUNCTION fill_cents() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.amount_cents := round(NEW.amount * 100);
+  RETURN NEW;
+END $$;
+CREATE TRIGGER fill_cents BEFORE INSERT OR UPDATE ON payment
+  FOR EACH ROW EXECUTE FUNCTION fill_cents();
+CREATE TABLE backfill (last_id bigint NOT NULL);
+INSERT INTO backfill VALUES (0);
+&quot;&quot;&quot;)
+
+docker(&quot;sh&quot;, &quot;-c&quot;, &quot;cat &gt; /tmp/pay.sql&quot;,
+       text=&quot;&quot;&quot;\\set id random(1, 200000)
+UPDATE payment SET amount = amount + 0.01 WHERE id = :id;
+&quot;&quot;&quot;)
+writer = subprocess.Popen(
+    [&quot;docker&quot;, &quot;exec&quot;, PG, &quot;pgbench&quot;, &quot;-U&quot;, &quot;postgres&quot;, &quot;-n&quot;,
+     &quot;-c&quot;, &quot;4&quot;, &quot;-T&quot;, &quot;12&quot;, &quot;-R&quot;, &quot;200&quot;, &quot;-f&quot;, &quot;/tmp/pay.sql&quot;,
+     &quot;migrate&quot;],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+BATCH = &quot;&quot;&quot;
+BEGIN;
+SET LOCAL lock_timeout = '2s';
+WITH step AS (
+  UPDATE backfill SET last_id = last_id + 5000
+  RETURNING last_id - 5000 AS low, last_id AS high)
+UPDATE payment SET amount_cents = round(amount * 100)
+  FROM step
+  WHERE id &gt; low AND id &lt;= high AND amount_cents IS NULL;
+{crash}
+COMMIT;
+&quot;&quot;&quot;
+
+
+def backfill(batches, crash_at=None):
+    for n in range(1, batches + 1):
+        error = sql(BATCH.format(
+            crash=&quot;SELECT 1 / 0;&quot; if n == crash_at else &quot;&quot;))
+        if error:
+            return f&quot;batch {n} failed: {error}&quot;
+    return &quot;done&quot;
+
+
+print(&quot;   first run:&quot;, backfill(40, crash_at=15))
+print(&quot;   saved position:&quot;, sql(&quot;SELECT last_id FROM backfill&quot;))
+print(&quot;   second run:&quot;, backfill(40 - 14))
+out = writer.communicate()[0]
+updates = int(out.split(&quot;actually processed: &quot;)[1].split()[0])
+print(&quot;   the application kept writing meanwhile:&quot;, updates &gt; 1000)
+wrong = (&quot;SELECT count(*) FROM payment WHERE amount_cents &quot;
+         &quot;IS DISTINCT FROM round(amount * 100)&quot;)
+print(&quot;   rows where the two columns disagree:&quot;, sql(wrong))
+
+print(&quot;4. require the column without a long exclusive lock&quot;)
+sql(&quot;SET lock_timeout = '2s'; &quot;
+    &quot;ALTER TABLE payment ADD CONSTRAINT cents_present &quot;
+    &quot;NOT NULL amount_cents NOT VALID&quot;)
+sql(&quot;ALTER TABLE payment VALIDATE CONSTRAINT cents_present&quot;)
+print(&quot;   validated:&quot;, sql(&quot;SELECT convalidated FROM pg_constraint &quot;
+                          &quot;WHERE conname = 'cents_present'&quot;))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. which new columns rewrite the table?
+   constant default: rewritten = False
+   volatile default: rewritten = True
+2. a unique index, built without blocking writes
+   could not create unique index &quot;payment_ref&quot;
+   invalid indexes left behind: payment_ref
+   after DROP INDEX CONCURRENTLY: none
+3. expand: amount (numeric) gets a twin, amount_cents
+   first run: batch 15 failed: division by zero
+   saved position: 70000
+   second run: done
+   the application kept writing meanwhile: True
+   rows where the two columns disagree: 0
+4. require the column without a long exclusive lock
+   validated: t</code></pre></figure>
+<p>The backfill is safe for three reasons:</p>
+<ul>
+<li><strong>The position moves in the same transaction as the rows.</strong> A failure in batch 15 rolled both back, so the second run began exactly there. Saving the position separately would skip rows after a crash.</li>
+<li><strong>The trigger was in place before the backfill began.</strong> Rows written during the backfill are already right, and it never needs to chase them.</li>
+<li><strong>Each batch is small.</strong> Row locks are held briefly, and replicas and vacuum keep up. In production, pause between batches and watch replica lag.</li>
+</ul>
+<h2 id="worked-example-a-shop-at-its-limit">Worked example: a shop at its limit</h2>
+<p>These figures are examples. <code>pg_stat_statements</code> over one busy hour shows:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Statement</th>
+<th>Calls a second</th>
+<th>Mean</th>
+<th>Database seconds each second</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Customer&#39;s order list</td>
+<td>200</td>
+<td>40 ms</td>
+<td><strong>8.0</strong></td>
+</tr>
+<tr>
+<td>Update &quot;last seen&quot;</td>
+<td>1,000</td>
+<td>0.5 ms</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td>Sales report</td>
+<td>1 a minute</td>
+<td>20 s</td>
+<td>0.33</td>
+</tr>
+</tbody></table></div>
+<p>The machine has 8 cores, so 8.8 busy seconds every second means it has no room, if the time is processor time. Wait events confirm that: most sessions have none.</p>
+<ol>
+<li><strong>The order list comes first</strong>, although the report is 500 times slower. Its plan filters a large scan, and an index on <code>(customer_id, id DESC)</code> fixes it. If it falls to 0.5 ms, it needs 200 × 0.0005 = 0.1 seconds a second.</li>
+<li><strong>Measure again.</strong> &quot;Last seen&quot; is now the largest. It updates an indexed column, so no update is HOT. Dropping that index, if nothing needs it, or writing at most once a minute per user removes most of the cost.</li>
+<li><strong>The report</strong> is last. It can read from a replica or a summary table.</li>
+<li><strong>Stop.</strong> Sharding was never needed.</li>
+</ol>
+<p>Then connections: web servers may use 67. At 1,200 requests a second, each holding a connection for 10 ms, 12 are busy on average. Thirty servers with a pool of 2 allow 60, but one server with a burst gets only 2 while others sit unused. So the team runs two PgBouncer instances in transaction mode with a pool of 25 each, 50 server connections in all. Each web server may open 10 client connections to each instance, so each instance must accept 300, and its <code>max_client_conn</code>, <a href="https://www.pgbouncer.org/config.html">100 by default</a>, has to be raised. Before switching, they search the code for <code>SET</code>, advisory locks and <code>LISTEN</code>.</p>
+<p>The last task adds a <code>currency</code> column that must not be null. A constant default, <code>DEFAULT &#39;EUR&#39;</code>, adds it without a rewrite, under a <code>lock_timeout</code> with retries. No backfill is needed.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Remedy</th>
+<th>Gains</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Index</td>
+<td>Far fewer pages per read</td>
+<td>Slower writes, more storage</td>
+</tr>
+<tr>
+<td>Precomputed result</td>
+<td>Cheap reads</td>
+<td>Staleness, upkeep</td>
+</tr>
+<tr>
+<td>Read replica</td>
+<td>More read capacity</td>
+<td>Lag, another server</td>
+</tr>
+<tr>
+<td>Batching</td>
+<td>Fewer flushes and round trips</td>
+<td>Delay, all fail together</td>
+</tr>
+<tr>
+<td>Pooler, transaction mode</td>
+<td>Many clients, few connections</td>
+<td>Session features, an extra hop</td>
+</tr>
+<tr>
+<td>Sharding</td>
+<td>Write capacity and size</td>
+<td>Cross-shard work, much operation</td>
+</tr>
+</tbody></table></div>
+<p><strong>When none of this is needed.</strong> A database far below its limits needs only monitoring. Still set a <code>lock_timeout</code> on schema changes: that lesson does not depend on size.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Figma</strong> described a single database near its limit, with <a href="https://www.figma.com/blog/how-figma-scaled-to-multiple-databases/">upwards of 65% processor use at peaks</a>. They moved to a larger machine, added read replicas and PgBouncer to limit connections, and then <strong>vertically partitioned</strong>: moved groups of tables to databases of their own, before any horizontal sharding.</p>
+<p><strong>Stripe</strong> described its <a href="https://stripe.com/blog/online-migrations">online migrations</a> as four phases of dual writing: write to old and new, move the reads, move the writes, then remove the old data. It is expand and contract at large scale.</p>
+<p><strong>GitLab</strong> publishes <a href="https://docs.gitlab.com/development/migration_style_guide/">rules for database migrations</a>: lock retries, concurrent index helpers and time limits.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Raising <code>max_connections</code> or pool sizes when requests time out.</strong> If the database is slow, more connections add waiting to it.</p>
+<p><strong>Using session state through a transaction pooler.</strong> It fails without an error, and only under concurrency, so tests with one user pass.</p>
+<p><strong>Running a migration with no <code>lock_timeout</code>.</strong> It takes milliseconds on a test database that has no long transactions, and stops production.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-rank-the-work">1. Rank the work</h3>
+<p>A statement runs 50 times a second at 30 ms. Another runs twice a second at 400 ms. A third runs once an hour and takes 5 minutes. Order them by the database time they use.</p>
+<details><summary>Solution</summary><p>Per second: 50 × 0.03 = 1.5, then 2 × 0.4 = 0.8, then 300 / 3,600 = 0.083. The fastest statement is the most expensive in total. The third may still matter for another reason: a 5 minute transaction can block schema changes and delay vacuum.</p>
+</details><h3 id="2-lose-the-position">2. Lose the position</h3>
+<p>In <code>migrate.py</code>, remove <code>BEGIN</code> and <code>COMMIT</code> from <code>BATCH</code>, move the position update in front as a statement of its own, and keep the crash between it and the row update. What happens?</p>
+<details><summary>Solution</summary><p>The position advances to 75,000 but batch 15&#39;s rows are not filled. The second run starts after them and reports success. The check then finds almost 5,000 disagreeing rows, all null. (The few that the application happened to update were filled by the trigger.) <code>VALIDATE CONSTRAINT</code> fails, so <code>validated</code> is <code>f</code>. A verify step is not optional.</p>
+</details><h3 id="3-size-the-fleet">3. Size the fleet</h3>
+<p>A database allows 97 ordinary connections and 17 are needed by jobs. A service autoscales up to 25 servers and deploys by starting up to 5 extra. Each server handles 80 requests a second, holding a connection for 25 ms. Choose a pool size, or another design.</p>
+<details><summary>Solution</summary><p>Each server keeps 80 × 0.025 = 2 connections busy on average. With 30 servers and 80 connections, a direct pool is 2, which is exactly the average and leaves nothing for bursts. Either shorten the hold time or use a transaction pooler. The fleet needs 25 × 2 = 50 busy server connections on average, so a pooler with, for example, 70 server connections gives headroom, while each server may open 10 client connections to it. Whether the database can run 50 queries at once must be measured: with 8 cores it is doubtful, so the hold time probably has to fall anyway.</p>
+</details><h3 id="4-plan-a-type-change">4. Plan a type change</h3>
+<p>A busy table&#39;s <code>id</code> is a 4 byte integer and will run out. Outline the change to <code>bigint</code>.</p>
+<details><summary>Solution</summary><p>Changing the type in place rewrites the table and indexes under an exclusive lock. Instead: add <code>id_new</code>, fill it for new rows with a trigger, backfill in batches, build a unique index concurrently, add not-null as <code>NOT VALID</code> and validate it, then swap the columns, sequence default and primary key in one short transaction under <code>lock_timeout</code>. Foreign keys that point at <code>id</code> need the same treatment, which is usually the larger job.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Measure first. <strong>Total time</strong> per statement, <strong>wait events</strong>, and <code>EXPLAIN (ANALYZE, BUFFERS)</code> show what limits you. Fixing it moves the bottleneck.</li>
+<li>Reads: queries and indexes, then fewer round trips, caching, precomputing and replicas. Writes: batching, cheaper rows, partitioning, and sharding last.</li>
+<li>More connections do not mean more work done. Size <strong>all</strong> pools together against the database.</li>
+<li>A <strong>transaction pooler</strong> shares connections and breaks session state, sometimes silently.</li>
+<li>A waiting <code>ALTER TABLE</code> blocks everyone behind it. Use <strong><code>lock_timeout</code></strong> with retries, concurrent index builds, <code>NOT VALID</code> then <code>VALIDATE</code>, and <strong>expand and contract</strong> with resumable backfills.</li>
+</ul>
+<p>So far the database has been in one place. A user on another continent pays for the distance on every round trip, and a whole region can fail. <a href="../multi-region/">Geographic distribution and multi-region</a> takes up what changes when the system must be in more than one place.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can rank statements by total time and explain why that matters</li><li>I can tell from wait events whether processors, disk or locks limit me</li><li>I can choose a read or write remedy and say what it costs</li><li>I can work out the total connections a fleet may open</li><li>I can say what breaks under transaction pooling, and the fix for each</li><li>I can show how a waiting ALTER TABLE blocks reads, and prevent it</li><li>I can build an index and add a constraint without blocking writes</li><li>I can write a backfill that resumes correctly after a crash</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-kitchen-with-one-oven">A kitchen with one oven</a></li><li><a href="#find-the-bottleneck-first">Find the bottleneck first</a></li><li><a href="#build-it-find-and-fix-one">Build it: find and fix one</a></li><li><a href="#faster-reads">Faster reads</a></li><li><a href="#faster-writes">Faster writes</a></li><li><a href="#connections">Connections</a></li><li><a href="#an-order-of-steps">An order of steps</a></li><li><a href="#changing-the-schema-without-downtime">Changing the schema without downtime</a></li><li><a href="#worked-example-a-shop-at-its-limit">Worked example: a shop at its limit</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

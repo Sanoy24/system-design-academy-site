@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microservices and When Not to Use Them · System Design Academy</title>
+<meta name="description" content="Microservices, When NOT to use microservices, Conway's law. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Microservices and When Not to Use Them">
+<meta property="og:description" content="Microservices, When NOT to use microservices, Conway's law. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/microservices/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/microservices/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Microservices and When Not to Use Them","learningResourceType":"Chapter","teaches":["Microservices","When NOT to use microservices","Conway's law"],"url":"https://sanoy24.github.io/system-design-academy-site/microservices/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="microservices"><article class="page"><header class="ch-head"><p class="ch-part">Part 7: Architecture and Service Design</p><h1><span class="num">7.4</span> Microservices and When Not to Use Them</h1><p class="ch-meta"><span>Builds on <a href="../ddd/">Domain-Driven Design and Boundaries</a>, <a href="../async-communication/">Synchronous and Asynchronous Communication</a></span></p></header>
+<div class="prose"><p>The online shop has grown to thirty developers, and last spring they cut their one program into five services: catalogue, stock, orders, payments and shipping. Each team would release on its own.</p>
+<p>Today the Stock team wants to rename one field in a reply. They cannot release until the Orders team releases too, so both teams book a slot on Thursday evening. Placing an order now crosses the network three times. A fault that used to appear as one stack trace is now spread over five logs. The shop has five services, and it can still only change them together.</p>
+<p>So what did they buy? This chapter is about what makes a service a <strong>microservice</strong>, what that costs every week, and how to tell whether the price is worth paying.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Test whether a part of a system is really an independent service.</li>
+<li>Explain Conway&#39;s law, and use it when drawing service boundaries.</li>
+<li>Change an interface between two services without releasing them together.</li>
+<li>List the running costs that each extra service adds.</li>
+<li>Recognise a distributed monolith from its release history.</li>
+<li>Decide with measured numbers whether to split, stay, or merge back.</li>
+</ul>
+<p>It builds on <a href="../ddd/">bounded contexts</a> and on <a href="../async-communication/">calls and messages between programs</a>. The words monolith, partial failure and distributed monolith come from <a href="../trade-offs/#one-program-or-many">chapter 1.7</a>.</p>
+<h2 id="a-food-hall-and-a-restaurant">A food hall and a restaurant</h2>
+<p>A restaurant has one kitchen. The cooks share the fridges and the stoves. Passing a sauce to a colleague takes a second. Changing the menu means everyone agrees, and if the gas fails, nothing gets cooked.</p>
+<p>A food hall has five stalls. Each has its own fridge, its own menu and its own staff. The noodle stall can change its recipes on Monday without asking anybody. If its fryer breaks, the other four keep serving.</p>
+<p>The price is easy to see. Five fridges, five tills, five sets of cleaning. A meal that needs food from three stalls means three queues. And if the noodle stall cannot make any dish without walking to the sauce stall first, then you have paid for two stalls and got one slow kitchen.</p>
+<p>The comparison is weak in one way. A customer in a food hall can see that a stall is closed. A program that calls a closed service may wait a long time and learn nothing.</p>
+<h2 id="what-makes-a-service-a-microservice">What makes a service a microservice</h2>
+<p>A <strong>service</strong> is a program that other programs use over the network. That alone says nothing about microservices. James Lewis and Martin Fowler describe the style as small services, each in its own process, <a href="https://martinfowler.com/articles/microservices.html">built around business capabilities and &quot;independently deployable by fully automated deployment machinery&quot;</a>. A <strong>business capability</strong> is something the business does, such as taking payment or shipping parcels. To <strong>deploy</strong> is to put a new version into the running system.</p>
+<p>Three properties matter. Size is not one of them.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Property</th>
+<th>The test</th>
+<th>If it is missing</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Independent deployment</td>
+<td>Can this team release today, alone?</td>
+<td>Releases queue behind each other</td>
+</tr>
+<tr>
+<td>Own data</td>
+<td>Does only this service read and write it?</td>
+<td>A table change breaks strangers</td>
+</tr>
+<tr>
+<td>One owning team</td>
+<td>Who is woken when it fails?</td>
+<td>Nobody, or three teams arguing</td>
+</tr>
+</tbody></table></div>
+<ol>
+<li>Each box is one program, owned by one team, with its own stored data.</li>
+<li>Orders does not read the stock table. It asks Stock to reserve units, over the network.</li>
+<li>Stock may rebuild its tables tonight. Orders cannot tell, because it only knows the messages Stock answers.</li>
+<li>To keep the picture small, one arrow is missing. Orders reads the product name and price from Catalogue once, at the moment of purchase, and keeps its own copy in the order. <a href="../service-data/">Data ownership</a> treats such copies properly.</li>
+</ol>
+<p>The three properties support each other. Without its own data, a service cannot deploy alone, because a schema change touches its neighbours. Without one owner, nobody can decide to release.</p>
+<p><strong>Own data</strong> does not require a separate database server. Separate schemas on one server, each with its own login, give ownership. They still share a machine that can fail for all of them.</p>
+<h3 id="how-small-is-small">How small is small?</h3>
+<p>The word &quot;micro&quot; misleads. There is no useful limit in lines of code. Lewis and Fowler report a <a href="https://martinfowler.com/articles/microservices.html">wide range in practice</a>, from a team of about a dozen people for one service to half a dozen people looking after half a dozen services.</p>
+<p>Better questions than &quot;how many lines?&quot; are these:</p>
+<ul>
+<li><strong>Can one team understand all of it?</strong> If not, it may be too big for one owner.</li>
+<li><strong>Does a typical change stay inside it?</strong> If most features touch three services, the cuts are in the wrong places, or there are too many.</li>
+<li><strong>Does it have a reason to exist that a colleague can state in one sentence?</strong> &quot;It takes payments&quot; passes. &quot;It handles the database access for orders&quot; does not.</li>
+</ul>
+<p>The usual starting candidate is a <a href="../ddd/">bounded context</a>: an area where the words and rules hold together. Cutting finer than that tends to produce services that cannot do anything without each other.</p>
+<h2 id="conway-s-law">Conway&#39;s law</h2>
+<p>In April 1968 the magazine <em>Datamation</em> published Melvin Conway&#39;s paper <em>How Do Committees Invent?</em> Its <a href="https://www.melconway.com/Home/Committees_Paper.html">stated thesis</a> is that &quot;organizations which design systems (in the broad sense used here) are constrained to produce designs which are copies of the communication structures of these organizations.&quot; This is now called <strong>Conway&#39;s law</strong>.</p>
+<p>The reason is practical. Two parts of a system that must fit together need their authors to agree on how. People who talk every day can agree on a detailed, shifting connection. People in different departments, who meet once a month, will settle on a narrow, formal one, or on none. The boundaries in the software settle where conversation is expensive.</p>
+<p>Picture the shop organised by technical layer: a screen team, a server team and a database team. &quot;Add gift wrapping&quot; now needs all three, in order, with two handovers. You should expect the system to grow as three layers, whatever the diagram on the wall says.</p>
+<p>Conway drew a further conclusion. &quot;<a href="https://www.melconway.com/Home/Committees_Paper.html">The very act of organizing a design team means that certain design decisions have already been made</a>, explicitly or otherwise.&quot; The first design is almost never the best one, so it will need to change, and so, he wrote, &quot;flexibility of organization is important to effective design.&quot;</p>
+<h3 id="the-inverse-conway-manoeuvre">The inverse Conway manoeuvre</h3>
+<p>If structure follows communication, you can arrange the teams to get the structure you want. This is the <strong>inverse Conway manoeuvre</strong>: in Fowler&#39;s words, you <a href="https://martinfowler.com/bliki/ConwaysLaw.html">&quot;deliberately alter the development team&#39;s organization structure to encourage the desired software architecture&quot;</a>. For the shop, that means a payments team with its own screen, server and database skills, instead of three layer teams.</p>
+<p>It has limits. Fowler warns that with an existing, rigid system, <a href="https://martinfowler.com/bliki/ConwaysLaw.html">changing the organisation is not an instant fix</a>: the new teams face old code that ignores their boundaries, and the mismatch adds friction. Teams that are reorganised while the software stays tangled have new meetings and the old coupling.</p>
+<p>It also works in reverse as a warning. <strong>Five services owned by one team of six</strong> give you the costs of five programs without any of the independence, because one group was never going to coordinate less with itself. A service without a team of its own needs another reason, such as very different resource needs.</p>
+<h2 id="independent-deployability">Independent deployability</h2>
+<p>Independent deployment is the property that pays for everything else, and the easiest to lose. It means: <strong>the new version of one service works with the versions of the others that are running now.</strong></p>
+<p>Note the word &quot;running&quot;. During a gradual release, the old and new versions of one service run side by side. After a failed release, you go back to the old one. So a change has to survive old caller with new server, new caller with old server, and data written by either.</p>
+<h3 id="which-changes-are-safe">Which changes are safe</h3>
+<p>The rules for <a href="../rest-apis/">API compatibility</a> and <a href="../ordering-delivery/#safe-and-unsafe-changes">message schemas</a> apply here. Think about who reads what:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Safe?</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Server adds a reply field</td>
+<td>Yes, if callers ignore unknown fields</td>
+<td>Old callers never look</td>
+</tr>
+<tr>
+<td>Server removes or renames a reply field</td>
+<td>No</td>
+<td>A caller may read it</td>
+</tr>
+<tr>
+<td>Server demands a new request field</td>
+<td>No</td>
+<td>Old callers do not send it</td>
+</tr>
+<tr>
+<td>A field keeps its name and changes meaning</td>
+<td>No, and no tool notices</td>
+<td>Cents read as euros</td>
+</tr>
+</tbody></table></div>
+<p>A caller that takes only the fields it needs and ignores the rest is called a <a href="https://martinfowler.com/bliki/TolerantReader.html"><strong>tolerant reader</strong></a>. It makes the first row safe. It does nothing for the others.</p>
+<h3 id="expand-and-contract">Expand and contract</h3>
+<p>You will still need to rename and remove things. <strong>Expand and contract</strong>, also called parallel change, <a href="https://martinfowler.com/bliki/ParallelChange.html">splits an incompatible change into three phases: expand, migrate and contract</a>. For Stock renaming <code>available</code> to <code>units_free</code>:</p>
+<ol>
+<li><strong>Expand.</strong> Stock releases alone and sends <code>available</code> and <code>units_free</code>. Old callers carry on.</li>
+<li><strong>Migrate.</strong> Orders releases alone, whenever it likes. It reads <code>units_free</code>, and falls back to <code>available</code> in case Stock is rolled back.</li>
+<li><strong>Wait.</strong> This is the step that gets skipped. You need proof that nobody reads the old field: a list of callers, and a measurement of which versions still run. A forgotten nightly report is a caller too.</li>
+<li><strong>Contract.</strong> Stock removes <code>available</code>. From now on, rolling Orders back to the old code breaks it.</li>
+</ol>
+<p>One risky release on a shared evening has become three or four dull releases on any day. The price is time and a temporary duplicate that somebody must remember to delete.</p>
+<p>A <strong>contract test</strong> helps with step 3: the caller writes down which requests it sends and which reply fields it needs, and the server&#39;s build checks every new version against that. This is often called <a href="https://martinfowler.com/articles/consumerDrivenContracts.html">consumer-driven contracts</a>. It only covers callers that wrote a contract. <a href="../service-communication/">Service communication</a> returns to contracts.</p>
+<h2 id="what-every-extra-service-costs">What every extra service costs</h2>
+<p>Fowler calls this the <strong>microservice premium</strong>. His advice is blunt: <a href="https://martinfowler.com/bliki/MicroservicePremium.html">&quot;don&#39;t even consider microservices unless you have a system that&#39;s too complex to manage as a monolith.&quot;</a> The premium is paid every week, on six bills.</p>
+<p><strong>1. Deployment.</strong> Each service needs its own build, tests, release pipeline, configuration, secrets and rollback. Five services, three environments each, is 15 running copies to keep current, before counting spares. A library with a security fix is now five upgrades and five releases. <a href="../safe-delivery/">Shipping safely</a> covers containers and release methods.</p>
+<p><strong>2. Observability.</strong> <strong>Observability</strong> is the ability to tell from outside what a system is doing. One program gives you one log and one stack trace. Five services need logs collected in one place, an identifier that travels with each request, measurements per service and <a href="../observability/">tracing</a> to see the path of one request. Without these, &quot;checkout is slow&quot; has five suspects and no evidence.</p>
+<p><strong>3. Testing.</strong> Within one program, one test run checks the version you will ship. With services, the versions that meet in production were built at different times. Ten services, each possibly on its old or new version, give 2¹⁰ = <strong>1,024</strong> combinations. You cannot test them all. You test each service alone, test each connection with contracts, keep a few end-to-end tests for the paths that earn money, and watch carefully after each release.</p>
+<p><strong>4. Version compatibility.</strong> Every change to an interface needs the care of the previous section, for ever. A rename that an editor does in seconds inside one program becomes several releases over days.</p>
+<p><strong>5. Local development.</strong> A developer who could start the shop with one command now needs five programs, their databases and a broker. Teams end up with stand-ins for other services, which drift from the real ones, or with a shared test environment where one team&#39;s broken build stops everyone.</p>
+<p><strong>6. On-call.</strong> <strong>On-call</strong> means being the person who must respond when production breaks, at any hour. Services do not automatically need more people, but separate ownership does: a team that runs its own service around the clock needs enough members to share the nights. Google&#39;s site reliability book works out a <a href="https://sre.google/sre-book/being-on-call/">minimum of eight engineers for a single-site team</a>, with two people on call at once and a cap on how much of their time it takes. Your rules may differ. Four two-person teams cannot each run a humane 24-hour rota.</p>
+<p>To these add the runtime costs that <a href="../trade-offs/#what-a-network-call-costs">chapter 1.7</a> worked out: each hop adds latency, a chain of required services multiplies their availability down, and there is <a href="../outbox-sagas/">no single database transaction</a> across two services.</p>
+<h3 id="what-you-need-before-you-start">What you need before you start</h3>
+<p>Fowler lists three abilities that a team should have <a href="https://martinfowler.com/bliki/MicroservicePrerequisites.html">before using microservices</a>: <strong>rapid provisioning</strong> (a new server in hours), <strong>basic monitoring</strong> (technical problems and business ones, such as a drop in orders) and <strong>rapid application deployment</strong> to test and production. If releasing the monolith takes a week of manual steps, splitting it gives you that week several times over. Fix the release first. It helps either way.</p>
+<h2 id="the-distributed-monolith-and-its-signs">The distributed monolith, and its signs</h2>
+<p>A <strong>distributed monolith</strong> is a set of services that cannot change, deploy or survive independently. It has both bills: the network costs of distribution and the coordination costs of one program.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Sign</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Releases of A regularly require releasing B</td>
+<td>The interface is not compatible across versions</td>
+</tr>
+<tr>
+<td>Two services read and write the same tables</td>
+<td>No data ownership</td>
+</tr>
+<tr>
+<td>A shared library of business rules forces joint upgrades</td>
+<td>One program, copied</td>
+</tr>
+<tr>
+<td>One request needs a long chain of calls to succeed</td>
+<td>No independence at run time</td>
+</tr>
+<tr>
+<td>Developers need everything running to change anything</td>
+<td>Boundaries do not hold</td>
+</tr>
+<tr>
+<td>Most features need tickets for several teams</td>
+<td>Cuts do not match the business</td>
+</tr>
+</tbody></table></div>
+<p>One sign alone may be an accident. Several together mean the boundaries are wrong. The cures are, in order of cost: make the interface compatible, move the misplaced logic or data to its owner, turn a synchronous call into an <a href="../event-driven/">event or message</a> where the answer is not needed now, or <strong>merge the two services</strong>. Merging is a normal design move and no disgrace.</p>
+<p>A shared technical library, for logging say, is fine. A shared library containing the rules for what an order may cost is the problem: when the rule changes, every holder must be rebuilt and released together.</p>
+<h2 id="deciding-with-numbers">Deciding with numbers</h2>
+<p>&quot;Should we split off payments?&quot; is hard to argue and fairly easy to estimate. Compare what the split would save each week with what it would cost each week.</p>
+<ol>
+<li><strong>Measure the pain.</strong> Over a month, record the hours the team lost waiting for other people&#39;s releases, rolling back because of others&#39; changes, or queuing for a shared test environment. Ask also whether one part needs far more machines, or must survive the others&#39; failures.</li>
+<li><strong>Ask whether something cheaper removes it.</strong> Faster tests, release automation, or <a href="../monoliths-modularity/">firm module boundaries</a> with feature switches often remove most of the waiting.</li>
+<li><strong>Estimate the premium</strong> from the six bills, in hours per week, plus the one-off hours to split.</li>
+<li><strong>Compute payback</strong>: one-off hours divided by weekly net saving. A negative net saving never pays back.</li>
+<li><strong>Write down what would prove you wrong</strong>, such as &quot;release waiting has not halved after three months&quot;.</li>
+</ol>
+<p>The estimates will be rough. They still turn &quot;microservices are modern&quot; into &quot;we lose 40 hours a week waiting, and expect to win most of it back for 12 hours of extra work&quot;, which can be checked. The worked example runs these numbers.</p>
+<h2 id="build-it">Build it</h2>
+<p>Two programs show the two ideas that are easiest to say and hardest to believe: one rename can force two teams to release together, and release history tells you who is really independent.</p>
+<h3 id="one-rename-four-release-plans">One rename, four release plans</h3>
+<p>Save this as <code>deploy.py</code>. It runs Stock and Orders as <strong>two separate processes</strong>, each listening on its own port, with no shared memory or files. &quot;Releasing&quot; a service stops that one process and starts a new version. The other keeps running. After each release, the program places one order.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json, subprocess, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+
+PORTS = {&quot;stock&quot;: 7281, &quot;orders&quot;: 7282}
+
+# What the Stock service sends, in each of its releases
+STOCK = {
+    &quot;old&quot;:  {&quot;available&quot;: 7},
+    &quot;both&quot;: {&quot;available&quot;: 7, &quot;units_free&quot;: 7},
+    &quot;new&quot;:  {&quot;units_free&quot;: 7},
+}
+
+# How the Orders service reads it, in each of its releases
+ORDERS = {
+    &quot;old&quot;:     lambda r: r[&quot;available&quot;],
+    &quot;lenient&quot;: lambda r: r.get(&quot;available&quot;, 0),
+    &quot;strict&quot;:  lambda r: r[&quot;units_free&quot;],
+    &quot;either&quot;:  lambda r: r[&quot;units_free&quot;] if &quot;units_free&quot; in r
+                         else r[&quot;available&quot;],
+}
+
+
+def url(service, path):
+    return f&quot;http://127.0.0.1:{PORTS[service]}{path}&quot;
+
+
+def get(address):
+    with urlopen(address, timeout=2) as reply:
+        return json.load(reply)
+
+
+def serve(service, version):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status = 200
+            if self.path == &quot;/stop&quot;:
+                body = {&quot;stopping&quot;: True}
+            elif service == &quot;stock&quot;:
+                body = STOCK[version]
+            else:
+                try:
+                    units = ORDERS[version](get(url(&quot;stock&quot;, &quot;/&quot;)))
+                    body = {&quot;result&quot;: &quot;accepted&quot; if units &gt; 0
+                            else &quot;out of stock&quot;}
+                except KeyError as missing:
+                    status = 500
+                    body = {&quot;result&quot;: f&quot;no field {missing}&quot;}
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header(&quot;Content-Length&quot;, str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            if self.path == &quot;/stop&quot;:
+                self.server.stopping = True
+
+        def log_message(self, *args):
+            pass
+
+    address = (&quot;127.0.0.1&quot;, PORTS[service])
+    server = ThreadingHTTPServer(address, Handler)
+    server.stopping = False
+    server.timeout = 0.05
+    while not server.stopping:
+        server.handle_request()
+    server.server_close()
+
+
+running = {}
+
+
+def stop(service):
+    get(url(service, &quot;/stop&quot;))
+    running.pop(service).wait(timeout=10)
+
+
+def deploy(service, version):
+    &quot;&quot;&quot;Release ONE service. The other one keeps running untouched.&quot;&quot;&quot;
+    if service in running:
+        stop(service)
+    running[service] = subprocess.Popen(
+        [sys.executable, __file__, service, version])
+    for _ in range(100):
+        if running[service].poll() is not None:
+            break               # it exited: is the port taken?
+        try:
+            if service == &quot;stock&quot;:
+                get(url(&quot;stock&quot;, &quot;/&quot;))
+            else:
+                urlopen(url(&quot;orders&quot;, &quot;/&quot;), timeout=2).close()
+            return
+        except HTTPError:
+            return              # it is up, even if it answers 500
+        except URLError:
+            time.sleep(0.05)
+    raise RuntimeError(f&quot;{service} did not start&quot;)
+
+
+def order():
+    try:
+        return &quot;200 &quot; + get(url(&quot;orders&quot;, &quot;/&quot;))[&quot;result&quot;]
+    except HTTPError as error:
+        return f&quot;{error.code} &quot; + json.load(error)[&quot;result&quot;]
+
+
+def plan(title, stock, orders, releases):
+    print(title)
+    deploy(&quot;stock&quot;, stock)
+    deploy(&quot;orders&quot;, orders)
+    state = {&quot;stock&quot;: stock, &quot;orders&quot;: orders}
+
+    def show(what):
+        print(f&quot;  {what:&lt;15} stock={state['stock']:&lt;4}&quot;
+              f&quot; orders={state['orders']:&lt;7} {order()}&quot;)
+
+    show(&quot;start&quot;)
+    for service, version in releases:
+        deploy(service, version)
+        state[service] = version
+        show(f&quot;release {service}&quot;)
+    for service in list(running):
+        stop(service)
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) == 3:
+        serve(sys.argv[1], sys.argv[2])
+    else:
+        plan(&quot;A. Rename the field, release Stock first&quot;,
+             &quot;old&quot;, &quot;old&quot;, [(&quot;stock&quot;, &quot;new&quot;)])
+        plan(&quot;B. Rename the field, release Orders first&quot;,
+             &quot;old&quot;, &quot;old&quot;, [(&quot;orders&quot;, &quot;strict&quot;)])
+        plan(&quot;C. Same as A, but Orders assumes 0 if missing&quot;,
+             &quot;old&quot;, &quot;lenient&quot;, [(&quot;stock&quot;, &quot;new&quot;)])
+        plan(&quot;D. Expand, migrate, contract&quot;,
+             &quot;old&quot;, &quot;old&quot;, [(&quot;stock&quot;, &quot;both&quot;), (&quot;orders&quot;, &quot;either&quot;),
+                            (&quot;stock&quot;, &quot;new&quot;), (&quot;orders&quot;, &quot;old&quot;)])</code></pre></figure>
+<p>Run <code>python deploy.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>A. Rename the field, release Stock first
+  start           stock=old  orders=old     200 accepted
+  release stock   stock=new  orders=old     500 no field 'available'
+B. Rename the field, release Orders first
+  start           stock=old  orders=old     200 accepted
+  release orders  stock=old  orders=strict  500 no field 'units_free'
+C. Same as A, but Orders assumes 0 if missing
+  start           stock=old  orders=lenient 200 accepted
+  release stock   stock=new  orders=lenient 200 out of stock
+D. Expand, migrate, contract
+  start           stock=old  orders=old     200 accepted
+  release stock   stock=both orders=old     200 accepted
+  release orders  stock=both orders=either  200 accepted
+  release stock   stock=new  orders=either  200 accepted
+  release orders  stock=new  orders=old     500 no field 'available'</code></pre></figure>
+<p>Read it plan by plan.</p>
+<ul>
+<li><strong>A and B</strong> fail in opposite orders. No order of release works, so the two must go out at the same instant. That is lockstep deployment, and these two &quot;services&quot; are one unit.</li>
+<li><strong>C is the worst one.</strong> Nothing crashes. Every reply is <code>200</code>, error graphs stay flat, and the shop sells nothing, because a missing field was read as zero. Invented defaults hide broken contracts.</li>
+<li><strong>D</strong> works at every step, each release touching one service.</li>
+<li><strong>The last line of D</strong> is the price of contracting. Once <code>available</code> is gone, rolling Orders back to its old code fails. Contract only after you no longer expect to go back that far.</li>
+</ul>
+<p>The program restarts a service while nobody is calling it. A real system also has to replace running copies without dropping requests, which <a href="../safe-delivery/">safe delivery</a> explains.</p>
+<h3 id="who-really-releases-alone">Who really releases alone?</h3>
+<p>Save this as <code>coupling.py</code>. It takes a list of releases, here example data, and asks how often two services went out together. In a real team, build the list from the deployment history, counting services released for the same change.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from itertools import combinations
+
+# Example release log: the services that went out in each release,
+# oldest first. In real life, build this from your deployment history.
+LOG = &quot;&quot;&quot;
+catalogue
+orders stock
+payments
+orders stock
+catalogue
+orders stock shipping
+payments
+orders
+catalogue
+orders stock
+shipping
+payments
+orders stock
+catalogue
+orders stock payments
+catalogue
+shipping
+orders stock
+catalogue
+payments
+&quot;&quot;&quot;
+
+releases = [set(line.split()) for line in LOG.strip().splitlines()]
+services = sorted(set().union(*releases))
+
+
+def count(*names):
+    return sum(set(names) &lt;= release for release in releases)
+
+
+print(&quot;service     releases  alone&quot;)
+for name in services:
+    alone = sum(release == {name} for release in releases)
+    print(f&quot;{name:&lt;12}{count(name):&gt;8}{alone:&gt;7}&quot;)
+
+print(&quot;\npair                  together  share  verdict&quot;)
+rows = []
+for a, b in combinations(services, 2):
+    both = count(a, b)
+    if both:
+        share = both / min(count(a), count(b))
+        rows.append((share, both, f&quot;{a} + {b}&quot;))
+for share, both, pair in sorted(rows, reverse=True):
+    verdict = &quot;look closer&quot; if share &gt; 0.5 else &quot;ok&quot;
+    print(f&quot;{pair:&lt;22}{both:&gt;8}{share:&gt;6.0%}  {verdict}&quot;)</code></pre></figure>
+<p>Run <code>python coupling.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>service     releases  alone
+catalogue          6      6
+orders             8      1
+payments           5      4
+shipping           3      2
+stock              7      0
+
+pair                  together  share  verdict
+orders + stock               7  100%  look closer
+shipping + stock             1   33%  ok
+orders + shipping            1   33%  ok
+payments + stock             1   20%  ok
+orders + payments            1   20%  ok</code></pre></figure>
+<p>The <strong>share</strong> is the number of joint releases divided by the releases of whichever service releases less often. Catalogue always went out alone. <strong>Stock never did</strong>: all 7 of its releases included Orders. Whatever the diagram says, Orders and Stock behave like one unit joined by a network.</p>
+<p>The threshold of 50% is a choice, not a standard. The number is a prompt to read those changes, because two services can share a release by habit, on a fixed release day, without depending on each other.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>Suppose the thirty developers from the opening had kept one program, and now ask which part, if any, to take out. They measured a month of waiting and estimated the premium of one extra service at 12 hours a week, plus 240 hours to do a split.</p>
+<p>Save this as <code>decide.py</code>. Every number in it is an example.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Every number below is an example. Measure your own.
+# Hours of developer time per week, unless the name says otherwise.
+
+# Extra work that one more service brings, every week
+running_cost = {
+    &quot;pipeline and upgrades&quot;: 4,
+    &quot;on-call and alerts&quot;: 3,
+    &quot;debugging across services&quot;: 3,
+    &quot;keeping versions compatible&quot;: 2,
+}
+SETUP_HOURS = 240          # one-off work to do the split
+
+
+def judge(name, developers, hours_waiting_each):
+    saved = developers * hours_waiting_each
+    cost = sum(running_cost.values())
+    net = saved - cost
+    line = f&quot;{name:&lt;26}{saved:&gt;5}{cost:&gt;6}{net:&gt;5}  &quot;
+    if net &lt;= 0:
+        print(line + &quot;never pays back&quot;)
+    else:
+        weeks = SETUP_HOURS / net
+        print(line + f&quot;pays back in {weeks:.0f} weeks&quot;)
+
+
+print(&quot;candidate                 saved  cost  net&quot;)
+judge(&quot;payments, waits 3 h&quot;, developers=6, hours_waiting_each=3)
+judge(&quot;payments, waits 1 h&quot;, developers=6, hours_waiting_each=1)
+judge(&quot;shipping, waits 2 h&quot;, developers=4, hours_waiting_each=2)
+judge(&quot;catalogue, waits 5 h&quot;, developers=8, hours_waiting_each=5)</code></pre></figure>
+<p>Run <code>python decide.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>candidate                 saved  cost  net
+payments, waits 3 h          18    12    6  pays back in 40 weeks
+payments, waits 1 h           6    12   -6  never pays back
+shipping, waits 2 h           8    12   -4  never pays back
+catalogue, waits 5 h         40    12   28  pays back in 9 weeks</code></pre></figure>
+<p>The model is generous to splitting: it assumes the split removes <strong>all</strong> the waiting. Now decide case by case.</p>
+<p><strong>Catalogue.</strong> Eight developers each lose 5 hours a week. It is also read far more than anything else, so it can gain from running more copies than the rest, and if its search crashes, checkout should survive. Payback in 9 weeks, and two further reasons. <strong>Split it first.</strong></p>
+<p><strong>Payments.</strong> At 3 hours each, payback takes 40 weeks. If the split removes only two thirds of the waiting, the saving is 12 hours, equal to the cost, and it never pays back. On time alone this is too thin. A different reason could still carry it: keeping card data in a small, separately audited program. That is a requirement, so write it down as one rather than hiding it in the hours. <strong>Not yet.</strong></p>
+<p><strong>Shipping.</strong> Four developers lose 2 hours. <strong>Stay.</strong> Make it a clean module, so that a later split is cheap.</p>
+<p><strong>Orders and Stock.</strong> <code>coupling.py</code> showed they change together. <strong>Do not separate them.</strong> Placing an order and reserving stock can then stay one database transaction.</p>
+<p>The result is not &quot;microservices&quot; or &quot;a monolith&quot;. It is one program with most of the shop in it, and one service beside it. Then check the prediction: after three months, how much waiting is left in the catalogue team, and what did the new service really cost?</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Shape</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Monolith with modules</td>
+<td>Simple releases, transactions, tests</td>
+<td>One release train, one failure domain</td>
+<td>Most new and mid-sized systems</td>
+</tr>
+<tr>
+<td>Monolith plus workers</td>
+<td>Isolating slow background work</td>
+<td>A queue to run</td>
+<td>Email, images, reports</td>
+</tr>
+<tr>
+<td>A few services</td>
+<td>Freeing the parts that hurt</td>
+<td>The premium, a few times</td>
+<td>Some teams blocked, others fine</td>
+</tr>
+<tr>
+<td>Many microservices</td>
+<td>Many teams releasing alone</td>
+<td>Platform staff, the premium many times</td>
+<td>Large organisations</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>failure domain</strong> is the set of things that go down together.</p>
+<p><strong>What services really give you</strong>, when the three properties hold: a team releases without booking anyone, one part can run on more or bigger machines, a crash or memory leak stays in one process, and a boundary is enforced by the network where discipline might have slipped.</p>
+<p><strong>What they do not give by themselves.</strong> A crash stays contained only if callers cope with it, using deadlines and <a href="../containing-failure/">circuit breakers</a>. Otherwise <a href="../async-communication/#how-one-slow-service-takes-the-others-down">one slow service takes the rest down</a>. Scaling helps only if the split part was the bottleneck, and ten services writing to one overloaded database scale nothing.</p>
+<p><strong>When not to use them.</strong> One or two teams. A new product whose boundaries are still guesses. No automated releases or monitoring. Features that constantly cross the proposed cut. Data that must change together correctly, such as a ledger. In all of these, keep one program and spend the effort on its <a href="../monoliths-modularity/">internal structure</a>.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p>These are single organisations with their own pressures. None of them proves which shape is better.</p>
+<p><strong>Uber</strong> reported <a href="https://www.uber.com/blog/microservice-architecture/">around 2,200 critical microservices</a> in 2020. The company kept the gains, such as independent deployment and clear ownership, and also reported the costs: to find one root cause, &quot;engineers had to work through around 50 services across 12 different teams&quot;, and it warned that services which look independent can end up having to be deployed together. Its answer was to group services into larger <strong>domains</strong> with a defined entry point, so that others deal with a domain and not with each service inside it.</p>
+<p><strong>SoundCloud</strong> split a large Ruby application without rewriting it. A <a href="https://developers.soundcloud.com/blog/building-products-at-soundcloud-part-1-dealing-with-the-monolith">big-bang refactoring had hurt them before</a>, so they stopped adding anything new to the old program, built new features as services, and moved old code out when a feature needed large changes anyway. That gradual route is the <a href="../strangler/">strangler pattern</a>.</p>
+<p><strong>Istio</strong>, a tool for managing traffic between services, merged its own control components into one program called <code>istiod</code>. The project&#39;s <a href="https://istio.io/latest/blog/2020/istiod/">explanation</a> is a good checklist: the components were usually run by a single team, they were always released at the same version at the same time, and there was little value in scaling them separately. The reasons for microservices did not apply.</p>
+<p><strong>Amazon Prime Video</strong> wrote in 2023 about <strong>one audio and video quality monitoring service</strong>, not about all of Prime Video. Built from separate serverless components, it <a href="https://web.archive.org/web/2023/https://www.primevideotech.com/video-streaming/scaling-up-the-prime-video-audio-video-monitoring-service-and-reducing-costs-by-90">hit a hard scaling limit at around 5% of the expected load</a>, and it cost too much. The two most expensive operations were the orchestration workflow and passing data between the components. Moving the components into one process cut that service&#39;s infrastructure cost by over 90%. The lesson is narrow and useful: do not put a network between steps that exchange a lot of data.</p>
+<p><strong>Segment</strong>, whose <a href="https://www.twilio.com/en-us/blog/developers/best-practices/goodbye-microservices/">merge of more than 140 services back into one</a> appeared in chapter 1.7, also reported what it gained. It counted 32 improvements to its shared libraries while the old design was in place, and 46 one year later. These are its own counts, with no control group, so read them as a sign and not as proof.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Splitting by technical layer.</strong> A &quot;database service&quot;, a &quot;logic service&quot; and a &quot;web service&quot; means every feature touches all three.</p>
+<p><strong>Splitting before the boundaries are known.</strong> Moving a function between modules takes an afternoon. Moving it between services means interfaces, data migration and two teams. Fowler&#39;s <a href="https://martinfowler.com/bliki/MonolithFirst.html">MonolithFirst</a> argument rests on this.</p>
+<p><strong>Sharing the database &quot;for now&quot;.</strong> The tables become an interface that nobody versioned and everybody depends on. &quot;For now&quot; often lasts years.</p>
+<p><strong>Reading a missing field as zero or empty.</strong> As plan C showed, it turns a loud failure into wrong business results with a healthy status code.</p>
+<p><strong>Releasing everything together because it is safer.</strong> It feels careful, and it guarantees that compatibility is never tested, until a partial rollout or a rollback tests it in production.</p>
+<p><strong>One service per noun.</strong> A product service, a price service and a picture service, all needed to draw one page, form a chain with no independence.</p>
+<p><strong>Counting services as progress.</strong> The goal is teams that can change their part safely. Fewer services can meet it better.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-is-it-independent">1. Is it independent?</h3>
+<p>For each, say which of the three properties is missing. (a) Shipping reads the orders table directly. (b) The same six people own all five services, and release them together every Friday. (c) Payments has its own repository, database and team, but every release of it needs a new release of Orders.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a)</strong> Own data. Orders can no longer change that table alone, so it also loses independent deployment.</li>
+<li><strong>(b)</strong> No separate ownership, and no independent deployment in practice. The services may be <em>able</em> to deploy alone, but nothing forces or checks compatibility. One team might do better with one program.</li>
+<li><strong>(c)</strong> Independent deployment. Separate repositories and databases do not help if the interface is not compatible across versions.</li>
+</ul>
+</details><h3 id="2-plan-the-change">2. Plan the change</h3>
+<p>Orders calls <code>POST /charges</code> on Payments with <code>{&quot;amount&quot;: 1999}</code>, in cents. Payments must now require a <code>currency</code> field. Both services deploy on different days. Write the releases in order, and say what can be rolled back after each.</p>
+<details><summary>Solution</summary><ol>
+<li><strong>Expand.</strong> Payments accepts an optional <code>currency</code> and assumes the old currency when absent. The assumption is safe here because it is what the old requests always meant. Either service can be rolled back.</li>
+<li><strong>Migrate.</strong> Orders sends <code>currency</code>. It can be rolled back, since Payments still accepts requests without it. Rolling Payments back is now safe only if its old version ignores a field it does not know.</li>
+<li><strong>Wait</strong> until Payments&#39; measurements show no request without <code>currency</code>, including retries of old requests and rarely run jobs.</li>
+<li><strong>Contract.</strong> Payments requires the field. Rolling Orders back past step 2 would now fail.</li>
+</ol>
+<p>Payments must go first in step 1. If Orders sent the new field first, a strict old server might reject an unknown field.</p>
+</details><h3 id="3-break-the-program">3. Break the program</h3>
+<p>In <code>deploy.py</code>, add a fifth plan: start with <code>stock=&quot;both&quot;</code> and <code>orders=&quot;either&quot;</code>, then release Stock back to <code>&quot;old&quot;</code>. Predict the result. Then predict what happens if Orders is <code>&quot;strict&quot;</code> instead.</p>
+<details><summary>Solution</summary><p>Add:</p>
+<p><code>plan(&quot;E. Roll Stock back&quot;, &quot;both&quot;, &quot;either&quot;, [(&quot;stock&quot;, &quot;old&quot;)])</code></p>
+<p>With <code>either</code>, the order is still <strong>accepted</strong>: Orders falls back to <code>available</code>. With <code>&quot;strict&quot;</code> it <strong>fails with a 500</strong>, no field <code>&#39;units_free&#39;</code>. This is why the migrating caller keeps the fallback: the server&#39;s rollback is a real event, and the caller must survive it.</p>
+</details><h3 id="4-count-the-combinations">4. Count the combinations</h3>
+<p>A shop has 8 services. During a release, a service may be on its old or new version. How many combinations of versions exist, and how many pairs of services are there? Which number would you base your testing on, and why?</p>
+<details><summary>Solution</summary><p>Combinations: 2⁸ = <strong>256</strong>. Pairs: 8 × 7 / 2 = <strong>28</strong>, and fewer that really call each other.</p>
+<p>Base testing on the connections that exist: for each, the caller against the old and new server, checked by contracts. That relies on services interacting only through those connections. Behaviour that needs three particular versions at once would slip through, which is a reason to keep changes small and watch each release.</p>
+</details><h3 id="5-design-challenge-split-or-not">5. Design challenge: split or not?</h3>
+<p>A company of 12 developers in two teams runs a ticket-selling site as one program. Twice a year, a famous concert goes on sale and the seat-selection page gets 50 times its normal traffic, which slows the whole site, including account pages and the staff&#39;s admin tools. A release takes 20 minutes and nobody complains about waiting. What do you propose?</p>
+<details><summary>Solution</summary><p>The pain is <strong>load isolation</strong>, not team coordination, so the case for many services is weak.</p>
+<p>First, cheaper moves: run more copies of the whole program before a sale, cache what does not change, and limit or queue visitors. Or run the <strong>same program twice</strong>, with one group of copies receiving only sale traffic and another the rest. This needs no code split, though both still share the database.</p>
+<p>If that is not enough, extract <strong>seat reservation</strong> as one service with its own data, because it has a different load and a strict correctness rule. Keep seats and reservations together in it. Do not split accounts, admin and email into services as well.</p>
+<p>Say what you would measure in a load test before the next sale: whether the other pages stay fast while the sale runs.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>microservice</strong> is defined by three properties more than by size: it can be <strong>deployed alone</strong>, it <strong>owns its data</strong>, and <strong>one team</strong> owns it.</li>
+<li><strong>Conway&#39;s law</strong> says designs copy the communication structures of the organisations that make them. The <strong>inverse Conway manoeuvre</strong> shapes teams to get an architecture, and does not rewrite old code by itself.</li>
+<li>Independence depends on <strong>compatible changes</strong>. Use tolerant readers, <strong>expand and contract</strong>, and contracts. Never invent a default for a missing field that matters.</li>
+<li>Every service pays a <strong>premium</strong>: deployment, observability, testing, versions, local development and on-call, plus network latency and partial failure.</li>
+<li>A <strong>distributed monolith</strong> pays for distribution and gets no independence. Release history shows it.</li>
+<li><strong>Decide with numbers</strong>: measured pain against estimated running cost, after trying cheaper fixes. Merging services is a legitimate outcome.</li>
+</ul>
+<p>The shop has decided to run its catalogue as a separate service, in several copies that come and go as machines are replaced. So a new question appears that a monolith never had to ask: how does Orders find out where Catalogue is right now? <a href="../service-communication/">Service discovery and communication</a> answers it.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can test a proposed service for independent deployment, data ownership and a single owner.</li><li>I can explain Conway's law and what the inverse manoeuvre can and cannot do.</li><li>I can plan an incompatible interface change as separate releases, and say what each can roll back.</li><li>I can explain why reading a missing field as zero is dangerous.</li><li>I can list the running costs of one more service without looking.</li><li>I can find signs of a distributed monolith in a release history and a design.</li><li>I can estimate the payback of a split and name what would prove the estimate wrong.</li><li>I can give a situation where merging two services is the right choice.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-food-hall-and-a-restaurant">A food hall and a restaurant</a></li><li><a href="#what-makes-a-service-a-microservice">What makes a service a microservice</a></li><li><a href="#conway-s-law">Conway's law</a></li><li><a href="#independent-deployability">Independent deployability</a></li><li><a href="#what-every-extra-service-costs">What every extra service costs</a></li><li><a href="#the-distributed-monolith-and-its-signs">The distributed monolith, and its signs</a></li><li><a href="#deciding-with-numbers">Deciding with numbers</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

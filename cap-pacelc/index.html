@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAP and PACELC Without the Myths · System Design Academy</title>
+<meta name="description" content="CAP theorem, PACELC theorem. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CAP and PACELC Without the Myths">
+<meta property="og:description" content="CAP theorem, PACELC theorem. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/cap-pacelc/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/cap-pacelc/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"CAP and PACELC Without the Myths","learningResourceType":"Chapter","teaches":["CAP theorem","PACELC theorem"],"url":"https://sanoy24.github.io/system-design-academy-site/cap-pacelc/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="cap-pacelc"><article class="page"><header class="ch-head"><p class="ch-part">Part 5: Distributed Systems Fundamentals</p><h1><span class="num">5.3</span> CAP and PACELC Without the Myths</h1><p class="ch-meta"><span>Builds on <a href="../consistency-models/">Consistency Models</a></span></p></header>
+<div class="prose"><p>Two box offices sell seats for the same concert, one in Lisbon and one in Tokyo. Each has a copy of the seating plan. Before a sale, the clerk calls the other office. One evening the line goes dead. A customer in Lisbon points at seat 12A and holds out the money.</p>
+<p>The clerk can sell the seat, and risk that Tokyo sells it too. Or the clerk can say &quot;I&#39;m sorry, not now&quot;, with a free seat in front of them. There is no third button. Better clerks, better software or faster computers would not add one.</p>
+<p>That is the <strong>CAP theorem</strong>. All of it. It is a small and solid fact, and it has been turned into a slogan (&quot;consistency, availability, partition tolerance: pick two&quot;) that is wrong in several ways. This chapter gives you the theorem exactly, takes the slogan apart, and then adds the question the theorem leaves out, which matters on the days when the line works.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>State CAP with the exact meaning of each of its three words, and prove it in a few sentences.</li>
+<li>Explain why partition tolerance is not something you pick, and what is wrong with &quot;a CA system&quot;.</li>
+<li>Say why it is misleading to label a whole database CP or AP, and what to say in its place.</li>
+<li>Name what the theorem does not cover: latency, crashes, transactions, weaker models.</li>
+<li>Use <strong>PACELC</strong> to describe what a system gives up when nothing is broken.</li>
+<li>Decide, operation by operation, what a product should do during a partition, and how it recovers.</li>
+</ul>
+<p>You need <a href="../consistency-models/">consistency models</a>, especially linearizability, and the partitions from <a href="../distributed-challenges/#network-partitions">what makes a system distributed</a>.</p>
+<h2 id="the-telephone-line">The telephone line</h2>
+<p>Stay with the two offices for a moment. When the line is dead, each clerk has two honest policies:</p>
+<ul>
+<li><strong>Refuse.</strong> No seat is ever sold twice. Customers go home without tickets, although seats are free.</li>
+<li><strong>Sell.</strong> Every customer is served. Some seats may be sold twice, and somebody must apologise later.</li>
+</ul>
+<p>Three details of the story will matter:</p>
+<ol>
+<li>When the line works, there is no dilemma. The clerk calls, and both goals are met.</li>
+<li>The call takes time, on every sale, on every good day. A clerk who wants to serve faster may be tempted to skip it even when the line works.</li>
+<li>The clerks can agree on something clever in advance: &quot;Lisbon sells rows 1 to 20 on its own, Tokyo the rest.&quot; Then neither needs the line for most sales.</li>
+</ol>
+<p>The first is what the slogan forgets. The second is PACELC. The third is what good designs do. The comparison is weak in one point: a clerk <em>hears</em> that the line is dead. A node only notices that no answer has come yet.</p>
+<h2 id="the-three-words-exactly">The three words, exactly</h2>
+<p>Eric Brewer presented the idea in 2000. Seth Gilbert and Nancy Lynch <a href="https://www.comp.nus.edu.sg/~gilbert/pubs/BrewersConjecture-SigAct.pdf">proved a precise version in 2002</a>. The proof holds for <em>their</em> definitions, and these are narrower than the everyday words.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Letter</th>
+<th>In the theorem</th>
+<th>Not the same as</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>C</strong></td>
+<td><a href="../consistency-models/#linearizability-as-if-there-were-one-copy">Linearizability</a> of a single value that can be read and written</td>
+<td>The C in ACID; &quot;the data looks right&quot;</td>
+</tr>
+<tr>
+<td><strong>A</strong></td>
+<td><em>Every</em> request received by a node that has not failed gets a response</td>
+<td>&quot;99.99% uptime&quot;; &quot;the service is up&quot;</td>
+</tr>
+<tr>
+<td><strong>P</strong></td>
+<td>The network may lose any number of messages between nodes</td>
+<td>&quot;We have a backup line&quot;</td>
+</tr>
+</tbody></table></div>
+<p>Look closely at <strong>A</strong>, because it is strange in both directions.</p>
+<p>It is <strong>very strict</strong>: every node that is running must answer, even one that is cut off from all the others. &quot;Send the customer to the other office&quot; does not count. The answer must be a real one, not an error message.</p>
+<p>It is also <strong>very weak</strong>: there is no time limit. An answer after three days satisfies the definition. The authors <a href="https://www.comp.nus.edu.sg/~gilbert/pubs/BrewersConjecture-SigAct.pdf">say so themselves</a>. In real life, an answer that comes too late is no answer.</p>
+<p>So &quot;available&quot; in CAP is a property of an <em>algorithm</em>: does it answer always, whatever the network does? The <a href="../reliability-basics/">availability</a> you learned about in Part 1 is a <em>measurement</em>: which share of the requests succeeded last month? A system can have excellent uptime and not be available in the sense of CAP. This difference is the source of half the confusion.</p>
+<h2 id="the-theorem-and-its-proof">The theorem and its proof</h2>
+<blockquote>
+<p>When nodes cannot exchange messages, a system cannot guarantee both that a value is linearizable and that every node which is running answers every request.</p>
+</blockquote>
+<p>The proof needs one idea: <strong>a node must do the same thing in two situations that look the same to it</strong>.</p>
+<p>Take two nodes, G1 and G2, that hold a value, at first <code>v0</code>. All messages between them are lost. Suppose someone claims to have an algorithm that is both linearizable and available. Look at two possible worlds:</p>
+<ol>
+<li>In <strong>world 1</strong> nobody writes. Client Y reads from G2. The algorithm is available, so G2 must answer. It is linearizable, so the answer must be <code>v0</code>.</li>
+<li>In <strong>world 2</strong> client X first writes <code>v1</code> at G1. G1 cannot reach G2. The algorithm is available, so G1 must answer all the same: ok.</li>
+<li>Then Y reads from G2. The write has finished, so linearizability demands <code>v1</code>.</li>
+<li>But G2 has received nothing. From where it stands, world 2 is <em>exactly</em> world 1. So it does what it did there, and answers <code>v0</code>. That is wrong.</li>
+</ol>
+<p>The algorithm broke one of its two promises. It could have avoided that only by letting G2 stay silent, or by letting G1 refuse the write. Either way it gives up availability. ∎</p>
+<p>Nothing here depends on how clever the algorithm is, or on the number of nodes: put any group on one side and all others on the other.</p>
+<h3 id="would-clocks-help">Would clocks help?</h3>
+<p>Gilbert and Lynch checked. In the proof above nodes have no clocks. If you give them timers and a known limit for the delay of messages that do arrive, the impossibility <a href="https://www.comp.nus.edu.sg/~gilbert/pubs/BrewersConjecture-SigAct.pdf">remains</a>: G2 can now notice that something is missing, but it still does not know <em>what</em>.</p>
+<p>What timers do change is the good days. Without them, a node can never tell a lost message from a slow one, so a system that always answers will sometimes give stale answers <em>even when no message is lost</em>. With known limits it can be exact while the network works, and make the hard choice only when an answer is overdue.</p>
+<p>That is how the theorem reaches real programs. Eric Brewer <a href="https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/">described it like this</a> twelve years later: CAP takes place <strong>during a timeout</strong>. You asked another node, and the answer has not come. You can cancel the operation and lose availability, or go on without it and risk consistency. You can also try again, which only postpones the question.</p>
+<p>So a <strong>partition</strong>, for a program, is not a cut cable. It is &quot;I did not hear in time&quot;. A node that is too slow produces the same decision. And since each node has its own timeouts, one node may believe in a partition while its neighbour sees none.</p>
+<h2 id="build-it-the-choice-in-code">Build it: the choice in code</h2>
+<p>This program has three nodes that hold one value: who has seat 12A. In mode <code>C</code>, a node works only if it reaches a majority. In mode <code>A</code>, it always works, and when the network heals, the copy with the highest version wins. Save it as <code>partition.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>class Cluster:
+    def __init__(self, choose):
+        self.choose = choose            # &quot;C&quot; or &quot;A&quot; when cut off
+        self.data = {n: ((0, &quot;&quot;), &quot;free&quot;) for n in &quot;ABC&quot;}
+        self.groups = [&quot;ABC&quot;]           # who can talk to whom
+
+    def peers(self, node):
+        return next(g for g in self.groups if node in g)
+
+    def allowed(self, node):
+        majority = len(self.peers(node)) &gt; len(self.data) / 2
+        return majority or self.choose == &quot;A&quot;
+
+    def newest(self, node):
+        return max(self.data[n] for n in self.peers(node))
+
+    def store(self, node, item):
+        for n in self.peers(node):      # reach everyone we can
+            self.data[n] = item
+
+    def write(self, node, value):
+        if not self.allowed(node):
+            return &quot;refused&quot;
+        (count, _), _ = self.newest(node)
+        self.store(node, ((count + 1, node), value))
+        return &quot;confirmed&quot;
+
+    def read(self, node):
+        if not self.allowed(node):
+            return &quot;refused&quot;
+        item = self.newest(node)
+        self.store(node, item)          # help others catch up
+        return item[1]
+
+    def heal(self):
+        self.groups = [&quot;ABC&quot;]
+        self.store(&quot;A&quot;, self.newest(&quot;A&quot;))   # highest version wins
+
+for choose in &quot;CA&quot;:
+    seat = Cluster(choose)
+    print(f&quot;keep {choose} during a partition&quot;)
+    print(&quot;  before   read at A: &quot;, seat.read(&quot;A&quot;))
+    seat.groups = [&quot;A&quot;, &quot;BC&quot;]
+    print(&quot;  cut      Ana at A:  &quot;, seat.write(&quot;A&quot;, &quot;Ana&quot;))
+    print(&quot;           Ben at B:  &quot;, seat.write(&quot;B&quot;, &quot;Ben&quot;))
+    print(&quot;           read at A: &quot;, seat.read(&quot;A&quot;))
+    print(&quot;           read at C: &quot;, seat.read(&quot;C&quot;))
+    seat.heal()
+    print(&quot;  healed   read at A: &quot;, seat.read(&quot;A&quot;))
+    print(&quot;           read at C: &quot;, seat.read(&quot;C&quot;))</code></pre></figure>
+<p>The parts that need a word:</p>
+<ul>
+<li><code>peers</code> returns the group of nodes that can talk to each other. A partition is just a different list of groups.</li>
+<li>A version is a pair: a counter, and the name of the node, which settles ties. Python compares pairs from left to right.</li>
+<li><code>read</code> in mode <code>C</code> writes back what it found, so that a later read cannot return something older. The next chapter explains why that is needed.</li>
+</ul>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>keep C during a partition
+  before   read at A:  free
+  cut      Ana at A:   refused
+           Ben at B:   confirmed
+           read at A:  refused
+           read at C:  Ben
+  healed   read at A:  Ben
+           read at C:  Ben
+keep A during a partition
+  before   read at A:  free
+  cut      Ana at A:   confirmed
+           Ben at B:   confirmed
+           read at A:  Ana
+           read at C:  Ben
+  healed   read at A:  Ben
+           read at C:  Ben</code></pre></figure>
+<p>Read the first half. In mode <code>C</code>, node A is healthy and holds the value &quot;free&quot;, yet it refuses Ana, and refuses even to <em>read</em>. It cannot know whether its copy is still true. In fact it was not: Ben had just taken the seat. But notice that Ben was served. <strong>The majority side carried on as if nothing had happened.</strong> Giving up A does not mean that the system is down.</p>
+<p>Now the second half. Everybody is served, and two people hold a confirmation for one seat. After the partition, both versions have counter 1, so the node name decides, and Ben wins. Ana&#39;s confirmed write has <strong>disappeared without any error</strong>. That is the worst part. The program did not even notice that there was a conflict.</p>
+<p>Two sides for one choice, and it is not the machine&#39;s to make. It depends on what a seat is worth.</p>
+<h2 id="taking-the-slogan-apart">Taking the slogan apart</h2>
+<h3 id="pick-two-of-three">&quot;Pick two of three&quot;</h3>
+<p>It suggests three equal options: CP, AP and CA. But C and A are things that <em>you</em> promise. P is something that the <em>network</em> does. You can no more choose to have no partitions than a sailor can choose to have no storms.</p>
+<p>The honest form is: <strong>if there is a partition, choose between C and A. If there is none, you can have both.</strong> Brewer himself calls the &quot;2 of 3&quot; formulation <a href="https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/">misleading</a>, for three reasons:</p>
+<ul>
+<li>Partitions are rare, so there is little reason to give up anything the rest of the time.</li>
+<li>The choice can be made many times inside one system, for each operation or each piece of data.</li>
+<li>The properties are not on or off. There are many degrees between them.</li>
+</ul>
+<h3 id="a-ca-system">&quot;A CA system&quot;</h3>
+<p>What would that be? A system that is linearizable and always answers, as long as there is no partition. Every sensible system does that. The question is what happens when the partition comes. A design that says &quot;CA&quot; has not answered it, and when the day arrives the software will do <em>something</em>: hang, refuse, or let both sides write.</p>
+<p>People sometimes mean a database on one server. It has no messages between copies, so the theorem has nothing to say about it. That is not a victory over CAP. If the server stops, everyone is without service.</p>
+<p>Others mean &quot;our network is so good that we need not think about it&quot;. Brewer accepts a careful version of this: the probability of a partition must be far lower than that of other disasters. That is a claim about hardware and operations. It needs evidence.</p>
+<h3 id="mongodb-is-cp-cassandra-is-ap">&quot;MongoDB is CP, Cassandra is AP&quot;</h3>
+<p>Such labels are everywhere, and Martin Kleppmann <a href="https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html">asked people to stop using them</a>. There are two problems.</p>
+<p><strong>It depends on the settings.</strong> A store with several copies may let you choose, for each request, whether one copy or a majority must answer. With one, a cut-off node still serves you. With a majority, it does not. The same database, on the same day, is on both sides of the choice. You will do this with a real cluster in the <a href="../quorums/">next chapter</a>.</p>
+<p><strong>Many systems are neither.</strong> Take the most ordinary setup there is: a primary with an asynchronous follower, where some reads go to the follower.</p>
+<ul>
+<li><em>Is it linearizable?</em> No. The follower may be behind, partition or not.</li>
+<li><em>Is it available in the sense of CAP?</em> No. A client that reaches only the follower cannot write, although the follower is running.</li>
+</ul>
+<p>It has neither property and is an excellent choice for a great many products. The theorem says that you cannot have both. It never said that you must have one.</p>
+<p>So do not ask &quot;is it CP or AP?&quot;. Ask: <strong>&quot;With these settings, what does this operation do on a node that cannot reach the others: refuse, wait, or answer from what it has?&quot;</strong></p>
+<h3 id="cp-means-it-goes-down-ap-means-it-stays-up">&quot;CP means it goes down, AP means it stays up&quot;</h3>
+<p>You saw a system with choice C keep working on the majority side. How much of your traffic is refused depends on where your clients are. If all of them can reach the majority, they notice nothing.</p>
+<p>Google&#39;s Spanner chooses consistency when it is partitioned, so Brewer, writing for Google, calls it <a href="https://cloud.google.com/blog/products/databases/inside-cloud-spanner-and-the-cap-theorem">technically a CP system</a>. In the same article he reports more than five nines of availability in use inside the company, and says that the network caused less than 10% of its already rare outages. Bugs, overload and operator mistakes cause outages too, and CAP has nothing to say about them.</p>
+<p>The other way round, answering always does not make the <em>product</em> work. A shop that takes orders it cannot deliver is not available in any useful sense.</p>
+<h3 id="without-c-anything-goes">&quot;Without C, anything goes&quot;</h3>
+<p>Giving up linearizability does not mean giving up order. Between linearizable and &quot;whatever you get&quot; lies most of the <a href="../consistency-models/#the-family-on-one-page">family of models</a>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Can every running node keep it during a partition?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Linearizable, sequential, serializable</td>
+<td>No. Some nodes must refuse or wait</td>
+</tr>
+<tr>
+<td>Causal, read your writes</td>
+<td>Yes, if each client stays with the same node</td>
+</tr>
+<tr>
+<td>Monotonic reads, monotonic writes, writes follow reads</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Eventual convergence</td>
+<td>Yes, once the partition ends</td>
+</tr>
+</tbody></table></div>
+<p>(Jepsen&#39;s <a href="https://jepsen.io/consistency/models">map of models</a> marks each one in this way, and Peter Bailis <a href="http://www.bailis.org/blog/linearizability-versus-serializability/">explains</a> why serializability belongs in the first row.)</p>
+<p>So a phone app that works offline can still show you your own changes, in the right order. &quot;We chose A&quot; is no excuse for losing them.</p>
+<h2 id="what-the-theorem-does-not-say">What the theorem does not say</h2>
+<p>Every theorem has a frame. Here is what lies outside this one:</p>
+<ul>
+<li><strong>Latency.</strong> A may take for ever, so CAP cannot tell a system that answers in 5 ms from one that needs 5 minutes.</li>
+<li><strong>Crashes.</strong> A failed node need not answer. &quot;What if a server dies?&quot; is a different question. Majorities can handle that one without giving up anything: the remaining nodes just go on.</li>
+<li><strong>Transactions.</strong> The proof is about one value. Rules over several values are harder, not easier.</li>
+<li><strong>How long and how often.</strong> One lost message or a week without contact are the same to the proof, and not to your business.</li>
+<li><strong>What clients can do.</strong> A client that reaches two nodes may use the one on the majority side. The theorem looks at nodes.</li>
+<li><strong>Everything between.</strong> &quot;Refuse sales above €200&quot;, &quot;show the old price with a warning&quot; and &quot;sell from your own quota&quot; are all sensible, and invisible in three letters.</li>
+</ul>
+<p>Kleppmann&#39;s <a href="https://arxiv.org/pdf/1509.05393">critique</a> goes through such gaps in detail. The theorem is true. It is just a small one: it forbids one corner of a large space.</p>
+<h2 id="pacelc-and-when-nothing-is-broken">PACELC: and when nothing is broken?</h2>
+<p>If partitions are rare, why do so many databases have weak consistency <em>all the time</em>? CAP is often given as the reason. It cannot be, because without a partition it demands nothing.</p>
+<p>Daniel Abadi <a href="https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf">pointed to the real one</a>: <strong>latency</strong>. As soon as you keep copies, someone must decide whether a write waits for them, or whether a read checks them. If they do, the operation costs a trip. If they don&#39;t, someone can read an old value. That choice is there on every request, on the best of days.</p>
+<p>He put both choices in one name, <strong>PACELC</strong>, pronounced &quot;pass-elk&quot;:</p>
+<blockquote>
+<p>If there is a <strong>P</strong>artition, choose between <strong>A</strong>vailability and <strong>C</strong>onsistency; <strong>E</strong>lse, choose between <strong>L</strong>atency and <strong>C</strong>onsistency.</p>
+</blockquote>
+<ol>
+<li>Whether you are in the upper or the lower half is up to the network. You do not choose it.</li>
+<li>The upper half is CAP. It is rare, and expensive when it comes.</li>
+<li>The lower half is the everyday choice. It is cheap each time, and it comes with every request.</li>
+</ol>
+<p>That gives four combinations. The examples in the last column are Abadi&#39;s from 2012, and describe the <em>default</em> settings of that time:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>In a partition</th>
+<th>Otherwise</th>
+<th>His examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>PA/EL</strong></td>
+<td>Answer</td>
+<td>Be quick</td>
+<td>Dynamo, Cassandra, Riak</td>
+</tr>
+<tr>
+<td><strong>PC/EC</strong></td>
+<td>Stay correct</td>
+<td>Stay correct</td>
+<td>VoltDB, Megastore, BigTable</td>
+</tr>
+<tr>
+<td><strong>PA/EC</strong></td>
+<td>Answer</td>
+<td>Stay correct</td>
+<td>MongoDB</td>
+</tr>
+<tr>
+<td><strong>PC/EL</strong></td>
+<td>Stay as correct as before</td>
+<td>Be quick</td>
+<td>PNUTS (Yahoo)</td>
+</tr>
+</tbody></table></div>
+<p>The last class looks odd: why be careful in a storm and careless in the sun? In PNUTS every record had one master copy. Readers used the nearest copy, for speed. If the master could not be reached, writes stopped, so that no conflict could arise. &quot;PC&quot; here means that consistency does not get <em>worse</em> than usual.</p>
+<p>These labels have the same weakness as CP and AP. Defaults change, and settings decide. Use PACELC as a <strong>pair of questions about a configuration</strong>, not as a sticker on a product.</p>
+<h3 id="what-does-one-more-trip-cost">What does &quot;one more trip&quot; cost?</h3>
+<p>It depends on the distance to the <em>nodes you wait for</em>. Microsoft publishes <a href="https://learn.microsoft.com/en-us/azure/networking/azure-network-latency">median round-trip times between Azure regions</a>. This program takes a few of them, read in December 2026, and computes how long a node waits for its own copy, for a majority of three, or for all three. Save it as <code>latency.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># median round trips in ms, measured between Azure regions
+SPREAD = {&quot;West Europe&quot;: {&quot;East US&quot;: 85, &quot;Southeast Asia&quot;: 169},
+          &quot;East US&quot;: {&quot;West Europe&quot;: 83, &quot;Southeast Asia&quot;: 224},
+          &quot;Southeast Asia&quot;: {&quot;West Europe&quot;: 169, &quot;East US&quot;: 224}}
+NEAR = {&quot;West Europe&quot;: {&quot;Germany WC&quot;: 11, &quot;France C&quot;: 13},
+        &quot;Germany WC&quot;: {&quot;West Europe&quot;: 11, &quot;France C&quot;: 12},
+        &quot;France C&quot;: {&quot;West Europe&quot;: 13, &quot;Germany WC&quot;: 12}}
+
+for title, trips in ((&quot;three continents&quot;, SPREAD),
+                     (&quot;three nearby regions&quot;, NEAR)):
+    print(f&quot;{title:&lt;22}  local  majority  all three&quot;)
+    for here, others in trips.items():
+        waits = [0] + sorted(others.values())   # this region is free
+        local, majority, everyone = waits
+        print(f&quot;  {here:&lt;20}{local:&gt;7}{majority:&gt;10}{everyone:&gt;11}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>three continents        local  majority  all three
+  West Europe               0        85        169
+  East US                   0        83        224
+  Southeast Asia            0       169        224
+three nearby regions    local  majority  all three
+  West Europe               0        11         13
+  Germany WC                0        11         12
+  France C                  0        12         13</code></pre></figure>
+<ul>
+<li>With copies on <strong>three continents</strong>, waiting for a majority costs 83 to 169 ms <strong>per trip</strong>. A protocol with two trips pays it twice. From Southeast Asia, both other regions are far away, so a &quot;majority&quot; does not help it much.</li>
+<li>With <strong>three nearby regions</strong>, the same guarantee costs 11 to 12 ms.</li>
+<li>Waiting for <strong>all three</strong> is as slow as the slowest, and stops when any one of them stops.</li>
+</ul>
+<p>The guarantee is the same in every row. The geography sets the price. Within one data center, where a round trip is well under a millisecond, choosing EC costs almost nothing, and &quot;we need weak consistency for speed&quot; is a poor argument.</p>
+<p>These are medians. Half of all trips take longer, and the slowest ones are what users remember.</p>
+<h2 id="living-with-a-partition">Living with a partition</h2>
+<p>A design needs an answer for three moments. Brewer <a href="https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/">names them</a>: notice the partition, work in a limited mode, and recover.</p>
+<p><strong>1. Notice.</strong> Decide which timeout means &quot;I am on my own&quot;, and make that state explicit: a value that the code can check, and a graph that people can see. A partition that nobody has noticed is the dangerous kind.</p>
+<p><strong>2. Work in a limited mode.</strong> For each operation, choose one of these:</p>
+<ul>
+<li><strong>Refuse</strong>, with a clear message.</li>
+<li><strong>Answer with a warning</strong>: &quot;prices as of 14:05&quot;.</li>
+<li><strong>Accept now, confirm later.</strong> Record an <em>intention</em> and not a fact: &quot;we have received your order&quot; in place of &quot;your order is confirmed&quot;.</li>
+<li><strong>Accept within a limit.</strong> Brewer&#39;s example is the cash machine. Cut off from the bank, it does not know your balance. It may still pay out up to a fixed amount. The bank accepts a small, known risk.</li>
+<li><strong>Use your own share.</strong> Give each side a quota in advance: Lisbon may sell 60 seats alone, and Tokyo 40. As long as the quota lasts, no conversation is needed, with or without a partition. When Tokyo&#39;s share is empty, it must ask or refuse, although Lisbon may still have seats.</li>
+</ul>
+<p>The last one deserves attention. It does not break the theorem. It changes the <em>problem</em>, so that most operations no longer need to know about the other side.</p>
+<p><strong>3. Recover.</strong> The two histories must become one, and every broken promise must be handled:</p>
+<ul>
+<li><strong>Merge</strong> what can be merged. Two sets of added items become one set.</li>
+<li><strong>Pick a winner</strong> where only one can stay, and <em>record the loser</em>. In <code>partition.py</code> the loser vanished in silence. It should have become an entry in a list, for a person or a program to deal with.</li>
+<li><strong>Compensate</strong>: refund, apologise, offer another seat.</li>
+</ul>
+<p>This needs a log of what was done during the partition. The final <em>values</em> are not enough. If one side says 7 and the other says 5, only the operations tell you whether two items were sold or five.</p>
+<h2 id="worked-example-ten-minutes-cut-off">Worked example: ten minutes cut off</h2>
+<p>A shop runs in two regions, with the majority of the database nodes in the first. 500 orders arrive per minute, 30% of them in the second region. The link breaks for ten minutes. What should the second region do? (All numbers are examples.)</p>
+<p><strong>Placing an order.</strong> 10 × 500 × 0.3 = 1,500 orders are at stake.</p>
+<ul>
+<li><em>Refuse.</em> With an average margin of €8 per order, that loses up to 1,500 × 8 = <strong>€12,000</strong>, if nobody comes back later.</li>
+<li><em>Accept.</em> The risk is selling items that are gone. The team looks at past data: about 0.4% of the orders in ten minutes are for the last pieces of something. That makes 1,500 × 0.004 = 6 orders. Each costs an apology and a voucher, say €50: 6 × 50 = <strong>€300</strong>.</li>
+</ul>
+<p>€300 against €12,000. Accept, with the wording &quot;we have received your order&quot;, and check the stock after recovery.</p>
+<p><strong>Now a limited sneaker drop</strong>: 200 pairs, and all demand on one item. Nearly every order in the second region could be a conflict. The estimate of 0.4% does not apply. Give each region a quota of pairs before the sale starts.</p>
+<p><strong>Changing a password.</strong> Accepting it in one region while the old one still works in the other is a security problem. How many people change their password in ten minutes? A few. Refuse.</p>
+<p><strong>Registering a username.</strong> Two people could take the same name, and a name cannot be split later. Refuse, or reserve it as &quot;pending&quot;.</p>
+<p><strong>Showing the catalogue.</strong> Answer from the local copy. A price that is ten minutes old is normal in this business anyway.</p>
+<p>One company, one database, one partition, and five different answers. That is why a label with two letters for a product, or for a database, tells you so little.</p>
+<p>The method in short: for each operation, estimate <strong>what refusing costs</strong> and <strong>what a wrong answer costs, and whether it can be repaired</strong>. If wrong answers are rare and repairable, accept. If they cannot be undone, refuse.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>During a partition</th>
+<th>Gains</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Refuse on the minority side</td>
+<td>No conflicts; the code stays simple</td>
+<td>Users there are turned away; it needs a majority somewhere</td>
+</tr>
+<tr>
+<td>Answer from the local copy</td>
+<td>Everyone is served</td>
+<td>Conflicts, merge rules, apologies</td>
+</tr>
+<tr>
+<td>Quotas for each side</td>
+<td>No conversation, no conflicts</td>
+<td>Unused shares; only for things you can divide</td>
+</tr>
+</tbody></table></div>
+<div class="table"><table>
+<thead>
+<tr>
+<th>When all is well</th>
+<th>Gains</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Wait for a majority</td>
+<td>No stale answers with the right protocol</td>
+<td>A trip for each operation; slower at the 99th percentile</td>
+</tr>
+<tr>
+<td>Answer locally, copy later</td>
+<td>Lowest latency, less load</td>
+<td>Stale reads; recent writes lost if the node is lost</td>
+</tr>
+</tbody></table></div>
+<p>The two decisions are separate, and the second usually affects more people. A partition concerns some users for some minutes. Latency concerns everyone, always.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>DynamoDB global tables</strong> let you choose, and show both sides of PACELC in one product. By default, writes are <a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html">copied to other regions asynchronously</a>, and concurrent updates are settled by &quot;last writer wins&quot;. The other mode, <em>multi-Region strong consistency</em>, copies each change to at least one other region before it answers, and uses exactly three regions. The documentation recommends the first if you want lower latency and can accept older data and the loss of the latest writes, and the second if you need strongly consistent reads across regions. The mode of an existing table cannot be switched in place, so decide early.</p>
+<p><strong>etcd</strong> always chooses consistency for writes. It works <a href="https://etcd.io/docs/v3.7/faq/">as long as a quorum can be established</a>, and its FAQ recommends an odd number of members, so that a partition always leaves one side with a majority. For a store that says which server is the leader, a wrong answer is worse than none.</p>
+<p><strong>Azure Cosmos DB</strong> refers to PACELC <a href="https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels">in its own documentation</a>. It says that strong consistency increases write latency, because data must commit across large distances, and reduces availability during failures. These are the E and the P, stated separately.</p>
+<p><strong>Facebook</strong> used a compromise that Brewer <a href="https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/">describes</a>: writes went to a distant master copy, and for 20 seconds afterwards the same user&#39;s reads went there too. Then they returned to the nearby copy. Everyone else read nearby all the time. That is EL, with read-your-writes added by a timer. The timer is a guess about replication lag, so it can fail.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Treating P as optional.</strong> &quot;We chose C and A&quot; means &quot;we have not decided what happens when the link breaks&quot;.</p>
+<p><strong>Quoting CAP to defend weak consistency on a healthy network.</strong> The honest reasons are latency, load and cost. Say them, with numbers.</p>
+<p><strong>Confusing CAP availability with uptime.</strong> A five-node cluster that refuses requests on a cut-off node can have better uptime than any single server.</p>
+<p><strong>Choosing once for the whole product.</strong> Payments, catalogues and usernames have different answers.</p>
+<p><strong>Letting the timeout decide in silence.</strong> Many programs catch the timeout and continue with a default value. That <em>is</em> the choice of A, made by accident, by whoever wrote the <code>except</code> block.</p>
+<p><strong>Planning the partition and not the recovery.</strong> The hour after the link returns is when conflicts appear, and when copying all missing changes puts a heavy load on the network.</p>
+<p><strong>Using exactly two regions and expecting a majority.</strong> With two equal halves, neither side has more than half. Either one side is special, or a third place must hold a vote.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-correct-the-sentence">1. Correct the sentence</h3>
+<p>What is wrong with each? (a) &quot;We use a CP database, so if the network breaks, the database is down.&quot; (b) &quot;Our database is ACID, so it is C in CAP.&quot; (c) &quot;We run on a single server, so we have beaten CAP.&quot; (d) &quot;Because of CAP, our cache must be eventually consistent.&quot;</p>
+<details><summary>Solution</summary><ul>
+<li>(a) Only nodes without a majority refuse. Clients that reach the majority side are served as usual.</li>
+<li>(b) Two different Cs. ACID&#39;s is about your own rules; CAP&#39;s is linearizability of a value across copies. An ACID database with an asynchronous follower serves stale reads from that follower.</li>
+<li>(c) CAP is about copies that communicate. With one server the theorem says nothing. The server is a single point of failure.</li>
+<li>(d) CAP restricts only what happens in a partition. A cache is stale because asking the source every time would cost the latency that the cache was meant to save. That is the E part of PACELC.</li>
+</ul>
+</details><h3 id="2-extend-the-proof">2. Extend the proof</h3>
+<p>Someone proposes five nodes. &quot;With five copies there is always one that knows the answer.&quot; Give the partition and the requests that show why the proof still works.</p>
+<details><summary>Solution</summary><p>Cut {G1, G2} from {G3, G4, G5}. A client writes <code>v1</code> at G1, and G1 must confirm it, because it is running. Later a client reads at G3. It has heard nothing, so it answers <code>v0</code>, as it would if there had been no write.</p>
+<p>There <em>is</em> a node that knows the answer. G3 just cannot reach it. For the proof, only the two groups count, not their size.</p>
+<p>Mode <code>C</code> with five nodes gives up A at G1 and G2: they refuse. The group of three continues.</p>
+</details><h3 id="3-record-the-loser">3. Record the loser</h3>
+<p>Change <code>partition.py</code> so that after healing in mode <code>A</code>, the program prints a list of writes that were confirmed and then lost.</p>
+<details><summary>Solution</summary><p>Keep a log of confirmed writes, and compare it with the result:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># in __init__
+self.confirmed = []
+
+# in write, before returning &quot;confirmed&quot;
+self.confirmed.append(((count + 1, node), value))
+
+# at the end of heal
+winner = self.data[&quot;A&quot;]
+lost = [value for version, value in self.confirmed
+        if version[0] == winner[0][0] and version != winner[0]]
+print(&quot;           in conflict:&quot;, lost)</code></pre></figure>
+<p>In mode <code>A</code> it prints <code>[&#39;Ana&#39;]</code>, and in mode <code>C</code> an empty list. The check looks for writes with the <em>same counter</em> as the winner. If one side had written twice, this simple test would miss the loser, because its counter would be lower, as with an ordinary overwritten value. Telling &quot;overwritten on purpose&quot; from &quot;written without knowing&quot; needs a better kind of version, and <a href="../time-clocks/">time, clocks and ordering</a> builds it.</p>
+</details><h3 id="4-place-the-nodes">4. Place the nodes</h3>
+<p>Your users are in Western Europe (80%) and Southeast Asia (20%). A small set of settings must be linearizable, and three nodes hold them. Using the round trips in <code>latency.py</code>, compare three nearby European regions with one node on each of three continents. Consider latency, and what each survives.</p>
+<details><summary>Solution</summary><p><strong>Three in Europe.</strong> A majority costs 11 to 12 ms per trip. European users see almost no delay. Users in Asia first need to reach Europe: 169 ms, plus about 12. It survives the loss of one region. If Asia is cut off from Europe, Asian users have no access to the settings.</p>
+<p><strong>Three continents.</strong> From Europe, a majority costs 85 ms, seven times as much, for the 80%. From Asia it costs 169 ms, hardly better than before. It survives the loss of a whole continent.</p>
+<p>For most products the first is better, with a copy in Asia for reads that may be stale. The second is worth its price if the settings must stay writable when all European regions are lost. Spreading voting nodes evenly over the map looks fair, and usually makes everybody wait.</p>
+</details><h3 id="5-write-the-partition-plan">5. Write the partition plan</h3>
+<p>A chat application has servers in two regions. Users in both take part in the same groups. For a partition of 30 minutes, decide what happens to: sending a message, reading a group, removing someone from a group, and starting a paid subscription. Include recovery.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>Send.</strong> Accept, and show it at once in the sender&#39;s region. Messages are added and never changed, so both histories can be merged. Keep causal order, so that an answer never appears without its question. Mark a message &quot;sent&quot;, and &quot;delivered&quot; only when it has really arrived.</li>
+<li><strong>Read.</strong> Answer locally, with a note: &quot;some messages may be delayed&quot;.</li>
+<li><strong>Remove a member.</strong> The hard one. If it applies only on one side, the removed person can go on reading on the other. For ordinary groups, accept it and apply it everywhere at recovery. For groups with sensitive content, tell the administrator that it is not yet effective everywhere, and do not claim more.</li>
+<li><strong>Subscription.</strong> Payment goes through an outside provider and can be recorded with an <a href="../connections-timeouts/#idempotency-keys">idempotency key</a>. Refusing for 30 minutes loses little. Accept &quot;pending&quot; if you like.</li>
+<li><strong>Recovery.</strong> Exchange the missing messages, sort them by causal order, and apply removals. Send the backlog at a limited speed, so that 30 minutes of messages do not overload the servers. Do not send 30 minutes of notifications at once.</li>
+</ul>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>CAP</strong>: when nodes cannot exchange messages, a system cannot guarantee both <strong>linearizability</strong> and a <strong>response from every running node</strong>. The proof: a cut-off node cannot tell whether a write has happened.</li>
+<li><strong>P is not a choice.</strong> The choice between C and A arises during a partition, or more exactly during a timeout. Otherwise you can have both.</li>
+<li>&quot;CA&quot; avoids the question. <strong>CP and AP describe an operation with its settings</strong>, not a product, and many good systems are neither.</li>
+<li>CAP ignores latency, crashes, transactions and everything between the extremes. Weaker models such as causal consistency survive a partition.</li>
+<li><strong>PACELC</strong> adds the everyday choice: <em>else</em>, latency or consistency. Distance sets the price.</li>
+<li>Decide for each operation: what does refusing cost, what does a wrong answer cost, and can it be repaired? Quotas, limits and &quot;pending&quot; lie in between. Plan the recovery.</li>
+</ul>
+<p>The word <em>majority</em> came up again and again: a node may act if it reaches more than half. Why more than half? Could a write go to fewer nodes if reads ask more of them? And does that really give linearizability, as many people claim? These are the questions of <a href="../quorums/">quorums and leaderless replication</a>, where you will also cut a real cluster in two.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can define C, A and P as the theorem uses them, and say how each differs from everyday use</li><li>I can give the proof with two worlds that one node cannot tell apart</li><li>I can explain why &quot;pick two of three&quot; and &quot;CA system&quot; mislead</li><li>I can describe an operation's behaviour in a partition without the labels CP and AP</li><li>I can name four things that the CAP theorem does not cover</li><li>I can classify a configuration with PACELC and estimate the cost of its &quot;else&quot; branch</li><li>I can plan notice, limited mode and recovery for the operations of a product</li><li>I ran both programs and can explain each line of their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-telephone-line">The telephone line</a></li><li><a href="#the-three-words-exactly">The three words, exactly</a></li><li><a href="#the-theorem-and-its-proof">The theorem and its proof</a></li><li><a href="#build-it-the-choice-in-code">Build it: the choice in code</a></li><li><a href="#taking-the-slogan-apart">Taking the slogan apart</a></li><li><a href="#what-the-theorem-does-not-say">What the theorem does not say</a></li><li><a href="#pacelc-and-when-nothing-is-broken">PACELC: and when nothing is broken?</a></li><li><a href="#living-with-a-partition">Living with a partition</a></li><li><a href="#worked-example-ten-minutes-cut-off">Worked example: ten minutes cut off</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

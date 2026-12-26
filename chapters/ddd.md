@@ -195,7 +195,7 @@ A boundary is a guess. Test it before it is expensive, with three questions.
 
 | Question | Sign of a bad cut | How to check |
 |---|---|---|
-| What changes together? | Most features edit both sides | [Count joint releases](#/microservices/build-it/who-really-releases-alone) or commits |
+| What changes together? | Most features edit both sides | [Count joint releases](#/microservices/who-really-releases-alone) or commits |
 | What must be saved in one transaction? | An invariant spans both | List the rules and the data each reads |
 | How chatty is it? | One action needs many calls across | Walk through real use cases |
 
@@ -627,7 +627,7 @@ The shop wants **gift orders**: the buyer pays, another person receives, and the
 
 **2. Which contexts change?** Sales records the choice and the recipient's address. Payments does not change at all: an amount is owed by the buyer. Shipping needs a flag, "no prices on the slip". Catalogue does not change.
 
-**3. The event.** `OrderPlaced` gains `recipient` and `hide_prices` as new optional fields, so that readers who ignore them [keep working](#/microservices/independent-deployability/which-changes-are-safe).
+**3. The event.** `OrderPlaced` gains `recipient` and `hide_prices` as new optional fields, so that readers who ignore them [keep working](#/microservices/which-changes-are-safe).
 
 **4. Aggregates.** The gift message and recipient are value objects inside the order. No rule connects a gift order to anything else, so no new aggregate appears.
 

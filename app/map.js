@@ -143,9 +143,9 @@ export function renderMap({ main, view, at }) {
   const point = slug => { if (slug !== hover) { hover = slug; showTip(); } };
   function pick(slug) {
     choose(slug);
-    history.replaceState(null, '', `#/map/${slug}`); // the address can be shared
+    history.replaceState(null, '', href('map', slug)); // the address can be shared
   }
-  picks.forEach(b => b.addEventListener('click', () => history.replaceState(null, '', `#/map/${b.dataset.pick}`)));
+  picks.forEach(b => b.addEventListener('click', () => history.replaceState(null, '', href('map', b.dataset.pick))));
   grid.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') point(at_(e)); });
   grid.addEventListener('pointerleave', () => point(null));
   grid.addEventListener('focusin', e => point(at_(e)));

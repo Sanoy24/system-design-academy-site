@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed Schedulers and Workflows · System Design Academy</title>
+<meta name="description" content="Distributed schedulers, Workflow orchestration, durable execution. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Distributed Schedulers and Workflows">
+<meta property="og:description" content="Distributed schedulers, Workflow orchestration, durable execution. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/schedulers-workflows/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/schedulers-workflows/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Distributed Schedulers and Workflows","learningResourceType":"Chapter","teaches":["Distributed schedulers","Workflow orchestration","durable execution"],"url":"https://sanoy24.github.io/system-design-academy-site/schedulers-workflows/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="schedulers-workflows"><article class="page"><header class="ch-head"><p class="ch-part">Part 10: Advanced Distributed Systems</p><h1><span class="num">10.6</span> Distributed Schedulers and Workflows</h1><p class="ch-meta"><span>Builds on <a href="../cross-service-consistency/">Data Consistency Across Services</a>, <a href="../coordination-locks/">Distributed Coordination and Locks</a></span></p></header>
+<div class="prose"><p>Every night at 02:00, a server at the shop sends the invoices of the day. The job is one line in a file. It has worked for three years.</p>
+<p>Then the server dies on a Friday. No invoices are sent, and no error appears anywhere, because the thing that would have reported the error is the thing that is gone. On Tuesday a customer asks. The team decides that this must never happen again and installs the same line on two servers. That night every customer gets two invoices.</p>
+<p>One machine is too few and two are too many. And even with exactly one machine starting the job, what happens when it stops after half of the customers?</p>
+<p>This chapter has two halves. The first is about <strong>starting</strong> work at the right time, once, on many machines. The second is about <strong>finishing</strong> it: a process with several steps, waits of days and crashes in the middle, written so that it always comes to an end.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Turn &quot;run at 02:00&quot; into a record that several schedulers can safely compete for.</li>
+<li>Choose what happens to runs that were missed, and what happens when a run is still busy at the next start.</li>
+<li>Say what clock changes do to a schedule, and pick times that avoid the problem.</li>
+<li>Use a lease, a heartbeat and an attempt number for work that may outlive its worker.</li>
+<li>Spread the load of midnight, and stop one customer&#39;s million jobs from blocking everyone.</li>
+<li>Build a small durable execution engine, and test it with a crash at every moment.</li>
+<li>Explain replay, determinism and versions, and say when a workflow engine is too much.</li>
+</ul>
+<p>It builds on <a href="../coordination-locks/">coordination and leases</a>, <a href="../delivery-idempotency/">idempotency</a> and <a href="../cross-service-consistency/">data consistency across services</a>.</p>
+<h2 id="the-night-nurse">The night nurse</h2>
+<p>In a hospital, medicine is given at fixed hours. The plan does not live in a nurse&#39;s head. It is on a chart: patient, medicine, time, and an empty box for a signature.</p>
+<p>When a nurse gives the medicine, she signs the box. If her shift ends, the next nurse reads the chart and continues. Nobody needs to remember what was done, and two nurses do not give the same dose, because the box can be signed only once.</p>
+<p>There is one dangerous moment. The nurse gives the medicine and is called away before she signs. The next one sees an empty box. Was it given? The chart cannot say.</p>
+<p>Keep the three parts in mind. Work is written down <strong>before</strong> it is due. Doing it is <strong>recorded</strong>, so anybody can continue. And between doing and recording there is a gap that no chart closes. Where the comparison breaks: a nurse can ask the patient. A program can only repeat the action, so the action must be safe to repeat.</p>
+<h2 id="a-schedule-on-one-machine">A schedule on one machine</h2>
+<p>The classic tool is <strong>cron</strong>. A line has five fields for minute, hour, day of the month, month and day of the week, and then a command:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>0 2 * * *   send-invoices        every day at 02:00
+*/15 * * * * refresh-prices      every 15 minutes</code></pre></figure>
+<p>Cron wakes up every minute and starts the commands whose fields match. That is all, and for the clean-up of one server&#39;s log files it is the right tool. For work that matters to the business, look at what it does not do:</p>
+<ul>
+<li>The machine is down at 02:00: the run is lost, and nobody is told.</li>
+<li>The job fails: no second try.</li>
+<li>The job from 02:00 is still running at the next start: a second one runs beside it.</li>
+<li>Two machines have the same line: everything happens twice.</li>
+</ul>
+<p>A <strong>distributed scheduler</strong> answers these four on a group of machines. Its first idea is the chart.</p>
+<h2 id="from-a-time-to-a-row">From a time to a row</h2>
+<p>The mistake with two servers was that each decided <em>alone</em> that it was time. So separate two questions. &quot;Which runs should exist?&quot; is answered by a table. &quot;Who does this one?&quot; is a race for a row.</p>
+<ol>
+<li>A scheduler looks for jobs whose <code>next_due</code> has passed.</li>
+<li>For each due time it inserts a <strong>run</strong>. The primary key is the job <em>and the time it was planned for</em>. A second scheduler that tries the same insert is refused by the database.</li>
+<li>In the same transaction it moves <code>next_due</code> forward.</li>
+<li>Workers take runs from the table, do the work, and mark the run as done.</li>
+</ol>
+<p>The key is the important part. It is the planned time, 02:00, not the time at which somebody got round to it. This pair of name and planned time identifies the run for ever: in the table, in the logs, and as the <a href="../delivery-idempotency/#who-makes-the-key-and-when">idempotency key</a> for everything that the run does.</p>
+<p>You might elect a <a href="../coordination-locks/">leader</a> so that only one scheduler is active. That saves double work. But a paused leader can wake up and believe that it still leads, so you need the unique key in any case. With the key in place, a leader is an optimisation. The other way round does not hold.</p>
+<h3 id="what-to-do-with-missed-runs">What to do with missed runs</h3>
+<p>The schedulers were down from 09:30 to 12:05. An hourly job has missed 10:00, 11:00 and 12:00. What now? This is the <strong>catch-up policy</strong>, and there is no answer that fits every job:</p>
+<ul>
+<li><strong>All.</strong> Create the three runs. Right when each run covers its own hour, such as an hourly invoice batch.</li>
+<li><strong>Latest.</strong> Create one. Right when a run replaces the last one, such as a report or refreshing a cache. Three runs would do the same work three times.</li>
+<li><strong>Skip.</strong> Create one only if it is hardly late. Right when the moment matters: &quot;remind the customer that the shop closes in ten minutes&quot; is worse than nothing two hours later.</li>
+</ul>
+<p>Two traps wait here. A job that runs every minute and missed a weekend has 2,880 runs waiting under &quot;all&quot;, and they can bring down what has just recovered. Set a maximum. And a run must work on <strong>its planned time and not on now</strong>. A job that computes &quot;the last hour&quot; from the clock gets three times the same hour when it catches up.</p>
+<h3 id="when-a-run-is-still-busy">When a run is still busy</h3>
+<p>An hourly job takes 70 minutes. Again you choose: <strong>allow</strong> both to run side by side, <strong>forbid</strong> the new one, or <strong>replace</strong> the old one. If two runs would write the same data, allow is wrong. And if a job regularly takes longer than its interval, none of the three helps. The work must become smaller or the interval longer.</p>
+<h2 id="clocks-that-jump">Clocks that jump</h2>
+<p>&quot;Every day at 02:30&quot; sounds exact. In much of Europe and North America it is not, on two days of the year. Save this as <code>clock_changes.py</code>. It looks at every minute of six days in Berlin and asks when the wall clock shows 02:30.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from datetime import datetime, timedelta
+
+HOUR = timedelta(hours=1)
+
+def last_sunday(year, month):            # of a month with 31 days
+    day = datetime(year, month, 31)
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+def berlin(utc):
+    &quot;&quot;&quot;The rule in force today: summer time changes at 01:00 UTC.&quot;&quot;&quot;
+    start = last_sunday(utc.year, 3) + HOUR
+    end = last_sunday(utc.year, 10) + HOUR
+    return utc + (2 * HOUR if start &lt;= utc &lt; end else HOUR)
+
+def fires(day, hour, minute):
+    &quot;&quot;&quot;Every UTC minute at which the wall clock shows this time.&quot;&quot;&quot;
+    utc, found = day - 3 * HOUR, []
+    while utc &lt; day + 25 * HOUR:
+        wall = berlin(utc)
+        if wall.date() == day.date() and \
+                (wall.hour, wall.minute) == (hour, minute):
+            found.append(utc.strftime(&quot;%H:%M&quot;))
+        utc += timedelta(minutes=1)
+    return found
+
+print(&quot;02:30 in Berlin, as UTC&quot;)
+for sunday in (last_sunday(2027, 3), last_sunday(2027, 10)):
+    for day in (sunday - 24 * HOUR, sunday, sunday + 24 * HOUR):
+        print(f&quot;  {day:%a %d %b %Y}: {fires(day, 2, 30) or 'never'}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>02:30 in Berlin, as UTC
+  Sat 27 Mar 2027: ['01:30']
+  Sun 28 Mar 2027: never
+  Mon 29 Mar 2027: ['00:30']
+  Sat 30 Oct 2027: ['00:30']
+  Sun 31 Oct 2027: ['00:30', '01:30']
+  Mon 01 Nov 2027: ['01:30']</code></pre></figure>
+<ol>
+<li>On the last Sunday of March the clock goes from 02:00 to 03:00. <strong>There is no 02:30</strong>, so a naive scheduler skips the day.</li>
+<li>On the last Sunday of October it goes from 03:00 back to 02:00. <strong>02:30 happens twice</strong>, one hour apart, so a naive scheduler runs the job twice.</li>
+<li>On the other days the same wall-clock time is a different moment in UTC, before and after the change.</li>
+</ol>
+<p>The program contains the rule for Berlin by hand. Real programs use the time zone database, in Python the module <code>zoneinfo</code>. On Windows there is usually no such database, and Python then needs <a href="https://docs.python.org/3/library/zoneinfo.html">the <code>tzdata</code> package</a>. Governments change these rules, sometimes with a few weeks of notice, so the database needs updates like any other dependency.</p>
+<p>Products do different things on those two days, which is the reason to look it up:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Product</th>
+<th>The time does not exist</th>
+<th>The time happens twice</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="https://man7.org/linux/man-pages/man8/cron.8.html">Cron on many Linux systems</a></td>
+<td>Runs just after the jump</td>
+<td>Runs once</td>
+</tr>
+<tr>
+<td><a href="https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html">Amazon EventBridge Scheduler</a></td>
+<td>Skipped</td>
+<td>Runs once, the second time</td>
+</tr>
+<tr>
+<td><a href="https://docs.temporal.io/schedule">Temporal Schedules</a></td>
+<td>Skipped</td>
+<td>Runs twice</td>
+</tr>
+</tbody></table></div>
+<p>What to do:</p>
+<ul>
+<li><strong>Schedule in UTC</strong> when no human cares about the hour: backups, clean-ups, exports.</li>
+<li><strong>Use a named zone</strong>, such as <code>Europe/Berlin</code>, when people do care: &quot;shops get the list at 7 in the morning&quot;. Store the name, not an offset such as +01:00, which is wrong for half of the year.</li>
+<li><strong>Avoid the hours that jump.</strong> With 03:30 in place of 02:30, both of these Sundays have exactly one.</li>
+<li>&quot;Every 24 hours&quot; and &quot;every day at 7&quot; are different schedules. The first one drifts by an hour in March.</li>
+</ul>
+<h2 id="who-does-the-work">Who does the work</h2>
+<h3 id="claiming-a-row">Claiming a row</h3>
+<p>Many workers ask the same table for work. In PostgreSQL the query looks like this. It takes the oldest free run, and <a href="../isolation-locking/#skip-locked-a-queue-in-a-table"><code>SKIP LOCKED</code></a> lets each worker pass over rows that another one is taking at that moment:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE runs SET state = 'running', worker = 'w7',
+       lease_until = now() + interval '10 minutes',
+       attempt = attempt + 1
+ WHERE (job, due) = (
+   SELECT job, due FROM runs
+    WHERE state = 'waiting'
+       OR (state = 'running' AND lease_until &lt; now())
+    ORDER BY due LIMIT 1
+      FOR UPDATE SKIP LOCKED)
+RETURNING job, due, attempt;</code></pre></figure>
+<p>The claim is a <a href="../coordination-locks/#from-a-lock-to-a-lease">lease</a>: it ends by itself. If the worker dies, the line with <code>lease_until &lt; now()</code> lets somebody else take the run after ten minutes. Without it, a crashed worker&#39;s run stays &quot;running&quot; for ever.</p>
+<h3 id="a-lease-that-ends-too-early">A lease that ends too early</h3>
+<p>A lease has the problem that you know from locks. The worker may be alive and slow. Its lease ends, a second worker takes the run, and now two of them do the same work. A longer lease makes this rarer, and makes real crashes last longer. So:</p>
+<ul>
+<li><strong>Heartbeat.</strong> While it works, the worker extends its lease every two or three minutes. Now the lease can be short and the job long. If extending fails, because someone else has the run, the worker must stop.</li>
+<li><strong>Attempt number.</strong> Each claim raises <code>attempt</code>. Every later write by the worker carries its number, and a write with an old number is refused. That is a <a href="../coordination-locks/#fencing-tokens">fencing token</a>.</li>
+<li><strong>A key on the effect.</strong> The first two protect the <em>table</em>. An e-mail that has been sent is outside of it. Only a key that the receiver remembers prevents the second one.</li>
+</ul>
+<p>Save this as <code>job_table.py</code>. It is the whole first half in one program, with a clock that we move by hand. SQLite has no <code>SKIP LOCKED</code>, since it lets only one writer in at a time.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE jobs (name TEXT PRIMARY KEY, every INT, policy TEXT,
+                   next_due INT);
+CREATE TABLE runs (job TEXT, due INT, state TEXT DEFAULT 'waiting',
+                   worker TEXT, lease_until INT,
+                   attempt INT DEFAULT 0, PRIMARY KEY (job, due));
+CREATE TABLE sent (job TEXT, due INT, PRIMARY KEY (job, due));
+&quot;&quot;&quot;)
+
+def clock(text):                      # &quot;12:05&quot; to minutes, and back
+    return int(text[:2]) * 60 + int(text[3:])
+
+def show(minutes):
+    return f&quot;{minutes // 60:02}:{minutes % 60:02}&quot;
+
+def read_due(now):
+    return db.execute(&quot;SELECT * FROM jobs WHERE next_due &lt;= ?&quot;,
+                      (now,)).fetchall()
+
+def create_runs(scheduler, now, jobs):
+    for name, every, policy, first in jobs:
+        due = list(range(first, now + 1, every))
+        if policy == &quot;latest&quot;:
+            wanted = due[-1:]
+        elif policy == &quot;all&quot;:
+            wanted = due
+        else:                         # &quot;skip&quot;: only if hardly late
+            wanted = [t for t in due if now - t &lt;= 3]
+        db.execute(&quot;BEGIN&quot;)
+        made = [show(t) for t in wanted if db.execute(
+            &quot;INSERT OR IGNORE INTO runs (job, due) VALUES (?, ?)&quot;,
+            (name, t)).rowcount]
+        db.execute(&quot;UPDATE jobs SET next_due = ?&quot;
+                   &quot; WHERE name = ? AND next_due = ?&quot;,
+                   (due[-1] + every, name, first))
+        db.execute(&quot;COMMIT&quot;)
+        print(f&quot;  {scheduler}: {name:&lt;8} missed {len(due)},&quot;
+              f&quot; created {made}&quot;)
+
+def claim(worker, now, lease=10):
+    return db.execute(
+        &quot;UPDATE runs SET state = 'running', worker = ?,&quot;
+        &quot; lease_until = ?, attempt = attempt + 1&quot;
+        &quot; WHERE (job, due) = (SELECT job, due FROM runs&quot;
+        &quot;   WHERE state = 'waiting' OR&quot;
+        &quot;         (state = 'running' AND lease_until &lt; ?)&quot;
+        &quot;   ORDER BY due LIMIT 1) RETURNING job, due, attempt&quot;,
+        (worker, now + lease, now)).fetchone()
+
+def finish(run):
+    return db.execute(
+        &quot;UPDATE runs SET state = 'done' WHERE (job, due) = (?, ?)&quot;
+        &quot; AND attempt = ? AND state = 'running'&quot;, run).rowcount == 1
+
+def work(run):
+    &quot;&quot;&quot;The effect has its own key: this job, at this time.&quot;&quot;&quot;
+    return db.execute(&quot;INSERT OR IGNORE INTO sent VALUES (?, ?)&quot;,
+                      run[:2]).rowcount == 1
+
+for job in ((&quot;invoice&quot;, 60, &quot;all&quot;), (&quot;report&quot;, 60, &quot;latest&quot;),
+            (&quot;cleanup&quot;, 60, &quot;skip&quot;)):
+    db.execute(&quot;INSERT INTO jobs VALUES (?, ?, ?, ?)&quot;,
+               (*job, clock(&quot;10:00&quot;)))
+
+print(&quot;12:05, after an outage since 09:30&quot;)
+now = clock(&quot;12:05&quot;)
+seen_by_a, seen_by_b = read_due(now), read_due(now)
+create_runs(&quot;A&quot;, now, seen_by_a)
+create_runs(&quot;B&quot;, now, seen_by_b)      # read before A wrote
+
+print(&quot;a worker that is slower than its lease&quot;)
+slow = claim(&quot;slow&quot;, clock(&quot;12:05&quot;))
+print(&quot;  12:05 slow gets &quot;, slow[0], show(slow[1]), &quot;try&quot;, slow[2])
+fast = claim(&quot;fast&quot;, clock(&quot;12:16&quot;))
+print(&quot;  12:16 fast gets &quot;, fast[0], show(fast[1]), &quot;try&quot;, fast[2])
+print(&quot;  12:20 fast sends&quot;, work(fast), &quot;and finishes&quot;, finish(fast))
+print(&quot;  12:30 slow sends&quot;, work(slow), &quot;and finishes&quot;, finish(slow))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>12:05, after an outage since 09:30
+  A: invoice  missed 3, created ['10:00', '11:00', '12:00']
+  A: report   missed 3, created ['12:00']
+  A: cleanup  missed 3, created []
+  B: invoice  missed 3, created []
+  B: report   missed 3, created []
+  B: cleanup  missed 3, created []
+a worker that is slower than its lease
+  12:05 slow gets  invoice 10:00 try 1
+  12:16 fast gets  invoice 10:00 try 2
+  12:20 fast sends True and finishes True
+  12:30 slow sends False and finishes False</code></pre></figure>
+<ol>
+<li><strong>Two schedulers.</strong> Both read the table before either wrote. A creates the runs. B tries the same inserts and creates none. No leader was needed.</li>
+<li><strong>Three policies</strong>, one outage: three runs, one run, no run.</li>
+<li><strong>The slow worker.</strong> Its lease ended at 12:15 and it had no heartbeat. The fast one takes the run as try 2. When the slow one returns at 12:30, its <code>finish</code> is refused, because its attempt number is old.</li>
+<li><strong>The effect.</strong> <code>sent</code> has the run as its key, so the second e-mail is not sent. Take that table away and the customer gets two, although the run was finished only once.</li>
+</ol>
+<p>So what can a scheduler promise? It can create each run once. It can let one worker finish it. It <strong>cannot promise that the work happens exactly once</strong>, because a worker can crash between doing it and saying so. You choose which side to be wrong on: retry, and it may happen twice, or do not retry, and it may not happen. Google writes about its own cron that it <a href="https://sre.google/sre-book/distributed-periodic-scheduling/">favours skipping launches rather than risking double launches</a>, since a skipped one is easier to repair. Jobs with idempotent effects can take the other side.</p>
+<h2 id="when-everybody-chooses-midnight">When everybody chooses midnight</h2>
+<p>People like round times. If 6,000 jobs start at 00:00, each needs 30 seconds, and there are 50 workers, the last one finishes after 6,000 × 30 / 50 = 3,600 seconds. For an hour everything is late, and for the other 23 hours the workers do nothing. The databases that the jobs call are hit at the same second too.</p>
+<p>Spread the same 6,000 jobs over the hour, and 100 start each minute. 100 × 30 / 60 = 50, so the same workers are just busy and nobody waits long.</p>
+<p>This spreading is called <strong>jitter</strong>. Do not take a new random number each day, or a daily job sometimes runs after 23 hours and sometimes after 25. Compute it from the job&#39;s name: <code>hash(name) % 60</code> minutes past the hour, with a hash that is the same on every machine. The job then has a fixed odd time. Google&#39;s cron accepts <a href="https://sre.google/sre-book/distributed-periodic-scheduling/">a question mark in place of a minute</a> and picks the value by hashing the configuration of the job.</p>
+<h3 id="who-goes-first">Who goes first</h3>
+<p>With more work than workers, order matters. <em>First come, first served</em> has a bad case: at 00:00 one customer submits 100,000 runs of 2 seconds. A minute later another customer submits one. With 50 workers it waits 100,000 × 2 / 50 = 4,000 seconds, more than an hour.</p>
+<ul>
+<li><strong>Fairness.</strong> Keep one queue per customer and serve them in turn, or limit how many runs one customer may have at the same time. The single run then waits seconds.</li>
+<li><strong>Priority.</strong> Serve urgent runs first. Low priorities can then wait for ever, which is called <strong>starvation</strong>. Let a run&#39;s priority grow with its age, or reserve some workers for each class.</li>
+</ul>
+<h3 id="a-million-timers">A million timers</h3>
+<p>A scheduler with a million waiting timers must find the ones that are due. A table with an index on <code>next_due</code> does that well: ask once a second for everything up to now. In memory, a sorted heap needs about 20 comparisons for each insert, as log₂(1,000,000) ≈ 20.</p>
+<p>A <strong>timing wheel</strong> needs about one step. Picture a clock face with 60 slots and a hand that moves every second. A timer for 15 seconds goes into the slot 15 ahead of the hand, and is due when the hand arrives. Longer times go into a second, slower wheel, and move down when they come near. Kafka <a href="https://www.confluent.io/blog/apache-kafka-purgatory-hierarchical-timing-wheels/">replaced a sorted queue with such wheels</a> for its many waiting requests. A wheel lives in memory, so timers that must survive a crash still need a row on disk.</p>
+<h2 id="from-one-job-to-many-steps">From one job to many steps</h2>
+<p>Real work has parts. There are two families of tools, and they are often confused.</p>
+<p>A <strong>DAG scheduler</strong> runs a graph of tasks. <strong>DAG</strong> means directed acyclic graph: arrows and no circles. &quot;Extract, then clean, then load, then report.&quot; Each run of the graph stands for a period of data, such as one day. Missing days can be created again, which is called a <strong>backfill</strong>. The graph is known before the start. Apache Airflow is the best-known example.</p>
+<p>A <strong>workflow engine</strong> runs one process for each business case: this order, this customer. The path is decided while it runs. It may wait for days, react to messages and undo earlier steps. Temporal, AWS Step Functions and Azure Durable Functions are of this kind.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>DAG scheduler</th>
+<th>Workflow engine</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One run stands for</td>
+<td>A period of data</td>
+<td>One business case</td>
+</tr>
+<tr>
+<td>Started by</td>
+<td>A schedule, or new data</td>
+<td>An event or a call</td>
+</tr>
+<tr>
+<td>How many at once</td>
+<td>Tens or hundreds</td>
+<td>Up to millions</td>
+</tr>
+<tr>
+<td>The path</td>
+<td>A fixed graph</td>
+<td>Code that decides</td>
+</tr>
+<tr>
+<td>Typical wait</td>
+<td>For the task before</td>
+<td>For a person, or a week</td>
+</tr>
+</tbody></table></div>
+<p>You built the core of the second kind in <a href="../outbox-sagas/#build-it-an-orchestrator-that-survives-a-crash">the saga chapter</a>: a row with a step number. That works for a straight line. With branches, loops, waits and time limits, a step number is not enough. You end up writing a table of states and transitions by hand, and the business process is no longer visible in it.</p>
+<h2 id="durable-execution">Durable execution</h2>
+<p>What would you like to write? Simply this: reserve the stock, charge the card, wait an hour, wait for the packing, send the e-mail. Ordinary code, top to bottom, which survives crashes and can sleep for three days.</p>
+<p><strong>Durable execution</strong> makes that possible with one idea. The engine does not save the memory of the program. It saves <strong>the result of every step</strong>, in an <strong>event history</strong>. After a crash it runs the function <strong>again from the first line</strong>. Whenever the function asks for a step that is already in the history, the engine returns the recorded result and does nothing. So the function races through its past, reaches the point where it stopped with all its variables as they were, and goes on. This is <strong>replay</strong>.</p>
+<ol>
+<li>The function starts at its first line, as if nothing had happened.</li>
+<li>Step 0 is in the history. The engine returns its result. No stock is reserved again.</li>
+<li>Step 1 is not in the history, so the engine calls the payment service. It sends a key made from the workflow and the step.</li>
+<li>The result is written to the history <strong>before</strong> the function sees it. From now on, step 1 is the past.</li>
+</ol>
+<p>It is <a href="../event-sourcing-cqrs/">event sourcing</a>, applied to a running program.</p>
+<p>The two kinds of code have names. The <strong>workflow</strong> decides what comes next and touches nothing outside. An <strong>activity</strong> does one thing in the outside world: a call, an e-mail, a file.</p>
+<h2 id="build-it-an-engine-and-a-crash-at-every-moment">Build it: an engine, and a crash at every moment</h2>
+<p>Save this as <code>durable.py</code>. A workflow is a Python generator: each <code>yield</code> asks the engine for something and gets the result back. A &quot;crash&quot; is an exception that ends the run and throws away everything in memory. Only the tables and the outside services survive.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+class Crash(Exception):
+    &quot;&quot;&quot;Everything in memory is gone. Only the tables survive.&quot;&quot;&quot;
+
+class Changed(Exception):
+    pass
+
+class World:
+    &quot;&quot;&quot;The database, the outside services, and a clock.&quot;&quot;&quot;
+    def __init__(self, crash_at=None, keys=True):
+        self.db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+        self.db.executescript(&quot;&quot;&quot;
+        CREATE TABLE history (flow TEXT, n INT, kind TEXT, name TEXT,
+                              value, PRIMARY KEY (flow, n));
+        CREATE TABLE signals (flow TEXT, name TEXT, value TEXT);&quot;&quot;&quot;)
+        self.crash_at, self.keys = crash_at, keys
+        self.moments, self.now = 0, 0
+        self.effects, self.answers = [], {}
+
+    def moment(self):
+        &quot;&quot;&quot;Called around every write: here the process may die.&quot;&quot;&quot;
+        self.moments += 1
+        if self.moments == self.crash_at:
+            raise Crash
+
+    def activity(self, name, key):
+        if self.keys and key in self.answers:
+            return self.answers[key]       # a repeat: same answer
+        self.effects.append(name)
+        self.answers[key] = f&quot;{name}-ok&quot;
+        return self.answers[key]
+
+def run(world, flow, function):
+    &quot;&quot;&quot;Replay what is recorded, then go on. Returns the state.&quot;&quot;&quot;
+    recorded = world.db.execute(
+        &quot;SELECT kind, name, value FROM history WHERE flow = ?&quot;
+        &quot; ORDER BY n&quot;, (flow,)).fetchall()
+    steps, n, result = function(), 0, None
+    while True:
+        try:
+            kind, name, until = steps.send(result)
+        except StopIteration as end:
+            return &quot;done: &quot; + end.value
+        if n &lt; len(recorded):
+            if recorded[n][:2] != (kind, name):
+                raise Changed(f&quot;step {n}: '{recorded[n][1]}' in the&quot;
+                              f&quot; history, '{name}' in the code&quot;)
+            result = recorded[n][2]
+        else:
+            if kind == &quot;activity&quot;:
+                world.moment()
+                result = world.activity(name, f&quot;{flow}/{n}&quot;)
+            elif kind == &quot;now&quot;:
+                result = world.now
+            elif kind == &quot;sleep&quot;:
+                if world.now &lt; until:
+                    return f&quot;sleeping until {until}&quot;
+                result = None
+            elif kind == &quot;signal&quot;:
+                row = world.db.execute(
+                    &quot;SELECT value FROM signals WHERE flow = ?&quot;
+                    &quot; AND name = ?&quot;, (flow, name)).fetchone()
+                if row is None and world.now &lt; until:
+                    return f&quot;waiting for '{name}' until {until}&quot;
+                result = row and row[0]    # None: it took too long
+            world.moment()
+            world.db.execute(&quot;INSERT INTO history VALUES&quot;
+                             &quot; (?, ?, ?, ?, ?)&quot;,
+                             (flow, n, kind, name, result))
+            world.moment()
+        n += 1
+
+def order():
+    yield &quot;activity&quot;, &quot;reserve stock&quot;, None
+    yield &quot;activity&quot;, &quot;charge card&quot;, None
+    paid_at = yield &quot;now&quot;, &quot;paid at&quot;, None
+    yield &quot;sleep&quot;, &quot;time to cancel&quot;, paid_at + 60
+    packed = yield &quot;signal&quot;, &quot;packed&quot;, paid_at + 2880
+    if packed is None:
+        yield &quot;activity&quot;, &quot;refund&quot;, None
+        return &quot;refunded&quot;
+    yield &quot;activity&quot;, &quot;send email&quot;, None
+    return &quot;shipped by &quot; + packed
+
+def story(world, packed=True):
+    &quot;&quot;&quot;Restart after each crash. Returns the final state.&quot;&quot;&quot;
+    if packed:
+        world.db.execute(&quot;INSERT INTO signals VALUES&quot;
+                         &quot; ('o1', 'packed', 'Mia')&quot;)
+    for _ in range(20):
+        try:
+            state = run(world, &quot;o1&quot;, order)
+        except Crash:
+            continue                       # a new process starts
+        if state.startswith(&quot;done&quot;):
+            return state
+        world.now += 480                   # nothing runs meanwhile
+    return &quot;gave up&quot;
+
+if __name__ == &quot;__main__&quot;:
+    world = World()
+    print(run(world, &quot;o1&quot;, order))
+    world.now = 60
+    print(run(world, &quot;o1&quot;, order))
+    print(world.effects)
+    for title, packed in ((&quot;packed&quot;, True), (&quot;never packed&quot;, False)):
+        world = World()
+        print(f&quot;{title}: {story(world, packed)}&quot;)
+        print(&quot; &quot;, world.effects)
+        moments = world.moments
+        for keys in (True, False):
+            wrong = twice = 0
+            for at in range(1, moments + 1):
+                trial = World(at, keys)
+                wrong += story(trial, packed) != story(
+                    World(), packed)
+                twice += len(set(trial.effects)) &lt; len(trial.effects)
+            print(f&quot;  {moments} crashes, keys {keys}: {wrong} wrong&quot;
+                  f&quot; ends, {twice} with a repeated effect&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>sleeping until 60
+waiting for 'packed' until 2880
+['reserve stock', 'charge card']
+packed: done: shipped by Mia
+  ['reserve stock', 'charge card', 'send email']
+  15 crashes, keys True: 0 wrong ends, 0 with a repeated effect
+  15 crashes, keys False: 0 wrong ends, 3 with a repeated effect
+never packed: done: refunded
+  ['reserve stock', 'charge card', 'refund']
+  15 crashes, keys True: 0 wrong ends, 0 with a repeated effect
+  15 crashes, keys False: 0 wrong ends, 3 with a repeated effect</code></pre></figure>
+<p>Take it piece by piece.</p>
+<ul>
+<li><strong><code>run</code></strong> is the engine. It has no saved position. It always starts the function from the beginning and compares <code>n</code>, the number of the step, with the length of the history.</li>
+<li><strong><code>now</code></strong> is a step as well. The first time, the engine reads the clock and records the value. On replay the function gets the <em>old</em> time back. So <code>paid_at + 60</code> is the same moment in every replay.</li>
+<li><strong><code>sleep</code></strong> costs nothing. When it is too early, <code>run</code> just returns. No thread waits and no process needs to exist for these three days. Something must call <code>run</code> again when the time comes, and that is a scheduler as in the first half of this chapter.</li>
+<li><strong><code>signal</code></strong> waits for a message from outside, here &quot;packed&quot;, with a time limit. Which of the two came first, the message or the limit, is recorded. Without the record, a replay a day later could take the other branch.</li>
+<li><strong><code>moment</code></strong> stands before and after every write, inside and outside. The last part of the program counts 15 of them in each story, and then runs the story 15 times, each time with a crash at another one.</li>
+</ul>
+<p>Now the results.</p>
+<ol>
+<li><strong>Every crash, every ending is right.</strong> 0 of 15 wrong ends in both stories. The workflow always finishes, and in the same state as without a crash.</li>
+<li><strong>Without keys, 3 of 15 crashes repeat an effect.</strong> They are the three moments <em>after</em> an activity did its work and <em>before</em> the history knew. The new process sees an empty box and does it again. For the card, that is a second charge.</li>
+<li><strong>With keys, none does.</strong> The service recognises <code>o1/1</code> and gives the old answer. The key comes from the workflow and the step number, so the repeated call has the same one.</li>
+</ol>
+<p>This is why <strong>&quot;exactly once&quot; is the wrong thing to say about a workflow engine</strong>. Each step is <em>recorded</em> once. The activity itself runs <strong>at least once</strong>. The engine cannot close the gap, since the payment and the history are in two different systems. What the engine gives you is a stable key and an endless patience. The rest is an idempotent activity.</p>
+<p>And if two processes run the same workflow at once? Both replay, and both try to write step 1. The primary key <code>(flow, n)</code> accepts one of them. The other gets an error, stops, and does no more harm than a crash.</p>
+<h2 id="code-that-must-repeat-itself">Code that must repeat itself</h2>
+<p>Replay needs one thing from you. Given the same history, the workflow code must ask for the <strong>same steps in the same order</strong>. It must be <strong>deterministic</strong>. In workflow code, therefore, do not:</p>
+<ul>
+<li>read the clock, a random number or a new identifier directly. Take it from the engine, which records it.</li>
+<li>call a service, read a file or a setting. That belongs in an activity.</li>
+<li>depend on an order that can change, such as the order of a set, or of threads that finish.</li>
+</ul>
+<p>In an activity all of that is allowed. Its result is recorded, so nobody asks twice.</p>
+<h3 id="changing-code-while-it-runs">Changing code while it runs</h3>
+<p>A workflow that lasts for two weeks will meet a new version of your code. On the next replay, the new code reads a history that the old code wrote. Save this as <code>new_version.py</code>, next to <code>durable.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from durable import Changed, World, order, run
+
+def checked_order():
+    yield &quot;activity&quot;, &quot;check fraud&quot;, None      # new, in front
+    return (yield from order())
+
+def patient_order():
+    yield &quot;activity&quot;, &quot;reserve stock&quot;, None
+    yield &quot;activity&quot;, &quot;charge card&quot;, None
+    paid_at = yield &quot;now&quot;, &quot;paid at&quot;, None
+    yield &quot;sleep&quot;, &quot;time to cancel&quot;, paid_at + 120    # was 60
+
+world = World()
+print(&quot;old code:     &quot;, run(world, &quot;o1&quot;, order))
+try:
+    run(world, &quot;o1&quot;, checked_order)
+except Changed as error:
+    print(&quot;a step in front of the old ones:&quot;)
+    print(&quot;   &quot;, error)
+print(&quot;a new order:  &quot;, run(world, &quot;o2&quot;, checked_order))
+print(&quot;a longer wait:&quot;, run(world, &quot;o1&quot;, patient_order))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>old code:      sleeping until 60
+a step in front of the old ones:
+    step 0: 'reserve stock' in the history, 'check fraud' in the code
+a new order:   sleeping until 60
+a longer wait: sleeping until 120</code></pre></figure>
+<ol>
+<li><strong>A step in front.</strong> The history says that step 0 was &quot;reserve stock&quot;. The new code asks for &quot;check fraud&quot;. The engine notices and stops. That is good behaviour: going on would give the fraud check the result of the reservation.</li>
+<li><strong>A new order</strong> starts with the new code and has no problem.</li>
+<li><strong>A changed number</strong> is not noticed. The wait became 120 in place of 60, and the names still match. That may be what you want, or not. The check protects the <em>shape</em> of the process and nothing more.</li>
+</ol>
+<p>Three ways to live with it:</p>
+<ul>
+<li><strong>Let the old ones finish on the old code.</strong> New workflows start on the new version, and old workers run until their last workflow has ended. It is the simplest to reason about, and needs workflows that end within a reasonable time.</li>
+<li><strong>Branch inside the code.</strong> Ask the engine &quot;is this workflow older than the change?&quot;, record the answer, and take the old or the new path. Remove the branch when no old workflow is left.</li>
+<li><strong>End and start again.</strong> The workflow finishes, and starts a new one of the same kind with its current state as input.</li>
+</ul>
+<p>Test it before you deploy: replay the histories of some real, running workflows with the new code on your machine.</p>
+<h3 id="histories-grow">Histories grow</h3>
+<p>A workflow that charges a customer each month, in a loop, adds steps for ever, and each replay reads them all. So engines set limits. Temporal ends a workflow whose history passes <a href="https://docs.temporal.io/workflow-execution/limits">51,200 events or 50 MB</a>. The answer is the third way above: it calls it <a href="https://docs.temporal.io/workflow-execution/continue-as-new">Continue-As-New</a>, a fresh run with the same identifier and an empty history. For the same reason, do not return a 5 MB document from an activity. Store it elsewhere and return its address.</p>
+<h2 id="long-activities">Long activities</h2>
+<p>An activity that converts a film for two hours can lose its worker after ten minutes. How does the engine know?</p>
+<ul>
+<li><strong>A time limit for one try</strong>: &quot;this may take three hours&quot;. After a crash at minute 10, the engine waits for 2 hours and 50 minutes before it tries again.</li>
+<li><strong>A heartbeat</strong>: the activity says &quot;I am alive&quot; every 30 seconds. If two minutes pass without a word, the engine starts another try.</li>
+</ul>
+<p>A heartbeat can carry progress, such as &quot;done up to minute 47&quot;, and the next try begins there. This is the lease from the first half again, with the same weakness: silence is not death. The first worker may be cut off from the engine and still be converting. So the output needs a name that belongs to the attempt, or a write that refuses the older one.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>A magazine has 40,000 subscriptions, all renewed on the first day of the month. If a card is declined, the magazine tries again after 3, 7 and 14 days, with an e-mail each time. A customer can enter a new card in between. After the last try the subscription ends. Design it.</p>
+<p><strong>Two parts.</strong> &quot;On the first of each month, for every subscription&quot; is a schedule. &quot;Try, wait, react, give up&quot; is one process per customer, and lasts up to 14 days. So: a scheduled run that starts 40,000 small workflows.</p>
+<p><strong>Starting.</strong> The run&#39;s key is (<code>renewal</code>, 2027-03-01). It must be able to crash in the middle. So each workflow gets an identifier made from customer and month, <code>renew-8812-2027-03</code>, and an identifier that was used is never started again. The run can simply be repeated from the top.</p>
+<p><strong>The time.</strong> Nobody minds the hour, so UTC. The payment provider allows 50 requests per second, as an example. All at once, 40,000 / 50 = 800 seconds, over 13 minutes at the limit, and the shop&#39;s ordinary customers share that limit. Spread over 4 hours by a hash of the customer number, it is fewer than 3 per second.</p>
+<p><strong>The process.</strong> Charge. If it is declined, send an e-mail and wait for whichever comes first: 3 days, or the signal &quot;new card&quot;. Then try again. The charge has the key <code>renew-8812-2027-03/charge/2</code>, with a number for the <em>try</em>. A repeat after a crash has the same number and does not charge twice. A new try after three days has another number, because it must reach the bank. Mixing up these two is the classic fault here.</p>
+<p><strong>Catch-up.</strong> Policy &quot;all&quot;, with the planned date. If the scheduler is down on the first of the month, the run is made on the second, for the first.</p>
+<p><strong>Versions.</strong> Workflows last 14 days, and the team deploys every day. New workflows start on the new code, and old workers stay for up to 14 days. One long workflow per customer, for years, would have made this much harder. That is a reason to start a new one each month.</p>
+<p><strong>Watching.</strong> Count the workflows that were started, against the subscriptions that were due. Count those older than 15 days: there should be none. That is the <a href="../cross-service-consistency/#when-the-difference-is-not-a-copy">check on the age of a state</a>, and you need it although an engine is running.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Gives you</th>
+<th>Costs</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cron on one machine</td>
+<td>Nothing to install</td>
+<td>Silent misses</td>
+<td>Care of that machine</td>
+</tr>
+<tr>
+<td>A table of runs</td>
+<td>Safe on many machines, in your database</td>
+<td>You write claiming, leases, retries</td>
+<td>Some dozens of jobs</td>
+</tr>
+<tr>
+<td>DAG scheduler</td>
+<td>Dependencies, backfills, an overview</td>
+<td>A platform to run</td>
+<td>Data pipelines</td>
+</tr>
+<tr>
+<td>Workflow engine</td>
+<td>Long processes as plain code</td>
+<td>A platform, determinism, versions</td>
+<td>Payments, orders, onboarding</td>
+</tr>
+</tbody></table></div>
+<p><strong>When you need no engine.</strong> Two steps in one database are a transaction. One slow step is a message in a queue, with retries. A saga of four steps in one service is the table from the saga chapter. An engine pays off when processes wait for days, have many branches, or when the question &quot;where is order 4711 stuck, and why?&quot; is asked every week.</p>
+<p><strong>What it costs.</strong> The engine becomes part of every business process: if it is down, nothing moves on. Each step is several writes, so it is no tool for a loop over ten million rows, or for a request that must answer in 20 ms.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Kubernetes CronJob</strong> creates a Job <a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">approximately once per execution time</a>. The documentation says that two Jobs might be created, or none, and that your jobs should therefore be idempotent. <code>concurrencyPolicy</code> is <code>Allow</code> by default. After an outage, only the most recent missed run is started, and the earlier ones never are. That is &quot;latest&quot;, and you cannot choose &quot;all&quot;. <code>startingDeadlineSeconds</code> limits how late a run may start. Without <code>timeZone</code>, the schedule follows the local time of the controller.</p>
+<p><strong>Google</strong> describes <a href="https://sre.google/sre-book/distributed-periodic-scheduling/">its distributed cron</a>: several copies agree by Paxos on which launches have started and ended, and only the leader launches. When a leader fails in the middle of a launch, the next one must find out what happened. So the names of the launched jobs are made from the schedule in advance and can be looked up.</p>
+<p><strong>Apache Airflow</strong> runs graphs of tasks and can run <a href="https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/scheduler.html">more than one scheduler at the same time</a>. They coordinate through row locks in its database, with no separate election. <a href="https://airflow.apache.org/docs/apache-airflow/stable/installation/upgrading_to_airflow3.html">Since version 3</a>, missed periods are <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html">not filled in by default</a>. You turn that on with <code>catchup=True</code>. Its advice is that <a href="https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html">tasks should produce the same outcome on every re-run</a>.</p>
+<p><strong>Temporal</strong> is durable execution as a platform. Its documentation is precise about the promise: an activity <a href="https://docs.temporal.io/activity-definition">may be executed multiple times</a>, and is <em>observed as completed</em> once. For changes it offers <a href="https://docs.temporal.io/workflow-definition">two versioning strategies</a>: patching, which is the branch in the code, and Worker Versioning, which keeps old workflows on old workers and is the recommended one.</p>
+<p><strong>AWS Step Functions</strong> describes a process as a graph of states. Its Standard type follows <a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html">an exactly-once model</a>, in which tasks are not run more than once <em>unless you specify a retry</em>. Read that with care. If a task&#39;s answer is lost and you have no retry, the execution fails and you do not know whether the work was done. If you add a retry, it may be done twice. The gap has not gone away. Its Express type is at-least-once and limited to five minutes. AWS has also brought replay to ordinary functions: <a href="https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html">Lambda durable functions</a> run your code from the beginning and skip over the completed steps, for up to one year.</p>
+<p><strong>Azure Durable Functions</strong> replays in the same way. Its page on <a href="https://learn.microsoft.com/en-us/azure/durable-task/common/durable-task-code-constraints">code constraints</a> lists what breaks determinism: dates, random identifiers, environment variables, network calls and more.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Computing with &quot;now&quot; in a scheduled job.</strong> The run that catches up at noon processes noon&#39;s data and not its own. Pass the planned time to the job.</p>
+<p><strong>Putting a call into workflow code.</strong> It works in every test. After the first crash, the replay calls the service again and may get a different answer.</p>
+<p><strong>A lease without a heartbeat for long work.</strong> The job is started a second time while it is running well, usually on the busiest day, when it is slowest.</p>
+<p><strong>Believing &quot;exactly once&quot;.</strong> The label describes the engine&#39;s records. Your payment provider does not read them.</p>
+<p><strong>Deploying a changed workflow without thinking of the running ones.</strong> Thousands of orders stop at the same moment, with an error about history.</p>
+<p><strong>No alarm for what did not run.</strong> A failed job makes noise. A job that never started is silent. Alert on the age of the last success, for each job.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-what-will-run">1. What will run?</h3>
+<p>A job runs every 15 minutes. All schedulers are down from 13:10 to 14:35. Which due times were missed? Which runs are created at 14:35 under &quot;all&quot;, under &quot;latest&quot;, and under &quot;skip&quot; with a limit of 3 minutes? What changes if one run takes 20 minutes and only one may run at a time?</p>
+<details><summary>Solution</summary><p>Missed: 13:15, 13:30, 13:45, 14:00, 14:15 and 14:30, which is six. &quot;All&quot; creates six runs. &quot;Latest&quot; creates one, for 14:30. &quot;Skip&quot; creates none, because 14:30 is five minutes ago.</p>
+<p>With 20 minutes per run and one at a time, the job can never keep up, even without an outage: each hour brings four runs and has room for three. Under &quot;all&quot; the queue grows by one run per hour, for ever. &quot;Latest&quot;, or forbidding overlap, hides it by dropping runs. The real answer is a shorter job or a longer interval.</p>
+</details><h3 id="2-a-safe-hour">2. A safe hour</h3>
+<p>Change <code>clock_changes.py</code> so that it prints the result for the half hours 00:30, 01:30, 03:30 and 04:30 on the two Sundays. Which wall-clock hours are safe in Berlin?</p>
+<details><summary>Solution</summary><p>Call <code>fires</code> with other hours. All four happen exactly once on both days. Only times from 02:00 up to 03:00 are affected in Berlin.</p>
+<p>Other zones change at other hours, so look up yours. UTC has no such hour at all.</p>
+</details><h3 id="3-record-first">3. Record first</h3>
+<p>In <code>durable.py</code>, the activity runs first and the history is written afterwards. A colleague wants it the other way round: &quot;Then nothing can ever happen twice.&quot; Change <code>run</code> so that it writes <code>f&quot;{name}-ok&quot;</code> into the history and calls the activity after that, with a <code>moment</code> between the two. Predict the results. Then count the trials in which the world does not have exactly three effects.</p>
+<details><summary>Solution</summary><p>All the endings are still &quot;right&quot;: 0 wrong ends. And in 3 of the 15 crashes, one effect is <strong>missing</strong>. The process says &quot;shipped&quot;, and the card was never charged. No key helps, because nobody tries again.</p>
+<p>It is at-most-once. The mistake is also harder to find than a double charge, because the history claims that the step was done. Note too that in reality you could not even write this down: the result of the call is not known before the call. A real engine records &quot;started&quot; before and &quot;completed&quot; after. It then knows that there is a doubt, and it still needs the key to settle it.</p>
+</details><h3 id="4-a-twelve-hour-import">4. A twelve-hour import</h3>
+<p>A nightly import takes about 12 hours, on one of six workers. Workers are replaced at every deployment, about twice a day. Today the job has a lease of 24 hours. Name two problems and design something better.</p>
+<details><summary>Solution</summary><p>First, a worker that dies at hour 11 is noticed only when the lease ends, 13 hours later. Second, with two deployments a day, a run of 12 hours will often be interrupted and start from the beginning. It may never finish.</p>
+<p>Better: cut the work into pieces, for example 1,000 files of 45 seconds each, one run per file, with the key (date, file). A lease of 5 minutes is enough then, and a crash costs one file. If the work cannot be cut, use a lease of 3 minutes with a heartbeat each minute, save the position with each heartbeat under the attempt number, and continue from the saved position. In both cases a last step runs when all the pieces are done. That is a small DAG.</p>
+</details><h3 id="5-a-trial-that-ends">5. A trial that ends</h3>
+<p>Write a workflow in the style of <code>order()</code>: a customer starts a trial of 14 days. On day 11 send a reminder. If the signal &quot;subscribed&quot; arrives at any time, stop at once and send a welcome. Otherwise close the account on day 14. Which part does our engine make easy, and what happens if the signal arrives during the call that closes the account?</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>def trial():
+    start = yield &quot;now&quot;, &quot;start&quot;, None
+    paid = yield &quot;signal&quot;, &quot;subscribed&quot;, start + 11 * 1440
+    if paid is None:
+        yield &quot;activity&quot;, &quot;send reminder&quot;, None
+        paid = yield &quot;signal&quot;, &quot;subscribed&quot;, start + 14 * 1440
+    if paid is None:
+        yield &quot;activity&quot;, &quot;close account&quot;, None
+        return &quot;closed&quot;
+    yield &quot;activity&quot;, &quot;send welcome&quot;, None
+    return &quot;subscribed&quot;</code></pre></figure>
+<p>A wait with a time limit covers &quot;at any time&quot;, and both limits are computed from the recorded start, so the reminder does not push the end of the trial.</p>
+<p>If the signal arrives while the account is being closed, the workflow has already chosen its branch, and never looks at the signal again. The customer has paid and is locked out. The engine cannot decide this for you. Look for the signal once more after closing, and open the account again if it is there.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Turn each planned time into a <strong>row with a unique key</strong>: job and planned time. Then several schedulers can compete, and a leader is only an optimisation.</li>
+<li>Decide the <strong>catch-up policy</strong> (all, latest, skip) and the overlap rule for each job. Give the job its planned time, never &quot;now&quot;.</li>
+<li>Local times can be missing or doubled at a <strong>clock change</strong>. Use UTC, or a named zone and an hour that does not jump.</li>
+<li>Workers hold a <strong>lease</strong>, extend it by <strong>heartbeat</strong> and write with their <strong>attempt number</strong>. The effect needs its own key.</li>
+<li>Spread starts with a <strong>hash of the name</strong>. Share workers fairly, and let old work gain priority.</li>
+<li><strong>Durable execution</strong> records the result of every step and <strong>replays</strong> the code after a crash. Workflow code must be <strong>deterministic</strong>, and activities run <strong>at least once</strong>.</li>
+<li>Running workflows meet new code. Keep old versions alive, branch with a record, or start afresh.</li>
+</ul>
+<p>You now have the parts for work that crosses machines, regions and days. Part 11 puts such parts together into whole products. Among them is <a href="../design-job-scheduler/">a distributed job scheduler</a>, with its interfaces, capacity and failure plan.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain why two servers with the same cron line are worse than one</li><li>I can write the key that lets several schedulers create a run once</li><li>I can choose between all, latest and skip for a missed run, and give the reason</li><li>I can say what 02:30 does on the two days when clocks change</li><li>I can show how a lease can end during healthy work, and name the three protections</li><li>I can compute what a midnight peak does to the waiting time</li><li>I can explain replay and write a workflow that survives a crash at any moment</li><li>I can list what makes workflow code non-deterministic</li><li>I can plan the release of a new version while old workflows are running</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-night-nurse">The night nurse</a></li><li><a href="#a-schedule-on-one-machine">A schedule on one machine</a></li><li><a href="#from-a-time-to-a-row">From a time to a row</a></li><li><a href="#clocks-that-jump">Clocks that jump</a></li><li><a href="#who-does-the-work">Who does the work</a></li><li><a href="#when-everybody-chooses-midnight">When everybody chooses midnight</a></li><li><a href="#from-one-job-to-many-steps">From one job to many steps</a></li><li><a href="#durable-execution">Durable execution</a></li><li><a href="#build-it-an-engine-and-a-crash-at-every-moment">Build it: an engine, and a crash at every moment</a></li><li><a href="#code-that-must-repeat-itself">Code that must repeat itself</a></li><li><a href="#long-activities">Long activities</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

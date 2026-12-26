@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a Server: CPU, Memory, Disk and Threads · System Design Academy</title>
+<meta name="description" content="Processes and threads, blocking and non-blocking I/O, memory and disk speeds, latency numbers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Inside a Server: CPU, Memory, Disk and Threads">
+<meta property="og:description" content="Processes and threads, blocking and non-blocking I/O, memory and disk speeds, latency numbers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/inside-a-server/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/inside-a-server/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Inside a Server: CPU, Memory, Disk and Threads","learningResourceType":"Chapter","teaches":["processes and threads","blocking and non-blocking I/O","memory and disk speeds","latency numbers"],"url":"https://sanoy24.github.io/system-design-academy-site/inside-a-server/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="inside-a-server"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.2</span> Inside a Server: CPU, Memory, Disk and Threads</h1><p class="ch-meta"><span>Builds on <a href="../what-is-system-design/">What Is System Design?</a></span></p></header>
+<div class="prose"><p>A team runs a web service on a machine with 8 processors and plenty of memory. One afternoon it handles 4,000 people at once without any trouble. The next week a new feature goes live, and ten people using it at the same time make the whole site crawl.</p>
+<p>Nothing is broken. It is the same machine, running correct code, and the number of users fell from thousands to ten. To explain that, you have to look inside the server and ask what it is doing while a request is &quot;being handled&quot;. Very often the honest answer is: nothing at all.</p>
+<p>Chapter 1.1 left you with a promise. In its example, the server spent 5 ms (milliseconds) doing its work between receiving a like and asking the database. This chapter shows what a machine can be doing in those 5 ms, and why that one detail decides whether one server copes with thousands of clients or struggles with ten.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Name the four resources a server has, and say what each is for.</li>
+<li>Explain the difference between a process and a thread, and what each one shares.</li>
+<li>Say what happens when a program waits, and why that matters more than how fast it computes.</li>
+<li>Choose between threads, processes and an event loop for a given kind of work.</li>
+<li>Use rough latency numbers to judge whether a design is plausible.</li>
+<li>Estimate how many requests a second one machine can handle, and say which resource runs out first.</li>
+</ul>
+<p>You need <a href="../what-is-system-design/">chapter 1.1</a>: client, server, request, state, memory and disk. The programs are Python. You need no knowledge of operating systems.</p>
+<h2 id="a-desk-a-cabinet-and-a-phone">A desk, a cabinet and a phone</h2>
+<p>Picture a clerk who processes insurance claims.</p>
+<ul>
+<li>The clerk&#39;s <strong>head and hands</strong> do the actual work: reading, adding up, deciding.</li>
+<li>The <strong>desk</strong> holds the papers in use right now. Anything on it can be picked up at once, but it is small, and the cleaners empty it every night.</li>
+<li>The <strong>archive in the basement</strong> holds everything else. It is large and permanent, and fetching a folder means a long walk.</li>
+<li>The <strong>telephone</strong> is how the clerk asks other departments for things. After asking, there is often a long silence.</li>
+</ul>
+<p>Those are a server&#39;s four resources: the <strong>CPU</strong> (the processor, which does the work), <strong>memory</strong> (the desk), <strong>disk</strong> (the archive) and the <strong>network</strong> (the telephone).</p>
+<p>Now watch how the clerk spends a claim. Two minutes of real work, then twenty minutes on hold. A clerk who sits holding the receiver until someone answers gets very little done. A sensible clerk puts that claim to one side and starts another. Hiring more clerks also works, until the office runs out of desks.</p>
+<p>The comparison stops being true in two places. A clerk decides for themselves when to switch tasks, but a computer usually interrupts a program without asking it. And a clerk who glances at a half-finished sheet can see that it is half finished. Two programs working on the same data at the same moment cannot, which leads to bugs that no office ever has.</p>
+<h2 id="the-machine">The machine</h2>
+<p>A <strong>CPU core</strong> is one unit that executes instructions, one stream of them at a time. A modern server processor contains many cores, from a handful to more than a hundred. (Some cores can run two streams side by side. The operating system then counts two &quot;logical&quot; processors, but the pair gets less done than two real cores.) Eight cores can do eight things at the same instant. Not nine.</p>
+<p>Memory (RAM) holds the running programs and the data they are working on. It is measured in gigabytes and forgets everything when the power goes. Disk, today usually a solid-state drive (SSD) with no moving parts, is many times larger and keeps its contents.</p>
+<p>Between your program and this hardware sits the <strong>operating system</strong> (Linux, Windows, macOS). It decides which program runs on which core, hands out memory, and performs reading, writing and networking on programs&#39; behalf. Much of what follows is really about the operating system.</p>
+<h3 id="processes-and-threads">Processes and threads</h3>
+<p>A <strong>process</strong> is a running program together with what the operating system has given it: its own private memory, its open files and its network connections. Start <code>server.py</code> twice and you have two processes. Each has its own <code>count</code>, which is why the two servers in chapter 1.1 disagreed. One process cannot read another&#39;s memory by accident, and if one crashes the other carries on.</p>
+<p>A <strong>thread</strong> is one sequence of instructions being executed inside a process. Every process has at least one, and it can start more. Threads of the same process <strong>share</strong> its memory: they see the same variables. A thread is the thing that the operating system actually puts on a core.</p>
+<ol>
+<li>Process A has two threads. Both arrows end in the same box: a variable changed by thread 1 is immediately the variable thread 2 sees.</li>
+<li>Process B has one thread and its own memory. There is no arrow from it into Process A.</li>
+<li>To pass information from B to A, the two processes must send it as a message, much as two computers would.</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Processes</th>
+<th>Threads in one process</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Memory</td>
+<td>Separate</td>
+<td>Shared</td>
+</tr>
+<tr>
+<td>Cost to create and keep</td>
+<td>Higher</td>
+<td>Lower</td>
+</tr>
+<tr>
+<td>Sharing data</td>
+<td>By sending messages or using a database</td>
+<td>Direct, and therefore easy to get wrong</td>
+</tr>
+<tr>
+<td>A crash</td>
+<td>Affects that process</td>
+<td>Takes the whole process with it</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Easy to get wrong&quot; deserves a sentence. <code>count += 1</code> is really three steps: read the number, add one, write it back. If two threads interleave those steps, both can read 41 and both write 42. You met the same lost like in chapter 1.1, between two servers and a database. Threads bring it inside one program. The usual guard is a <strong>lock</strong>: something only one thread can hold at a time, so the three steps happen without interruption from others that use the same lock.</p>
+<h3 id="sharing-the-cores">Sharing the cores</h3>
+<p>A busy machine has far more threads than cores. The operating system&#39;s <strong>scheduler</strong> handles this by letting a thread run for a short while, pausing it, and giving the core to another.</p>
+<p>A <strong>context switch</strong> is that change: the operating system saves where one thread had got to and restores another, so that it can continue exactly where it stopped. It happens so often and so quickly that everything seems to run at once.</p>
+<p>A switch is not free. The saving and restoring takes time, and the new thread often finds that the fast memory close to the core is full of the old thread&#39;s data. A few hundred threads are usually fine. Many thousands of busy ones can spend a noticeable share of the machine on switching instead of working.</p>
+<p>A thread is always in one of three situations:</p>
+<ol>
+<li><strong>Ready</strong> threads could run and are queuing for a core.</li>
+<li>The scheduler picks one, and it is now <strong>running</strong>.</li>
+<li>If it runs too long, it is pushed back to ready so that others get a turn.</li>
+<li>If it asks for something that will take a while, such as data from the network, it becomes <strong>waiting</strong> and gives up its core. A waiting thread uses no CPU at all.</li>
+<li>When the data arrives it becomes ready again, and queues for a core.</li>
+</ol>
+<p>The arrow into <strong>waiting</strong> is the most important one in this chapter.</p>
+<h2 id="fast-things-and-slow-things">Fast things and slow things</h2>
+<p>The time one operation takes from start to finish is called its <strong>latency</strong>. (Chapter 1.4 studies it properly.) The units are small: a millisecond (ms) is a thousandth of a second, a microsecond (µs) a thousandth of that, and a nanosecond (ns) a thousandth again.</p>
+<h3 id="latency-numbers">Latency numbers</h3>
+<p>The table below is <strong>a guide to orders of magnitude, not a measurement of your machine</strong>. Most rows come from <a href="https://www.cs.cornell.edu/projects/ladis2009/talks/dean-keynote-ladis2009.pdf">Jeff Dean&#39;s 2009 keynote, &quot;Designs, Lessons and Advice from Building Large Distributed Systems&quot;</a>, slide &quot;Numbers Everyone Should Know&quot;. That talk predates the spread of solid-state drives, so the SSD row is taken from the estimate for recent years in <a href="https://colin-scott.github.io/personal_website/research/interactive_latency.html">Colin Scott&#39;s interactive latency chart</a>, which is a model and not a benchmark. The last column stretches time so that 1 ns lasts 1 second.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Rough latency</th>
+<th>If 1 ns were 1 second</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read from the fastest cache inside the CPU (L1)</td>
+<td>0.5 ns</td>
+<td>half a second</td>
+</tr>
+<tr>
+<td>Read from main memory</td>
+<td>100 ns</td>
+<td>under 2 minutes</td>
+</tr>
+<tr>
+<td>Read a random small block from an SSD</td>
+<td>16 µs</td>
+<td>about 4.4 hours</td>
+</tr>
+<tr>
+<td>Round trip inside one data centre</td>
+<td>500 µs</td>
+<td>about 6 days</td>
+</tr>
+<tr>
+<td>Seek on a spinning disk</td>
+<td>10 ms</td>
+<td>about 4 months</td>
+</tr>
+<tr>
+<td>Round trip California to the Netherlands and back</td>
+<td>150 ms</td>
+<td>almost 5 years</td>
+</tr>
+</tbody></table></div>
+<p>Hardware has improved since these were written, some of it a great deal. The distances between the rows are what to remember:</p>
+<ul>
+<li><strong>Memory is around a hundred times faster than an SSD read,</strong> and far more than that compared with a spinning disk.</li>
+<li><strong>Asking another machine costs more than asking your own disk,</strong> if that disk is an SSD.</li>
+<li><strong>Distance dominates.</strong> No faster processor shortens the trip across an ocean, because signals cannot travel faster than light.</li>
+</ul>
+<p>You can see part of this on your own computer. This program saves 200 small records three ways. Save it as <code>saving.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import time
+
+RECORD = b&quot;x&quot; * 100
+COUNT = 200
+
+def timed(label, save):
+    start = time.perf_counter()
+    for _ in range(COUNT):
+        save()
+    each = (time.perf_counter() - start) / COUNT
+    print(f&quot;{label:26} {each * 1_000_000:9.1f} microseconds each&quot;)
+
+memory = []
+timed(&quot;keep in memory&quot;, lambda: memory.append(RECORD))
+
+with open(&quot;records.bin&quot;, &quot;wb&quot;, buffering=0) as file:
+    timed(&quot;hand to operating system&quot;, lambda: file.write(RECORD))
+
+    def write_and_sync():
+        file.write(RECORD)
+        os.fsync(file.fileno())  # wait until the disk has it
+
+    timed(&quot;wait for the disk&quot;, write_and_sync)
+
+os.remove(&quot;records.bin&quot;)</code></pre></figure>
+<p>One run on a Windows 11 laptop with an SSD and Python 3.13 printed:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>keep in memory                   0.1 microseconds each
+hand to operating system        36.4 microseconds each
+wait for the disk              489.3 microseconds each</code></pre></figure>
+<p>Your numbers will differ, perhaps by a lot, and they change from run to run. The order should not.</p>
+<p>The middle line is the interesting one. A plain <code>write</code> does not put data on the disk. It copies it into memory that the operating system manages, called the <strong>page cache</strong>, and returns. The disk gets it later. <code>os.fsync</code> means &quot;wait until it is really stored&quot;, and is what a database does at <code>commit</code>. If the power fails between a <code>write</code> and the disk catching up, the data is gone although your program was told the write succeeded. (On macOS, <code>fsync</code> can return while the data is still in the drive&#39;s own temporary memory, so very careful programs there ask for more.)</p>
+<p>So durability has a price, and here it was thousands of times the cost of keeping a record in memory.</p>
+<h2 id="waiting">Waiting</h2>
+<p><strong>I/O</strong> is short for input and output: any transfer between the program and the world outside its own memory and CPU, such as reading a file, querying a database or receiving a request.</p>
+<p>That gives two kinds of work:</p>
+<ul>
+<li><strong>CPU-bound</strong> work is limited by how fast the processor computes. Resizing an image, compressing a file and calculating a password hash are examples. A faster or extra core helps.</li>
+<li><strong>I/O-bound</strong> work is limited by waiting. Asking a database, calling another service and reading from a slow client are examples. A faster core barely helps, because the core is not what you are waiting for.</li>
+</ul>
+<p>So, what happens during the server&#39;s 5 ms in chapter 1.1? The chapter did not say, and the number alone cannot tell you. It could be either of these:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>5 ms of...</th>
+<th>What the machine is doing</th>
+<th>Core busy for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Computing</td>
+<td>Decoding the request, checking the session, building the reply, step after step</td>
+<td>5 ms</td>
+</tr>
+<tr>
+<td>Mostly waiting</td>
+<td>0.5 ms of computing, then 4.5 ms waiting for another service to confirm the user</td>
+<td>0.5 ms</td>
+</tr>
+</tbody></table></div>
+<p>To the user both take 5 ms. To the server one is ten times more expensive than the other. A 3 GHz core ticks 3,000 million times a second, so a core that computes for the whole 5 ms spends about 15 million ticks on one like, which would be a lot of work for a counter. A real server this simple would be mostly waiting.</p>
+<h3 id="blocking-and-non-blocking">Blocking and non-blocking</h3>
+<p>When a program asks for data that is not there yet, there are two ways the request for it can behave.</p>
+<p><strong>Blocking I/O</strong> means the call does not return until the data is there. The thread moves to the waiting state, and the next line of your code runs afterwards. It is simple to read and write. <code>file.write</code>, <code>urlopen</code> and <code>time.sleep</code> in ordinary Python all behave like this.</p>
+<p><strong>Non-blocking I/O</strong> means the call returns at once, either with whatever is ready or with &quot;nothing yet&quot;. The thread stays free and can do something else, and the program must find out later when the data has arrived.</p>
+<p>Blocking does not stop the machine. It stops <em>that thread</em>. So the question is how many threads you have.</p>
+<h3 id="one-thread-per-client">One thread per client</h3>
+<p>The simplest server design follows from blocking calls: give each client its own thread. While one waits, the scheduler runs another. Your code reads from top to bottom.</p>
+<ol>
+<li>Thread 1 sends its query and blocks.</li>
+<li>The core is free, so Thread 2 runs and sends a query of its own.</li>
+<li>Both now wait. The two waits <strong>overlap</strong>, which is the whole gain.</li>
+<li>Each thread continues when its result arrives.</li>
+</ol>
+<p>This works well for hundreds of clients. Its cost is that every client being served occupies a thread for the whole time, including all the waiting. Each thread needs memory, and many threads mean many context switches. A server with 10,000 slow phones connected would need 10,000 threads, nearly all doing nothing.</p>
+<p>Around the year 2000, this was a well known wall. Dan Kegel&#39;s page <a href="http://www.kegel.com/c10k.html">The C10K problem</a> set it out as a challenge: serve ten thousand clients at once on one machine.</p>
+<h3 id="one-thread-many-clients-the-event-loop">One thread, many clients: the event loop</h3>
+<p>Non-blocking I/O offers another design. An <strong>event loop</strong> is a single thread that repeats: ask the operating system which connections have something ready, run a small piece of code for each, and go back to asking. Nothing in that piece of code may wait. When it needs something slow, it starts the request, notes what to do when the answer comes, and hands control back to the loop.</p>
+<ol>
+<li>The loop asks what is ready. If nothing is, it sleeps here and uses no CPU.</li>
+<li>It takes one event, for example &quot;the database has answered for client 7&quot;, and runs the code waiting for it.</li>
+<li>That code does a little work, starts its next slow operation without waiting, and returns.</li>
+<li>The loop moves to the next ready event, and when there are none, asks again.</li>
+</ol>
+<p>A waiting client now costs only some memory that records where it had got to. No thread sits idle on its behalf.</p>
+<p>Python has an event loop in its standard library, <code>asyncio</code>. A function marked <code>async</code> can pause at <code>await</code>, which means &quot;let the loop run other things until this is done&quot;. Save this as <code>one_thread.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import asyncio
+import threading
+import time
+
+async def polite():
+    await asyncio.sleep(0.1)     # &quot;wake me later, run others&quot;
+
+async def rude():
+    time.sleep(0.1)              # holds the only thread
+
+async def serve(handler, clients):
+    start = time.perf_counter()
+    await asyncio.gather(*(handler() for _ in range(clients)))
+    took = time.perf_counter() - start
+    print(f&quot;{handler.__name__:6} {clients:5} clients: {took:.2f} s&quot;)
+
+async def main():
+    print(&quot;threads in this program:&quot;, threading.active_count())
+    await serve(polite, 10)
+    await serve(polite, 5000)
+    await serve(rude, 10)
+
+asyncio.run(main())</code></pre></figure>
+<p>Each &quot;client&quot; needs a 0.1 second wait. <code>gather</code> starts them all and waits for the last. On the same laptop:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>threads in this program: 1
+polite    10 clients: 0.11 s
+polite  5000 clients: 0.18 s
+rude      10 clients: 1.01 s</code></pre></figure>
+<p>Read the last two lines together. <strong>One thread served five thousand waiting clients in less than a fifth of a second, then took over a second to serve ten.</strong> The only change is one line. <code>time.sleep</code> is a blocking call, so the single thread sat in it, and the other nine clients queued behind it. Ten waits of 0.1 s happened one after another.</p>
+<p>That is the first way to struggle with ten: a blocking call inside an event loop. Python&#39;s documentation warns about <a href="https://docs.python.org/3.13/library/asyncio-dev.html#running-blocking-code">exactly this</a>.</p>
+<p>The server from chapter 1.1 struggles in the same way for a related reason. <code>HTTPServer</code> handles one request at a time on one thread. If each request waited 1 second on a database, the tenth client in line would get its answer after about 10 seconds, with the processor idle almost the whole time.</p>
+<h2 id="when-computing-is-the-problem">When computing is the problem</h2>
+<p>Waiting can be overlapped. Computing cannot: it needs a core for as long as it takes. This program runs eight jobs that wait and eight jobs that calculate, using one thread, eight threads and eight processes. Save it as <code>jobs.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+
+def wait_for_reply():
+    time.sleep(0.2)                  # stands for waiting on a database
+
+def calculate():
+    total = 0
+    for i in range(3_000_000):       # pure arithmetic, no waiting
+        total += i * i
+    return total
+
+def timed(job, pool_type, workers):
+    with pool_type(max_workers=workers) as pool:
+        start = time.perf_counter()
+        running = [pool.submit(job) for _ in range(8)]
+        for item in running:
+            item.result()            # wait until this job has finished
+        return time.perf_counter() - start
+
+if __name__ == &quot;__main__&quot;:
+    for job in (wait_for_reply, calculate):
+        one = timed(job, ThreadPoolExecutor, 1)
+        threads = timed(job, ThreadPoolExecutor, 8)
+        processes = timed(job, ProcessPoolExecutor, 8)
+        print(f&quot;{job.__name__}: 1 thread {one:.2f} s, &quot;
+              f&quot;8 threads {threads:.2f} s, 8 processes {processes:.2f} s&quot;)</code></pre></figure>
+<p>A <strong>pool</strong> is a fixed set of workers that take jobs from a list. The <code>if __name__ == &quot;__main__&quot;:</code> line is needed because on Windows and macOS each new process loads this file again, and must not start the whole test again. On a laptop with 14 logical processors and the standard build of Python 3.13:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>wait_for_reply: 1 thread 1.61 s, 8 threads 0.20 s, 8 processes 0.71 s
+calculate: 1 thread 2.65 s, 8 threads 2.60 s, 8 processes 0.72 s</code></pre></figure>
+<p>Timings differ between machines, and on a laptop even between runs, so compare figures from the same run.</p>
+<p>Line by line:</p>
+<ul>
+<li><strong>Waiting, one thread:</strong> eight waits in a row, about 8 × 0.2 = 1.6 s.</li>
+<li><strong>Waiting, eight threads:</strong> the waits overlap, so the total is one wait, 0.2 s.</li>
+<li><strong>Waiting, eight processes:</strong> also overlapped, but starting eight processes costs far more than starting threads. Here the start-up was longer than the work.</li>
+<li><strong>Calculating, eight threads:</strong> no better than one thread, on a machine with cores to spare.</li>
+<li><strong>Calculating, eight processes:</strong> about 3.6 times faster. Not 8 times, partly because of start-up cost and partly because the cores are not all equally fast.</li>
+</ul>
+<p>Why did eight threads not help with calculating? The standard version of CPython (the usual Python program you download) has a <strong>global interpreter lock</strong>, or <strong>GIL</strong>: only one thread in a process can be executing Python code at any moment. A thread releases it while it waits for I/O or sleeps, which is why the waiting jobs did overlap. Python&#39;s <a href="https://docs.python.org/3.13/library/threading.html">own documentation</a> advises processes for making better use of several cores, and threads for running many I/O-bound tasks at once.</p>
+<p>Three cautions:</p>
+<ul>
+<li>The GIL is <strong>not</strong> a safety net for your data. A thread can be paused between reading <code>count</code> and writing it back, so you still need a lock.</li>
+<li>Since 3.13 there is an optional <a href="https://docs.python.org/3.13/glossary.html#term-global-interpreter-lock">free-threaded build</a> without the GIL. These measurements did not use it.</li>
+<li>This limit belongs to CPython, not to threads. In Go or Java, for example, threads or their equivalents do run calculations on several cores at once.</li>
+</ul>
+<h3 id="which-design-for-which-work">Which design for which work</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Design</th>
+<th>Good for</th>
+<th>Costs and dangers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One thread, blocking</td>
+<td>Scripts, tools, tiny services</td>
+<td>Each client waits for all those before it</td>
+</tr>
+<tr>
+<td>A pool of threads, blocking</td>
+<td>Most web applications with moderate traffic</td>
+<td>Memory per thread; shared data needs locks; the pool size is a hard limit</td>
+</tr>
+<tr>
+<td>Event loop, non-blocking</td>
+<td>Very many connections that are mostly idle</td>
+<td>One blocking call or long calculation stalls everyone; every library used must cooperate</td>
+</tr>
+<tr>
+<td>Several processes</td>
+<td>CPU-bound work, using all cores</td>
+<td>More memory; no shared variables; start-up cost</td>
+</tr>
+</tbody></table></div>
+<p>These combine. A common arrangement is one process per core, each running an event loop or a thread pool.</p>
+<p>Note the first row is not a joke entry. A tool that serves three colleagues has no need of anything more, and every step down the table adds something that can go wrong.</p>
+<h2 id="worked-example-how-much-can-this-machine-take">Worked example: how much can this machine take?</h2>
+<p>A server has 8 cores and 16 GB of memory. Each request needs 5 ms of computing and then waits 45 ms for a database, so it lasts 50 ms. Assume the database can keep up. What limits the server?</p>
+<p><strong>The CPU.</strong> Each core has 1,000 ms of time a second, and a request uses 5 ms of it: 200 requests a second per core, so <strong>1,600 a second</strong> for 8 cores. That is a ceiling. No design can exceed it without making each request cheaper or adding cores, and in practice you aim well below it.</p>
+<p><strong>The threads.</strong> At 1,600 requests a second, each staying 50 ms, how many are inside the server at once? 1,600 × 0.05 = <strong>80</strong>. (Chapter 1.4 gives this multiplication a name.) A blocking design needs at least 80 threads. With only 20, each thread can finish 1 ÷ 0.05 = 20 requests a second, so the pool manages <strong>400 a second</strong> and the processors are three quarters idle. That server is &quot;slow&quot; with a quiet CPU.</p>
+<p><strong>The memory.</strong> Suppose, as an assumption to be replaced by your own measurement, that each thread and the data for its request cost 2 MB. 80 threads use 160 MB. Easy. Now suppose the database slows down and each request waits 1 second instead of 45 ms. At the same arrival rate, about 1,600 requests are inside at once, needing 1,600 threads and about 3.2 GB. A slow dependency has turned into a memory problem.</p>
+<p><strong>Now change the work.</strong> Each request now computes for 2 seconds, for example to render a report. Eight cores can finish 8 ÷ 2 = <strong>4 a second</strong>. If ten people press the button together, eight reports start at once and the last two wait, finishing after about 4 seconds. If ten people arrive every second, the machine falls behind by six every second. That is the second way to struggle with ten, and an event loop would not help at all.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind of request</th>
+<th>Runs out first</th>
+<th>What helps</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Much computing</td>
+<td>CPU</td>
+<td>Do less work, add cores or machines, move it out of the request</td>
+</tr>
+<tr>
+<td>Long waits, few clients</td>
+<td>Nothing: it is just slow</td>
+<td>Make the dependency faster, or wait for several things at once</td>
+</tr>
+<tr>
+<td>Long waits, many clients</td>
+<td>Threads or memory</td>
+<td>A bigger pool, or an event loop</td>
+</tr>
+<tr>
+<td>Large data per request</td>
+<td>Memory</td>
+<td>Stream it in pieces instead of loading it all</td>
+</tr>
+</tbody></table></div>
+<p>So the two numbers to find out about any request are <strong>how long it computes</strong> and <strong>how long it waits</strong>.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>nginx</strong>, a widely used web server, was built around event loops. Its engineers <a href="https://blog.nginx.org/blog/inside-nginx-how-we-designed-for-performance-scale">describe the design</a> as usually one worker process per CPU core, each single-threaded and handling many connections without blocking. They contrast it with a thread or process per connection, where each one spends most of its time waiting for a client.</p>
+<p><strong>Redis</strong>, a database that keeps data in memory, serves requests almost entirely on a single thread. Its <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">documentation</a> says what follows from that: requests are served one after another, so one slow command makes every other client wait. It uses a few background threads for some slow disk work. It is the same trade you saw in <code>rude</code>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>&quot;More threads will make it faster.&quot;</strong> They help when threads are waiting. For CPU-bound work, more threads than cores only adds switching, and in standard CPython they cannot run Python code in parallel at all.</p>
+<p><strong>Blocking inside an event loop.</strong> An ordinary database library, a file read, or a heavy loop inside an <code>async</code> function freezes every client. The code looks fine and works in testing with one user.</p>
+<p><strong>Reading low CPU use as spare capacity.</strong> A server can be completely stuck while its processor is almost idle, because every thread is waiting. Look at threads, connections and queues too.</p>
+<p><strong>Believing that <code>write</code> means saved.</strong> Without <code>fsync</code>, or a database that does it for you, a power cut can lose data your program thought was safe.</p>
+<p><strong>Treating latency tables as facts about your system.</strong> They are for spotting a design that cannot possibly work. Measure before deciding anything closer than that.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-sort-the-work">1. Sort the work</h3>
+<p>Which of these are CPU-bound and which I/O-bound? (a) Fetching a user&#39;s profile from a database. (b) Converting a video to a smaller format. (c) Forwarding an uploaded file to a storage service. (d) Scrambling a password with a deliberately slow hashing function at login.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) I/O-bound.</strong> The server sends a query and waits.</li>
+<li><strong>(b) CPU-bound.</strong> Every frame has to be computed. It also reads and writes files, but the computing dominates.</li>
+<li><strong>(c) I/O-bound.</strong> The bytes are only passed along, from one network connection to another.</li>
+<li><strong>(d) CPU-bound, on purpose.</strong> Slow hashing makes guessing stolen passwords expensive. It also means that a flood of login attempts can use up your cores.</li>
+</ul>
+</details><h3 id="2-predict-the-run">2. Predict the run</h3>
+<p>In <code>jobs.py</code>, change <code>range(8)</code> to <code>range(4)</code> and keep the pools at 8 workers. Predict roughly what the two &quot;1 thread&quot; and &quot;8 threads&quot; figures become, for waiting and for calculating. Then run it.</p>
+<details><summary>Solution</summary><p>Waiting: one thread needs 4 × 0.2 = <strong>0.8 s</strong>, and eight threads still need about <strong>0.2 s</strong>, because all the waits overlap.</p>
+<p>Calculating: both figures become about <strong>half</strong> of what they were, on standard CPython. There is half the work, and threads still take turns. On the laptop above, each job took about 2.6 ÷ 8 ≈ 0.33 s, so expect about 1.3 s for each. Timings on a laptop can swing widely from run to run, so run it a few times and compare figures from the same run.</p>
+<p>The process figure does not halve in the same way. With 14 logical processors, four jobs and eight jobs both take roughly one job&#39;s time plus start-up.</p>
+</details><h3 id="3-capacity-of-a-small-server">3. Capacity of a small server</h3>
+<p>A machine has 4 cores. A request computes for 20 ms and waits 180 ms for another service. The server uses a pool of 30 blocking threads in a language that can use all cores. How many requests a second can it handle, and which limit applies? What pool size would let the CPU become the limit?</p>
+<details><summary>Solution</summary><p>Each request lasts 200 ms, so one thread finishes 5 a second, and 30 threads finish <strong>150 a second</strong>.</p>
+<p>The CPU allows 4 cores ÷ 0.020 s = <strong>200 a second</strong>. The smaller number wins, so the <strong>thread pool</strong> is the limit, with the CPU at 75%.</p>
+<p>To reach 200 a second you need 200 × 0.2 = <strong>40 threads</strong>. A few more gives some room, but hundreds would add memory and switching and no throughput, because the CPU is now the limit.</p>
+</details><h3 id="4-break-and-repair-an-event-loop">4. Break and repair an event loop</h3>
+<p>In <code>one_thread.py</code>, <code>rude</code> uses <code>time.sleep</code>. Suppose you cannot replace the call, because it stands for a blocking library you must use. Change <code>rude</code> so that 10 clients take about 0.1 s. Look up <code>asyncio.to_thread</code>.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>async def rude():
+    await asyncio.to_thread(time.sleep, 0.1)</code></pre></figure>
+<p><code>to_thread</code> runs the blocking call on a thread from a pool and lets the event loop wait for it without blocking. Ten clients then take about 0.1 s.</p>
+<p>The pool has a limited number of threads (on recent Python, the number of processors plus 4, and at most 32). Run 100 clients and the time goes up again, because they queue for a thread. You have not removed the cost of blocking. You have moved it to a place with a limit, which is often acceptable and should always be a known limit.</p>
+</details><h3 id="5-diagnose-the-ten-users">5. Diagnose the ten users</h3>
+<p>A service answers thousands of requests a second using an event loop. A new &quot;download my data as a spreadsheet&quot; button builds the file inside the request, taking 3 seconds of computing. When a few people press it, <em>all</em> requests, including tiny ones, take many seconds. Explain why, and propose two different fixes with their costs.</p>
+<details><summary>Solution</summary><p>The event loop has one thread. While it computes a spreadsheet it cannot look at any other connection, so every client waits behind it. Three presses in a row can stall everyone for 9 seconds.</p>
+<p><strong>Fix 1: compute in other processes.</strong> Hand the work to a process pool and let the loop wait for the result without blocking. Small requests stay fast. Costs: more memory, data must be copied to the other process, and a burst of presses still competes for the cores.</p>
+<p><strong>Fix 2: move it out of the request.</strong> Record &quot;build this file&quot;, answer at once with &quot;we are preparing it&quot;, and let separate worker machines or processes do it later. The web server is protected completely. Costs: more parts to run, the user must be told when the file is ready, and you must handle a job that fails half way. Part 6 covers this.</p>
+<p>A thread alone is a poor fix in standard CPython: the computing thread and the loop&#39;s thread would take turns on the GIL, so everything else would still be slower.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A server has four resources: <strong>CPU</strong>, <strong>memory</strong>, <strong>disk</strong> and <strong>network</strong>. A request can be limited by any of them.</li>
+<li>A <strong>process</strong> has its own memory. <strong>Threads</strong> inside it share that memory and are what the scheduler puts on <strong>CPU cores</strong>, switching between them with <strong>context switches</strong>.</li>
+<li>Memory is far faster than disk, and both are far faster than a long network trip. Data is only safe once it is truly on disk.</li>
+<li><strong>CPU-bound</strong> work needs cores. <strong>I/O-bound</strong> work needs a way to wait cheaply: many threads with <strong>blocking I/O</strong>, or one <strong>event loop</strong> with <strong>non-blocking I/O</strong>.</li>
+<li>In the 5 ms of chapter 1.1 a server may be computing or waiting, and the two differ enormously in cost. One server handles thousands when they are mostly waiting and the waiting is cheap. It struggles with ten when each one needs long computing, or when something blocks the only thread.</li>
+</ul>
+<p>Next, chapter 1.3 steps back from the machine to ask what it is supposed to achieve, and how to write that down so it can be checked.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can draw two processes and their threads, and say which of them share memory</li><li>I can describe the three states of a thread and what moves it between them</li><li>I can put memory, SSD, data centre round trip and intercontinental round trip in order, with rough sizes</li><li>I can decide whether a task is CPU-bound or I/O-bound and say what would speed it up</li><li>I can explain an event loop, and why one blocking call harms every client</li><li>I ran jobs.py and one_thread.py and can explain each line of their output</li><li>I can estimate requests per second from computing time, waiting time, cores and threads</li><li>I can give two different reasons why a server might struggle with only ten clients</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-desk-a-cabinet-and-a-phone">A desk, a cabinet and a phone</a></li><li><a href="#the-machine">The machine</a></li><li><a href="#fast-things-and-slow-things">Fast things and slow things</a></li><li><a href="#waiting">Waiting</a></li><li><a href="#when-computing-is-the-problem">When computing is the problem</a></li><li><a href="#worked-example-how-much-can-this-machine-take">Worked example: how much can this machine take?</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

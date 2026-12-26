@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designing REST APIs · System Design Academy</title>
+<meta name="description" content="REST APIs, pagination, versioning and error design. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Designing REST APIs">
+<meta property="og:description" content="REST APIs, pagination, versioning and error design. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/rest-apis/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/rest-apis/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Designing REST APIs","learningResourceType":"Chapter","teaches":["REST APIs","pagination, versioning and error design"],"url":"https://sanoy24.github.io/system-design-academy-site/rest-apis/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="rest-apis"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.7</span> Designing REST APIs</h1><p class="ch-meta"><span>Builds on <a href="../http/">HTTP: The Request Lifecycle</a>, <a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a></span></p></header>
+<div class="prose"><p>A shop has a mobile app, a website, and three partner companies that place orders from their own programs. All of them talk to the shop&#39;s server. One Tuesday a developer renames a field in the reply from <code>total</code> to <code>total_amount</code>, because it reads better. The website is updated the same hour. The mobile app on a few hundred thousand phones is not, and starts showing every order as costing nothing. One partner&#39;s program stops at midnight, when it next runs.</p>
+<p>Nothing in HTTP went wrong. The requests arrived, the status codes said <code>200 OK</code>, and the server did exactly what its code said. What broke was an agreement that nobody had written down. So what should that agreement say? Which address stands for an order, which method cancels it, how do you page through ten thousand results, how do you report an error so that the caller knows whether to retry, and how do you change any of it without breaking clients you do not control?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>An <strong>API</strong> (application programming interface) is the agreement one program offers to other programs: what they may ask, in what form, and what they will get back. This chapter is about APIs carried by <a href="../http/">HTTP</a> in the style usually called REST.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Turn the things a system stores into resources with sensible addresses, methods and status codes.</li>
+<li>Say what REST requires, and how that differs from &quot;JSON over HTTP&quot;.</li>
+<li>Page through a changing list without skipping or repeating items.</li>
+<li>Design error replies that a program can act on.</li>
+<li>Stop two clients from silently overwriting each other.</li>
+<li>Handle work that takes too long for one request.</li>
+<li>Tell a safe change from a breaking one, version an API, and retire an old version.</li>
+</ul>
+<p>You need <a href="../http/">HTTP</a> and <a href="../connections-timeouts/">connections, timeouts and retries</a>.</p>
+<h2 id="start-with-a-library-desk">Start with a library desk</h2>
+<p>A library with a good front desk works like this. Every book has a shelf mark that does not change. A few actions, such as borrow, return and reserve, work the same way for every book. When something cannot be done, the librarian says why. And if the forms change, the old ones are accepted for a while. An API has the same four jobs: stable names, a small set of actions, honest failures, and change that strands nobody.</p>
+<p>The comparison is weak in one way. A librarian notices when you look confused and explains again. A client program does exactly what its author wrote months ago, and nothing else.</p>
+<h2 id="resources-and-their-addresses">Resources and their addresses</h2>
+<p>A <strong>resource</strong> is anything the API lets a client name: an order, the list of one customer&#39;s orders, a report being prepared. A <strong>representation</strong> is the data sent to describe it at some moment, usually <strong>JSON</strong>, a text format made of named fields, lists, numbers and text. The order is the resource; the JSON is one representation of it.</p>
+<p>Each resource gets an address, a <a href="../http/">URL</a>. The usual pattern has two shapes, a <strong>collection</strong> and one member of it:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>What it names</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/orders</code></td>
+<td>The collection of orders</td>
+</tr>
+<tr>
+<td><code>/orders/1042</code></td>
+<td>One order</td>
+</tr>
+<tr>
+<td><code>/customers/7/orders</code></td>
+<td>The orders of customer 7</td>
+</tr>
+<tr>
+<td><code>/orders/1042/lines</code></td>
+<td>The lines of one order</td>
+</tr>
+</tbody></table></div>
+<p>Name things, not actions: the method already says what to do, so <code>/orders/1042</code> is better than <code>/getOrder?id=1042</code>. Keep nesting shallow, since once an order has its own id a long path such as <code>/customers/7/orders/1042</code> only gives clients more to know, and breaks if an order moves. Put identity in the path and options in the query. Do not leak table names, server names or file extensions.</p>
+<p>An <strong>id</strong> must never be reused. A bookmark, a log line or a page position that says 1042 must not later mean a different order. Think also about what ids reveal. If they count upwards, anyone can guess that 1043 exists, and roughly how many orders you take. Random ids hide that. Neither kind replaces the permission check: on every request, the server must confirm that this caller may see this order.</p>
+<h2 id="methods-and-status-codes-as-design-decisions">Methods and status codes as design decisions</h2>
+<p><a href="../http/#methods-what-you-are-asking-for">HTTP</a> defines what the methods promise. Designing an API means choosing which promise fits each operation.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Request</th>
+<th>Usual success reply</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>List</td>
+<td><code>GET /orders</code></td>
+<td><code>200</code> with a page of orders</td>
+</tr>
+<tr>
+<td>Read</td>
+<td><code>GET /orders/1042</code></td>
+<td><code>200</code> with the order</td>
+</tr>
+<tr>
+<td>Create, server picks the id</td>
+<td><code>POST /orders</code></td>
+<td><code>201</code> and a <code>Location</code> field</td>
+</tr>
+<tr>
+<td>Create or replace at a known address</td>
+<td><code>PUT /carts/7</code></td>
+<td><code>201</code> if new, else <code>200</code> or <code>204</code></td>
+</tr>
+<tr>
+<td>Change some fields</td>
+<td><code>PATCH /orders/1042</code></td>
+<td><code>200</code> with the result</td>
+</tr>
+<tr>
+<td>Remove</td>
+<td><code>DELETE /orders/1042</code></td>
+<td><code>204</code>, no body</td>
+</tr>
+</tbody></table></div>
+<p><strong><code>201 Created</code></strong> says a new resource exists, and the <a href="https://www.rfc-editor.org/rfc/rfc9110#name-201-created"><code>Location</code> field</a> says where. <strong><code>PUT</code> replaces the whole resource</strong>, so sending it twice has the same effect as once, and a client that does not know a newly added field may erase it.</p>
+<p><strong><code>PATCH</code> sends only a change.</strong> It is <a href="https://www.rfc-editor.org/rfc/rfc5789">neither safe nor idempotent by definition</a>, and the server must apply all of it or none. &quot;Set the item to lamp&quot; can be repeated; &quot;add one to the quantity&quot; cannot. In <a href="https://www.rfc-editor.org/rfc/rfc7396">JSON Merge Patch</a>, one simple format, you send only the fields to change, and <code>null</code> removes a field.</p>
+<p><strong><code>POST</code> promises nothing about repeats.</strong> When it creates something that matters, accept an <a href="../connections-timeouts/#idempotency-keys">idempotency key</a>.</p>
+<h3 id="status-codes-tell-the-caller-what-to-do-next">Status codes tell the caller what to do next</h3>
+<p>A client program reads the status code before anything else. It is often all that a proxy, a monitoring system or a retry library reads. So choose codes by asking what the caller should do.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning in your API</th>
+<th>Should the caller retry?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>400</code></td>
+<td>The request is malformed</td>
+<td>No. Fix the code</td>
+</tr>
+<tr>
+<td><code>401</code></td>
+<td>No valid credentials</td>
+<td>After signing in</td>
+</tr>
+<tr>
+<td><code>403</code></td>
+<td>Known caller, not allowed</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>404</code></td>
+<td>Nothing at this address</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>409</code></td>
+<td>Clashes with the current state</td>
+<td>Only after the state changes</td>
+</tr>
+<tr>
+<td><code>412</code></td>
+<td>A condition on the request failed</td>
+<td>Read again, then decide</td>
+</tr>
+<tr>
+<td><code>422</code></td>
+<td>Understood, but the content is invalid</td>
+<td>No. Fix the data</td>
+</tr>
+<tr>
+<td><code>429</code></td>
+<td>Too many requests</td>
+<td>Yes, later</td>
+</tr>
+<tr>
+<td><code>500</code></td>
+<td>The server failed</td>
+<td>Perhaps, if safe to repeat</td>
+</tr>
+<tr>
+<td><code>503</code></td>
+<td>Temporarily unable to serve</td>
+<td>Yes, later</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Yes, later&quot; should come with a <code>Retry-After</code> field when the server knows how long. And even where the table allows a retry, it must be <a href="../connections-timeouts/#retries">safe to do the thing twice</a>.</p>
+<p>The worst choice is <code>200 OK</code> with <code>{&quot;error&quot;: &quot;out of stock&quot;}</code> in the body. Every tool between your server and the caller now believes the request worked. Error rates on your dashboard stay at zero while customers fail to buy anything.</p>
+<h2 id="actions-that-are-not-resources">Actions that are not resources</h2>
+<p>Cancelling an order is not reading, replacing or deleting it. There are three reasonable designs.</p>
+<ol>
+<li><strong>Change a field</strong>: <code>PATCH</code> with <code>{&quot;status&quot;: &quot;cancelled&quot;}</code>. Simple, but it suggests that a client may write any status, and the rules about which changes are allowed stay invisible.</li>
+<li><strong>Create a resource that records the action</strong>: <code>POST /orders/1042/refunds</code>. Good when the action has its own data and history, and can happen more than once.</li>
+<li><strong>Name the action</strong>: <code>POST /orders/1042/cancel</code>. Each action gets its own permissions, checks and errors. Google&#39;s design rules call these <a href="https://google.aip.dev/136">custom methods</a>, write them with a colon (<code>orders/1042:cancel</code>), and ask that they be used only where standard operations do not fit. Stripe cancels a payment with <a href="https://docs.stripe.com/api/payment_intents/cancel"><code>POST .../payment_intents/{id}/cancel</code></a>.</li>
+</ol>
+<p>Either way, decide what a repeat does. Cancelling a cancelled order can simply answer <code>200</code> with the order, which makes the action safe to retry. Cancelling a shipped order is a real conflict: <code>409</code>.</p>
+<h2 id="what-rest-actually-means">What REST actually means</h2>
+<p><strong>REST</strong> (representational state transfer) is an architectural style that Roy Fielding described in <a href="https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm">a doctoral dissertation in 2000</a>, to explain why the web scaled. It is a set of constraints, not a file format or a list of URL rules.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>It requires</th>
+<th>It buys</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client-server</td>
+<td>Separate the user interface from data storage</td>
+<td>Each side can change on its own</td>
+</tr>
+<tr>
+<td>Stateless</td>
+<td>Each request carries all it needs</td>
+<td>Any server can handle any request</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>Replies say whether they may be reused</td>
+<td>Some requests never reach the server</td>
+</tr>
+<tr>
+<td>Uniform interface</td>
+<td>The same few rules for every resource</td>
+<td>Generic tools work with any service</td>
+</tr>
+<tr>
+<td>Layered system</td>
+<td>A client cannot tell what is behind the next hop</td>
+<td>Proxies and load balancers can be added</td>
+</tr>
+<tr>
+<td>Code on demand (optional)</td>
+<td>A server may send code to run</td>
+<td>Clients can gain features</td>
+</tr>
+</tbody></table></div>
+<p>The uniform interface has four parts of its own: resources are identified (by URLs); they are changed by exchanging representations; each message says enough to be understood by itself; and <strong>hypermedia drives the application state</strong>. That last phrase means that replies contain links to what the client can do next, as a web page does, and the client follows them instead of building addresses from a manual.</p>
+<p>So a reply for an open order would carry a <code>cancel</code> link. Once the order ships the server leaves it out, and a client that shows the button only when the link is present is correct without knowing the rule.</p>
+<p>Most APIs called &quot;REST&quot; skip this last part. They use resource addresses, HTTP methods and JSON, and publish documentation that tells clients which addresses to build. Fielding has <a href="https://roy.gbiv.com/untangled/2008/rest-apis-must-be-hypertext-driven">objected that an API not driven by hypertext is not REST</a>. The industry kept the name anyway.</p>
+<p>So &quot;it is RESTful&quot; tells you little; ask what the API does. Links earn their cost when the allowed actions change often and clients are generic. A link to the next page is cheap and useful in any API. For an app written against your documentation, full hypermedia may add work that nothing uses.</p>
+<p>The dissertation also states the price: a uniform interface is less efficient than one made for a single application. The <a href="../rpc-graphql/">next chapter</a> looks at two styles that make the other choice.</p>
+<h2 id="paging-through-long-lists">Paging through long lists</h2>
+<p><code>GET /orders</code> cannot return four million orders. It returns a <strong>page</strong>, and a way to ask for the next one. Decide this before the first client exists. Adding paging later is a breaking change even though no field is removed: old clients would silently receive only the first page, a point <a href="https://google.aip.dev/158">Google&#39;s paging rules</a> make.</p>
+<p>Every paged list needs a <strong>fixed order</strong>. Without one, &quot;the next 20&quot; has no meaning. PostgreSQL&#39;s manual <a href="https://www.postgresql.org/docs/current/queries-limit.html">warns</a> that without an ordering that makes rows unique, different pages can give inconsistent results. If you sort by creation time, two orders may share a time, so add the id to break ties: newest first, then highest id first.</p>
+<h3 id="offset-paging">Offset paging</h3>
+<p>The simple design is a count of rows to skip: <code>?limit=20&amp;offset=40</code> is page three. In SQL, the query language databases use (taught in Part 3), this reads:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>SELECT * FROM orders ORDER BY id DESC LIMIT 20 OFFSET 40</code></pre></figure>
+<p>In words: sort all orders newest first, throw away the first 40, and give me the next 20. It is easy, and you can jump to any page. It has two faults.</p>
+<p><strong>It gets slower the deeper you go.</strong> To skip rows the database still has to produce them. The same manual says skipped rows &quot;still have to be computed inside the server&quot;.</p>
+<p><strong>It skips and repeats rows when data changes.</strong> An offset is a position, and positions move.</p>
+<ol>
+<li>The client reads the first three orders, newest first: 7, 6, 5.</li>
+<li>A new order, 8, is placed. Every older order moves down one position.</li>
+<li>The client asks to skip 3. The three skipped are now 8, 7 and 6, so it receives 5 <strong>again</strong>.</li>
+</ol>
+<p>Deletion does the opposite. If orders at the top are removed, the rest move up, and the skip jumps over orders the client has <strong>never seen</strong>. A repeated row on a screen is a nuisance. A skipped row in a nightly export to the accounting system is a missing payment that nobody notices.</p>
+<h3 id="cursor-paging">Cursor paging</h3>
+<p>The fix is to remember <strong>where you were</strong>, not how many you passed. The client sends back the sort value of the last row it saw:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>SELECT * FROM orders WHERE id &lt; 5 ORDER BY id DESC LIMIT 3</code></pre></figure>
+<p>In words: of the orders older than number 5, give me the newest three. New orders have higher ids, so they cannot push anything into or out of this range. Deleting orders, even order 5 itself, does not move the boundary. This is called <strong>keyset paging</strong>.</p>
+<p>It is also fast, if the database has an <strong>index</strong> on the sort columns, a sorted lookup structure that lets it jump straight to &quot;below 5&quot; without reading what comes before. With two sort columns the condition is &quot;created earlier than this time, or at the same time with a smaller id&quot;.</p>
+<p>An API should not ask clients to build that condition. It hands them a <strong>cursor</strong>: one string that means &quot;continue from here&quot;. The client treats it as <strong>opaque</strong>, which means it stores it and sends it back without looking inside. That leaves you free to change what is in it. Encoding it in Base64, a way of writing bytes as letters and digits, hides nothing by itself, and clients will decode it if they can gain from it. Treat a returned cursor as untrusted input: validate it, and sign or encrypt it if its contents matter.</p>
+<p>A cursor is made for one particular query. If the client changes the filter or the sort while reusing it, reply with an error rather than an answer that looks sensible and is not.</p>
+<p>Stripe&#39;s list calls work this way: you pass <a href="https://docs.stripe.com/api/pagination"><code>starting_after</code></a> with the id of the last object you received, a <code>limit</code> from 1 to 100 (10 by default), and the reply says <code>has_more</code>.</p>
+<h3 id="what-cursor-paging-gives-up">What cursor paging gives up</h3>
+<ul>
+<li>You cannot jump to &quot;page 57&quot;. You can only go forwards (or backwards) from a row.</li>
+<li>A row whose <strong>sort value changes</strong> while you are paging can still be seen twice or missed. Sort by something that never changes, such as creation time or id, when completeness matters.</li>
+<li>It is not a snapshot. New rows that sort behind your position appear; rows added ahead of it do not.</li>
+<li>A slow write can become visible late, out of id order, and be missed. A job that must see everything should overlap its ranges.</li>
+</ul>
+<p>Offset paging remains fine for a short, slowly changing list, such as an admin screen of 200 products where people want page numbers.</p>
+<p>Showing &quot;page 3 of 500&quot; also needs a <strong>total count</strong>, which can mean counting every matching row on every request. Return <code>has_more</code> or a next cursor by default, and offer a total only where someone needs it.</p>
+<h2 id="filtering-and-sorting">Filtering and sorting</h2>
+<p>Narrowing a collection belongs in the query string:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>GET /orders?status=open&amp;created_after=2026-12-01&amp;sort=-created&amp;limit=50</code></pre></figure>
+<ul>
+<li><strong>Allow a fixed list</strong> of filter and sort fields. Each may need an index, and becomes part of your promise.</li>
+<li><strong>Reject what you do not understand.</strong> If a client writes <code>?stauts=open</code> and you ignore it, they receive every order and may act on all of them.</li>
+<li><strong>Cap the page size</strong>, and keep secrets out of the query string, since URLs are logged.</li>
+</ul>
+<p>If a search needs a large structured body, <code>POST /orders/search</code> is a fair exception. You lose the cacheability of <code>GET</code>.</p>
+<h2 id="errors-a-program-can-act-on">Errors a program can act on</h2>
+<p>An error reply has two readers: a program that decides what to do, and a developer who has to find the bug. <a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457</a>, <em>Problem Details for HTTP APIs</em>, defines a standard shape, sent with the media type <code>application/problem+json</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+
+{&quot;type&quot;: &quot;https://api.example.com/problems/already-shipped&quot;,
+ &quot;title&quot;: &quot;Order already shipped&quot;,
+ &quot;status&quot;: 409,
+ &quot;detail&quot;: &quot;A shipped order cannot be cancelled.&quot;,
+ &quot;instance&quot;: &quot;/problems/occurrences/8f14e45f&quot;}</code></pre></figure>
+<p>The <code>type</code> is a URI naming the kind of problem, and <strong>programs branch on it</strong>. The <code>title</code> is a short summary of that kind, <code>status</code> copies the status code, <code>detail</code> says for a person what went wrong this time, and <code>instance</code> identifies this one occurrence, which helps support.</p>
+<p>All are optional. If <code>type</code> is missing it means <code>about:blank</code>: nothing more than the status code says. The standard tells clients not to parse <code>detail</code>; put anything a program needs in <strong>extension members</strong>, extra fields of your own, such as <code>&quot;field&quot;: &quot;item&quot;</code> for a validation error or a list of all the invalid fields. Clients must ignore extensions they do not know, so you can add more later.</p>
+<p>The status code already says whether retrying makes sense. Where it is not enough, say so in the data: a distinct <code>type</code> for &quot;the payment provider is busy&quot; and for &quot;the card was declined&quot; lets a client retry one and show the other to the user.</p>
+<p>Do not put stack traces, SQL or internal host names in errors. The RFC warns that such details help attackers. Log them on the server with an id, and send the id.</p>
+<h2 id="two-people-one-order">Two people, one order</h2>
+<p>Ann and Ben both open order 3 in an admin screen. Ann corrects the item to &quot;oak desk&quot; and saves. Ben, still looking at the old version, changes it to &quot;tall desk&quot; and saves. Ann&#39;s change is gone, and neither of them is told. This is the <strong>lost update</strong> problem.</p>
+<p>No single request was wrong. The mistake is that Ben&#39;s request meant &quot;change <em>the version I saw</em>&quot;, and nothing in it said which version that was.</p>
+<p>HTTP has a way to say it. An <strong>ETag</strong> (entity tag) is a label the server attaches to a representation, which changes whenever the content changes. A version number works, and so does a hash of the content. The client sends it back in <strong><code>If-Match</code></strong>, which means: do this only if the resource still has this tag.</p>
+<ol>
+<li>Both read the order and receive the tag <code>&quot;1&quot;</code>.</li>
+<li>Ann saves, quoting <code>&quot;1&quot;</code>. It still matches, so the change is made and the tag becomes <code>&quot;2&quot;</code>.</li>
+<li>Ben saves, quoting <code>&quot;1&quot;</code>. It no longer matches. The server must not apply the change, and answers <a href="https://www.rfc-editor.org/rfc/rfc9110#name-if-match"><code>412 Precondition Failed</code></a>.</li>
+<li>Ben&#39;s screen reads the order again, shows him what changed, and lets him decide.</li>
+</ol>
+<p>This is called <strong>optimistic concurrency control</strong>: nobody is locked out while they think, and a clash is detected when they save. It suits data that is read often and rarely edited by two people at once.</p>
+<p>Three details decide whether it works:</p>
+<ul>
+<li><strong>The check and the write must be one step.</strong> If the server compares the tag, and another request writes between that and the save, both succeed and the update is lost after all. A database can do both together: &quot;change the item and set version to 2 <strong>where id is 3 and version is 1</strong>&quot;, then see whether any row changed.</li>
+<li><strong>A client can simply not send <code>If-Match</code>.</strong> If unconditional writes are dangerous, require it and answer <a href="https://www.rfc-editor.org/rfc/rfc6585.html"><code>428 Precondition Required</code></a>, a status code defined for this purpose.</li>
+<li><strong>Never retry a <code>412</code> by fetching the new tag and sending the same body again.</strong> That overwrites the other change with extra steps.</li>
+</ul>
+<p>There is one trap with retries. Ann&#39;s save succeeds, the reply is lost, and Ann&#39;s program sends it again with <code>&quot;1&quot;</code>. It gets <code>412</code> although the change is there. The client can read the order and compare. HTTP also allows the server to answer with success if it can tell that this exact change was already applied.</p>
+<p>An ETag on a <code>GET</code> also saves bandwidth: a client can send <code>If-None-Match</code> and receive <code>304 Not Modified</code> when nothing changed. <a href="../cdn-multilayer/">Caching</a> builds on that.</p>
+<h2 id="work-that-takes-too-long">Work that takes too long</h2>
+<p>A request to export a year of orders may take five minutes. Holding it open ties up a connection, and every <a href="../connections-timeouts/#timeouts">timeout</a> on the way is likely to cut it first. The client then has no idea whether the export is still running.</p>
+<p>Answer at once instead, and give the client somewhere to look.</p>
+<ol>
+<li>The client sends <code>POST /exports</code>.</li>
+<li>The server records the job, starts it in the background and replies <strong><code>202 Accepted</code></strong> with a <code>Location</code> such as <code>/operations/1</code>, the address of an <strong>operation resource</strong>.</li>
+<li>The client asks that address for the state, waiting between attempts. <code>Retry-After</code> tells it how long.</li>
+<li>When the state is <code>succeeded</code>, the reply links to the result. When it is <code>failed</code>, the reply carries a problem object.</li>
+</ol>
+<p><code>202</code> is <a href="https://www.rfc-editor.org/rfc/rfc9110#name-202-accepted">deliberately noncommittal</a>: the work has been accepted, not done, and it may still fail. A <code>200</code> from the status address means &quot;here is the status&quot;, even when the status is <code>failed</code>.</p>
+<p>The job must be saved somewhere durable before the server says <code>202</code>. A job that lives only in one process&#39;s memory disappears on restart, and the client polls for ever. State how long finished operations are kept, and accept an idempotency key so that a retried <code>POST</code> does not start a second export. Instead of being asked again and again, the server can call a URL the client registered, a <strong>webhook</strong>. Or it can push over an open connection, which <a href="../realtime/">real-time communication</a> covers.</p>
+<h2 id="changing-an-api-without-breaking-people">Changing an API without breaking people</h2>
+<p>You can redeploy your server in minutes. You cannot redeploy your callers.</p>
+<p>A change is <strong>backward compatible</strong> if a client written before the change keeps working after it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Usually safe</th>
+<th>Breaking</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Add a new endpoint</td>
+<td>Remove or rename an endpoint or field</td>
+</tr>
+<tr>
+<td>Add an optional request parameter</td>
+<td>Add a required parameter</td>
+</tr>
+<tr>
+<td>Add a field to a reply</td>
+<td>Change a field&#39;s type or meaning</td>
+</tr>
+<tr>
+<td>Accept more values in a request</td>
+<td>Reject values that used to be accepted</td>
+</tr>
+<tr>
+<td>Add a new error <code>type</code> with an existing code</td>
+<td>Change a status code</td>
+</tr>
+<tr>
+<td>Raise a limit</td>
+<td>Lower a limit</td>
+</tr>
+</tbody></table></div>
+<p>The left column is safe only if clients behave. A client that rejects unknown fields breaks when you add one. So write it into your documentation from the first day: <strong>ignore fields you do not know</strong>.</p>
+<p>Some changes are subtle. A new value in a <code>status</code> field, say <code>returned</code>, breaks a client whose code handles exactly three values and crashes on a fourth. Changing the default sort order breaks no schema and many programs. Making replies much slower, or starting to page a list that used to be complete, breaks clients too. GitHub lists removing or renaming fields, adding required parameters, changing types, removing enum values, adding validation and changing authentication as <a href="https://docs.github.com/en/rest/about-the-rest-api/api-versions">breaking changes</a>; it treats new enum values as additive, so its clients are expected to cope with them.</p>
+<p>The cheapest version is the one you never need. Add a new field beside the old one, fill both, and remove the old one much later.</p>
+<h3 id="where-the-version-goes">Where the version goes</h3>
+<p>When a breaking change is unavoidable, clients need a way to say which behaviour they were written for.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Looks like</th>
+<th>For</th>
+<th>Against</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Path</td>
+<td><code>/v2/orders</code></td>
+<td>Obvious, easy to route and test</td>
+<td>The same order now has two addresses</td>
+</tr>
+<tr>
+<td>Header</td>
+<td><code>Api-Version: 2026-03-10</code></td>
+<td>Addresses stay stable</td>
+<td>Easy to forget, invisible in a link</td>
+</tr>
+<tr>
+<td>Account setting</td>
+<td>Stored on the server</td>
+<td>Clients send nothing</td>
+<td>Behaviour is invisible in the request</td>
+</tr>
+</tbody></table></div>
+<p>GitHub uses a header, <code>X-GitHub-Api-Version</code>, with <a href="https://docs.github.com/en/rest/about-the-rest-api/api-versions">dates as version names</a>, and keeps a previous version for at least 24 months after a newer one appears. Stripe stores a default version on each account and lets a request override it with the <a href="https://docs.stripe.com/api/versioning"><code>Stripe-Version</code> header</a>.</p>
+<p>Whatever you pick, say what happens when no version is given. &quot;The newest&quot; is the dangerous answer, because a client that never asked for a change receives it.</p>
+<h3 id="retiring-a-version">Retiring a version</h3>
+<p>Announce a date and the replacement. Say it in the replies: the <a href="https://www.rfc-editor.org/rfc/rfc9745.html"><code>Deprecation</code></a> header field gives the time from which a resource is deprecated, as <code>@</code> and seconds since 1970; <a href="https://www.rfc-editor.org/rfc/rfc8594.html"><code>Sunset</code></a> gives the time it is expected to stop responding; a <code>Link</code> with <code>rel=&quot;deprecation&quot;</code> points to the explanation.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Deprecation: @1798761600
+Sunset: Thu, 01 Jul 2027 00:00:00 GMT</code></pre></figure>
+<p>These example values mean deprecated from 1 January 2027 and gone six months later. Then <strong>measure who still calls it</strong> and contact them; without this you are guessing. A short, announced outage of the old version flushes out unnoticed callers while you can still switch it back on. Finally remove it, and answer <code>410 Gone</code> with a problem that says where to go.</p>
+<h2 id="build-it">Build it</h2>
+<p>Two programs, standard library only. The first is a small orders API with pages, problem replies, ETags and an action. Save as <code>orders_api.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import base64
+import itertools
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+orders = {}      # id -&gt; order. A dictionary stands in for a database.
+numbers = itertools.count(1)          # an id is never used twice
+lock = threading.Lock()
+
+def add_order(item):
+    number = next(numbers)
+    orders[number] = {&quot;id&quot;: number, &quot;item&quot;: item,
+                      &quot;status&quot;: &quot;open&quot;, &quot;version&quot;: 1}
+    return orders[number]
+
+class Api(BaseHTTPRequestHandler):
+    def send(self, status, body, **headers):
+        kind = &quot;application/json&quot; if status &lt; 400 else \
+            &quot;application/problem+json&quot;
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        headers[&quot;Content_Type&quot;] = kind
+        headers[&quot;Content_Length&quot;] = str(len(data))
+        for name, value in headers.items():
+            self.send_header(name.replace(&quot;_&quot;, &quot;-&quot;), value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def problem(self, status, slug, title, detail, **extra):
+        self.send(status, {
+            &quot;type&quot;: f&quot;https://api.example.com/problems/{slug}&quot;,
+            &quot;title&quot;: title, &quot;status&quot;: status,
+            &quot;detail&quot;: detail, **extra})
+
+    def send_order(self, status, order, **headers):
+        self.send(status, order, ETag=f'&quot;{order[&quot;version&quot;]}&quot;',
+                  **headers)
+
+    def find(self, text):
+        order = orders.get(int(text)) if text.isdigit() else None
+        if order is None:
+            self.problem(404, &quot;no-such-order&quot;, &quot;Order not found&quot;,
+                         f&quot;There is no order {text}.&quot;)
+        return order
+
+    def read_body(self):
+        size = int(self.headers.get(&quot;Content-Length&quot;, 0))
+        return self.rfile.read(size)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        parts = url.path.strip(&quot;/&quot;).split(&quot;/&quot;)
+        with lock:
+            if parts == [&quot;v1&quot;, &quot;orders&quot;]:
+                self.list_orders(query)
+            elif parts[:2] == [&quot;v1&quot;, &quot;orders&quot;] and len(parts) == 3:
+                if order := self.find(parts[2]):
+                    self.send_order(200, order)
+            else:
+                self.problem(404, &quot;no-such-path&quot;, &quot;Not found&quot;,
+                             &quot;No resource has this address.&quot;)
+
+    def list_orders(self, query):
+        try:
+            limit = int(query.get(&quot;limit&quot;, 3))
+            offset = int(query.get(&quot;offset&quot;, 0))
+            if not 1 &lt;= limit &lt;= 100 or offset &lt; 0:
+                raise ValueError
+            after = None
+            if &quot;cursor&quot; in query:
+                after = int(base64.urlsafe_b64decode(query[&quot;cursor&quot;]))
+        except ValueError:
+            return self.problem(
+                400, &quot;bad-page-request&quot;, &quot;Bad page request&quot;,
+                &quot;Check limit (1 to 100), offset and cursor.&quot;)
+        rows = [orders[i] for i in sorted(orders, reverse=True)]
+        if after is not None:          # keyset: &quot;older than this id&quot;
+            rows = [r for r in rows if r[&quot;id&quot;] &lt; after]
+        page = rows[offset:offset + limit]
+        more = len(rows) &gt; offset + limit
+        next_cursor = base64.urlsafe_b64encode(
+            str(page[-1][&quot;id&quot;]).encode()).decode() if more else None
+        self.send(200, {&quot;data&quot;: page, &quot;next_cursor&quot;: next_cursor})
+
+    def do_POST(self):
+        parts = self.path.strip(&quot;/&quot;).split(&quot;/&quot;)
+        body = self.read_body()
+        with lock:
+            if parts == [&quot;v1&quot;, &quot;orders&quot;]:
+                self.create(body)
+            elif parts[:2] == [&quot;v1&quot;, &quot;orders&quot;] \
+                    and parts[3:] == [&quot;cancel&quot;]:
+                self.cancel(parts[2])
+            else:
+                self.problem(404, &quot;no-such-path&quot;, &quot;Not found&quot;,
+                             &quot;No resource has this address.&quot;)
+
+    def create(self, body):
+        try:
+            item = json.loads(body)[&quot;item&quot;]
+            if not isinstance(item, str) or not item:
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            return self.problem(
+                422, &quot;invalid-order&quot;, &quot;Invalid order&quot;,
+                &quot;Send a non-empty text field called item.&quot;,
+                field=&quot;item&quot;)
+        order = add_order(item)
+        self.send_order(201, order,
+                        Location=f&quot;/v1/orders/{order['id']}&quot;)
+
+    def cancel(self, text):
+        order = self.find(text)
+        if order is None:
+            return
+        if order[&quot;status&quot;] == &quot;shipped&quot;:
+            return self.problem(
+                409, &quot;already-shipped&quot;, &quot;Order already shipped&quot;,
+                &quot;A shipped order cannot be cancelled.&quot;)
+        if order[&quot;status&quot;] != &quot;cancelled&quot;:   # a repeat is harmless
+            order[&quot;status&quot;] = &quot;cancelled&quot;
+            order[&quot;version&quot;] += 1
+        self.send_order(200, order)
+
+    def do_PATCH(self):
+        parts = self.path.strip(&quot;/&quot;).split(&quot;/&quot;)
+        body = self.read_body()
+        with lock:                     # check and write in one step
+            if parts[:2] != [&quot;v1&quot;, &quot;orders&quot;] or len(parts) != 3:
+                return self.problem(404, &quot;no-such-path&quot;,
+                                    &quot;Not found&quot;, &quot;Wrong address.&quot;)
+            if not (order := self.find(parts[2])):
+                return
+            expected = self.headers.get(&quot;If-Match&quot;)
+            if expected is None:
+                return self.problem(
+                    428, &quot;if-match-required&quot;, &quot;If-Match required&quot;,
+                    &quot;Read the order first and send its ETag.&quot;)
+            if expected != f'&quot;{order[&quot;version&quot;]}&quot;':
+                return self.problem(
+                    412, &quot;stale-version&quot;, &quot;Order has changed&quot;,
+                    &quot;Read it again and reapply your change.&quot;)
+            try:
+                changes = json.loads(body)
+                if set(changes) != {&quot;item&quot;} \
+                        or not isinstance(changes[&quot;item&quot;], str):
+                    raise ValueError
+            except (ValueError, TypeError):
+                return self.problem(
+                    422, &quot;invalid-change&quot;, &quot;Invalid change&quot;,
+                    &quot;Only the text field item may be changed.&quot;)
+            order[&quot;item&quot;] = changes[&quot;item&quot;]
+            order[&quot;version&quot;] += 1
+            self.send_order(200, order)
+
+    def log_message(self, *args):
+        pass
+
+def start(port):
+    for item in &quot;mug lamp desk chair rug clock vase&quot;.split():
+        add_order(item)
+    orders[2][&quot;status&quot;] = &quot;shipped&quot;
+    return ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), Api)
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;Orders API on http://127.0.0.1:8700/v1/orders&quot;)
+    start(8700).serve_forever()</code></pre></figure>
+<p>The parts that matter:</p>
+<ul>
+<li><code>send</code> chooses the media type from the status: errors go out as <code>application/problem+json</code>.</li>
+<li><code>list_orders</code> sorts newest first. With a cursor, which here is just the last id in Base64, it keeps only ids <strong>below</strong> it: the keyset condition. It supports <code>offset</code> too, so that you can compare the two.</li>
+<li><code>lock</code> lets one request at a time read or change the data. That makes &quot;compare the ETag, then write&quot; a single step here.</li>
+<li><code>numbers</code> hands out ids that are never reused, even after a delete.</li>
+</ul>
+<p>The second program drives it, and changes the data behind the pages&#39; backs to show what each method of paging does. Save as <code>demo.py</code> in the same folder:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+import threading
+import urllib.error
+import urllib.request
+
+import orders_api
+
+server = orders_api.start(0)               # 0: any free port
+threading.Thread(target=server.serve_forever, daemon=True).start()
+BASE = f&quot;http://127.0.0.1:{server.server_port}&quot;
+
+def call(method, path, body=None, headers={}):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(
+        BASE + path, data=data, headers=headers, method=method)
+    try:
+        reply = urllib.request.urlopen(request, timeout=5)
+    except urllib.error.HTTPError as error:
+        reply = error                  # 4xx and 5xx arrive here
+    with reply:
+        return reply.status, json.load(reply), reply.headers
+
+def ids(body):
+    return [order[&quot;id&quot;] for order in body[&quot;data&quot;]]
+
+def show(label, status, body):
+    print(f&quot;  {label}: {status} {body.get('title', '')}&quot;.rstrip())
+
+print(&quot;1. Paging by offset while the list changes&quot;)
+_, one, _ = call(&quot;GET&quot;, &quot;/v1/orders?limit=3&amp;offset=0&quot;)
+print(&quot;  page 1:&quot;, ids(one))
+call(&quot;POST&quot;, &quot;/v1/orders&quot;, {&quot;item&quot;: &quot;stool&quot;})
+_, two, _ = call(&quot;GET&quot;, &quot;/v1/orders?limit=3&amp;offset=3&quot;)
+print(&quot;  page 2 after one insert:&quot;, ids(two))
+del orders_api.orders[8], orders_api.orders[7]
+_, two, _ = call(&quot;GET&quot;, &quot;/v1/orders?limit=3&amp;offset=3&quot;)
+print(&quot;  page 2 after two deletes:&quot;, ids(two))
+
+print(&quot;2. Paging by cursor while the list changes&quot;)
+_, one, _ = call(&quot;GET&quot;, &quot;/v1/orders?limit=3&quot;)
+print(&quot;  page 1:&quot;, ids(one))
+call(&quot;POST&quot;, &quot;/v1/orders&quot;, {&quot;item&quot;: &quot;shelf&quot;})
+del orders_api.orders[one[&quot;data&quot;][0][&quot;id&quot;]]
+_, two, _ = call(
+    &quot;GET&quot;, f&quot;/v1/orders?limit=3&amp;cursor={one['next_cursor']}&quot;)
+print(&quot;  page 2 after an insert and a delete:&quot;, ids(two))
+
+print(&quot;3. Two people edit order 3&quot;)
+_, seen_by_ann, head = call(&quot;GET&quot;, &quot;/v1/orders/3&quot;)
+ann_tag = head[&quot;ETag&quot;]
+_, seen_by_ben, head = call(&quot;GET&quot;, &quot;/v1/orders/3&quot;)
+ben_tag = head[&quot;ETag&quot;]
+print(&quot;  both read ETag&quot;, ann_tag, &quot;and&quot;, ben_tag)
+status, body, head = call(
+    &quot;PATCH&quot;, &quot;/v1/orders/3&quot;, {&quot;item&quot;: &quot;oak desk&quot;},
+    {&quot;If-Match&quot;: ann_tag})
+show(&quot;Ann saves&quot;, status, body)
+status, body, _ = call(
+    &quot;PATCH&quot;, &quot;/v1/orders/3&quot;, {&quot;item&quot;: &quot;tall desk&quot;},
+    {&quot;If-Match&quot;: ben_tag})
+show(&quot;Ben saves&quot;, status, body)
+status, body, _ = call(&quot;PATCH&quot;, &quot;/v1/orders/3&quot;, {&quot;item&quot;: &quot;desk&quot;})
+show(&quot;no If-Match&quot;, status, body)
+_, body, _ = call(&quot;GET&quot;, &quot;/v1/orders/3&quot;)
+print(&quot;  stored item:&quot;, body[&quot;item&quot;])
+
+print(&quot;4. Actions and errors&quot;)
+status, body, _ = call(&quot;POST&quot;, &quot;/v1/orders/2/cancel&quot;)
+show(&quot;cancel a shipped order&quot;, status, body)
+for attempt in (1, 2):
+    status, body, _ = call(&quot;POST&quot;, &quot;/v1/orders/1/cancel&quot;)
+    print(f&quot;  cancel order 1, try {attempt}:&quot;,
+          status, body[&quot;status&quot;], &quot;version&quot;, body[&quot;version&quot;])
+server.shutdown()</code></pre></figure>
+<p>Run <code>python demo.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. Paging by offset while the list changes
+  page 1: [7, 6, 5]
+  page 2 after one insert: [5, 4, 3]
+  page 2 after two deletes: [3, 2, 1]
+2. Paging by cursor while the list changes
+  page 1: [6, 5, 4]
+  page 2 after an insert and a delete: [3, 2, 1]
+3. Two people edit order 3
+  both read ETag &quot;1&quot; and &quot;1&quot;
+  Ann saves: 200
+  Ben saves: 412 Order has changed
+  no If-Match: 428 If-Match required
+  stored item: oak desk
+4. Actions and errors
+  cancel a shipped order: 409 Order already shipped
+  cancel order 1, try 1: 200 cancelled version 2
+  cancel order 1, try 2: 200 cancelled version 2</code></pre></figure>
+<p>Read the output against the list, which starts as 7, 6, 5, 4, 3, 2, 1.</p>
+<ul>
+<li><strong>Part 1, offset.</strong> One insert made order 5 appear twice. Then orders 8 and 7 were deleted, and the second page began at 3: <strong>order 4 was never shown</strong> to a client that had seen 7, 6 and 5.</li>
+<li><strong>Part 2, cursor.</strong> An order was added and the newest one the client had seen was deleted. Page two still continued exactly after order 4.</li>
+<li><strong>Part 3.</strong> Ben&#39;s save was refused, and Ann&#39;s text is what is stored.</li>
+<li><strong>Part 4.</strong> The second cancel changed nothing (the version stayed 2). The shipped order was left alone.</li>
+</ul>
+<p>You can also run <code>python orders_api.py</code> by itself and explore it with <code>curl -i &quot;http://127.0.0.1:8700/v1/orders?limit=2&quot;</code>.</p>
+<p><strong>What this leaves out.</strong> Data is lost on stop, there is no authentication, idempotency key or limit on body size, one lock serialises everything, and the cursor is unsigned. Python advises against <code>http.server</code> in production.</p>
+<h2 id="worked-example-an-order-api-with-numbers">Worked example: an order API, with numbers</h2>
+<p>A shop holds 10,000 orders of one busy customer, and a partner copies all of them every night, 100 at a time. That is 100 requests.</p>
+<p><strong>With offsets</strong>, request number <em>n</em> must produce and discard 100 × (<em>n</em> − 1) rows before returning its 100. Request 1 touches 100 rows, request 2 touches 200, and request 100 touches 10,000. The total is 100 × (1 + 2 + ... + 100) = 100 × 5,050 = <strong>505,000 rows</strong> to deliver 10,000.</p>
+<p><strong>With a cursor</strong> and a suitable index, each request jumps to its starting point and reads 100 rows (101, to learn whether more exist). The total is about <strong>10,000</strong>, some fifty times less. Double the history to 20,000 orders and the offset cost roughly quadruples, to 2,010,000, while the cursor cost doubles. These are counts of rows from the arithmetic, not timings.</p>
+<p>The nightly copy has one more need: it should not read everything every night. Give it <code>?updated_after=</code> with a sort on update time and id. Update times change, so a row can move while being paged. The partner should start each run a little before where the last one ended, and accept seeing some rows twice.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>One way</th>
+<th>The other</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Paging</td>
+<td>Offset: page numbers, simple</td>
+<td>Cursor: stable and fast when deep</td>
+</tr>
+<tr>
+<td>Updates</td>
+<td><code>PUT</code>: repeatable, may erase new fields</td>
+<td><code>PATCH</code>: small, repeat may not be safe</td>
+</tr>
+<tr>
+<td>Edits</td>
+<td>No check: simple, loses updates</td>
+<td><code>If-Match</code>: extra read, no silent loss</td>
+</tr>
+<tr>
+<td>Replies</td>
+<td>Many small resources: cache well</td>
+<td>Tailored replies: fewer round trips</td>
+</tr>
+<tr>
+<td>Versioning</td>
+<td>Never break: old design lingers</td>
+<td>Versions: freedom, and code to keep alive</td>
+</tr>
+</tbody></table></div>
+<p>The investment in compatibility grows with the number of callers you cannot reach.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Stripe</strong> publishes monthly API versions without breaking changes and keeps breaking changes for major releases <a href="https://docs.stripe.com/api/versioning">twice a year</a>. <strong>GitHub</strong> versions by date in a header, and a request without it gets an older fixed version, <code>2022-11-28</code>, not the newest (<a href="https://docs.github.com/en/rest/about-the-rest-api/api-versions">version policy</a>). Both have callers they cannot update, which explains the care.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Designing around database tables</strong>, so that you cannot change your storage without changing your callers.</p>
+<p><strong>Unbounded lists</strong>: fine with 30 rows in testing, an outage with 3 million in production.</p>
+<p><strong>Offsets for exports and sync jobs</strong>, which lose rows where nobody is watching.</p>
+<p><strong>Prose-only errors.</strong> If a client must match an English sentence, you can never fix a typo.</p>
+<p><strong>Treating documentation as the contract.</strong> Clients depend on what the server actually does, including the order of a list nobody promised.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-name-the-resources">1. Name the resources</h3>
+<p>A library API must let members search books, reserve one, cancel a reservation, renew a loan and pay a fine. Give a method and address for each.</p>
+<details><summary>Solution</summary><p>One good answer:</p>
+<ul>
+<li><code>GET /books?title=...</code> searches.</li>
+<li><code>POST /reservations</code> with the book id creates a reservation, <code>201</code>.</li>
+<li><code>DELETE /reservations/55</code> cancels it. If history matters, <code>POST /reservations/55/cancel</code> keeps the record.</li>
+<li><code>POST /loans/90/renew</code>: an action with rules (not if someone is waiting, then <code>409</code>). A repeat renews twice, so accept an idempotency key or send the due date you expect.</li>
+<li><code>POST /fines/12/payments</code>: a payment is a thing with its own record. It needs an idempotency key.</li>
+</ul>
+</details><h3 id="2-change-without-breaking">2. Change without breaking</h3>
+<p>You must replace the field <code>&quot;price&quot;: 12.5</code> with an amount in cents and a currency. You have partners you cannot force to update. Plan it.</p>
+<details><summary>Solution</summary><ol>
+<li>Add <code>price_cents</code> and <code>currency</code> beside <code>price</code>, and fill all three. This is additive.</li>
+<li>Accept both forms in requests. If both are sent and disagree, reject the request.</li>
+<li>Document the new fields, mark the old one deprecated, and measure who still sends it. Who still <em>reads</em> it cannot be seen in your logs, so this needs a new version or a conversation.</li>
+<li>Release a version without <code>price</code>. Old versions keep it.</li>
+<li>Set a date, send <code>Deprecation</code> and <code>Sunset</code>, contact the remaining callers, then retire the old version.</li>
+</ol>
+<p>A second currency is a change of meaning for any client that assumes the old one, so do not send other currencies to old versions.</p>
+</details><h3 id="3-sort-by-two-columns">3. Sort by two columns</h3>
+<p>Orders are sorted by <code>total</code>, largest first, and many share a total. The cursor stores only the last total, and the next page asks for totals <strong>below</strong> it. What goes wrong?</p>
+<details><summary>Solution</summary><p>A page that ends inside a group of equal totals makes &quot;below&quot; skip the rest of the group. &quot;Below or equal&quot; would repeat rows, and with a group larger than a page it would never move on. Sort by total then id, store both, and ask for &quot;total below <em>t</em>, or total equal to <em>t</em> and id below <em>i</em>&quot;.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Name <strong>resources</strong> with stable addresses and let methods say what is done. Choose status codes by what the caller should do, and send errors as <strong>problem details</strong>.</li>
+<li><strong>REST</strong> is a set of constraints, and most APIs use part of it.</li>
+<li><strong>Offset</strong> paging skips and repeats rows when data changes, and is slow when deep. A <strong>cursor</strong> remembers the last row.</li>
+<li><strong>ETag and If-Match</strong> turn a silent lost update into a <code>412</code>. Long work gets <strong><code>202</code></strong> and a status resource.</li>
+<li>Add, do not alter. When you must break something, version it, measure who is left, and retire it with a date.</li>
+</ul>
+<p>This style suits public APIs well. Between your own services, or for a screen that needs data from five places, other choices can fit better. <a href="../rpc-graphql/">gRPC, RPC and GraphQL</a> is next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can turn a set of requirements into resources, methods and status codes</li><li>I can explain what REST requires beyond JSON over HTTP</li><li>I can show how offset paging skips and repeats rows, and design a cursor</li><li>I can write a problem details reply that a program can act on</li><li>I can prevent a lost update with ETag and If-Match, including the atomic step</li><li>I can design a long-running operation with 202 and a status resource</li><li>I can classify a change as compatible or breaking and plan a retirement</li><li>I ran both programs and can explain each part of the output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-library-desk">Start with a library desk</a></li><li><a href="#resources-and-their-addresses">Resources and their addresses</a></li><li><a href="#methods-and-status-codes-as-design-decisions">Methods and status codes as design decisions</a></li><li><a href="#actions-that-are-not-resources">Actions that are not resources</a></li><li><a href="#what-rest-actually-means">What REST actually means</a></li><li><a href="#paging-through-long-lists">Paging through long lists</a></li><li><a href="#filtering-and-sorting">Filtering and sorting</a></li><li><a href="#errors-a-program-can-act-on">Errors a program can act on</a></li><li><a href="#two-people-one-order">Two people, one order</a></li><li><a href="#work-that-takes-too-long">Work that takes too long</a></li><li><a href="#changing-an-api-without-breaking-people">Changing an API without breaking people</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-an-order-api-with-numbers">Worked example: an order API, with numbers</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

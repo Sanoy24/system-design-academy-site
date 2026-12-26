@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-Phase and Three-Phase Commit · System Design Academy</title>
+<meta name="description" content="Distributed transactions, Two-phase commit, Three-phase commit. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Two-Phase and Three-Phase Commit">
+<meta property="og:description" content="Distributed transactions, Two-phase commit, Three-phase commit. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/atomic-commit/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/atomic-commit/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Two-Phase and Three-Phase Commit","learningResourceType":"Chapter","teaches":["Distributed transactions","Two-phase commit","Three-phase commit"],"url":"https://sanoy24.github.io/system-design-academy-site/atomic-commit/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="atomic-commit"><article class="page"><header class="ch-head"><p class="ch-part">Part 10: Advanced Distributed Systems</p><h1><span class="num">10.2</span> Two-Phase and Three-Phase Commit</h1><p class="ch-meta"><span>Builds on <a href="../raft-paxos/">Raft in Depth and Paxos</a>, <a href="../outbox-sagas/">Outbox, Sagas and Distributed Transactions</a></span></p></header>
+<div class="prose"><p>Alice sends Bob 30 euros. Her account is in one database, his in another. The program takes 30 euros from Alice, commits, and loses its network connection before it can add them for Bob.</p>
+<p>So the program must do both or neither. Inside one database that is what a <a href="../transactions/">transaction</a> is for: one record in one log decides everything. Here there are two databases, two logs, and no moment at which both can be written.</p>
+<p>A first idea is to commit both &quot;at the same time&quot;: send COMMIT to A, send COMMIT to B. It fails in the same way as before, only less often. A says yes, and B says &quot;your transaction broke a rule and was rolled back&quot;, or says nothing at all.</p>
+<p>What is needed is a way for several independent parties to reach <strong>one</strong> decision, even if any of them, or the one who asks them, disappears in the middle. How close can we get to that, and what does it cost?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Run two-phase commit step by step, and say what must be on disk before each message is sent</li>
+<li>Name every point at which a coordinator can crash, and what recovery does there</li>
+<li>Explain the in-doubt window: why a participant that voted yes may not decide alone</li>
+<li>Explain what three-phase commit adds, which assumptions it needs, and how a split network breaks it</li>
+<li>Combine atomic commit with replicated groups, so that one dead machine blocks nobody</li>
+<li>Operate prepared transactions in PostgreSQL, and find a forgotten one</li>
+<li>Decide when to use two-phase commit, and when to avoid the need for it</li>
+</ul>
+<p>You need <a href="../transactions/">transactions</a> and <a href="../isolation-locking/">locks</a>, and for one section <a href="../raft-paxos/">Raft and Paxos</a>. <a href="../outbox-sagas/#two-phase-commit">Outbox and sagas</a> has introduced two-phase commit in a few lines and covers the main alternative.</p>
+<h2 id="selling-a-house-and-buying-another">Selling a house and buying another</h2>
+<p>You can only buy the new house if you sell the old one, and your buyer needs a loan. No one wants to sign first. So a notary collects signatures.</p>
+<p>First the notary asks each party: &quot;Do you bind yourself?&quot; Each one checks everything, signs a paper that cannot be withdrawn, and hands it over. When all papers are there, the notary signs the deed. <strong>That signature is the moment of decision.</strong> Then the parties are told, one after the other, and it does not matter who hears it first.</p>
+<p>The weak point is easy to see. You have signed, and the notary does not answer the phone. Is the deal done? You cannot sell your house to somebody else, because perhaps it is. You cannot move out, because perhaps it is not. You wait, bound, until you reach the notary, however long that takes.</p>
+<p>The comparison ends where people start to improvise. A judge can cancel a contract. A database that has given its word has nobody to ask.</p>
+<h2 id="the-problem-stated-exactly">The problem, stated exactly</h2>
+<p><strong>Atomic commit</strong> asks several <strong>participants</strong>, each holding a part of one <strong>distributed transaction</strong>, to end in the same way. The rules are:</p>
+<ol>
+<li>All participants that decide, decide the same: commit or abort.</li>
+<li>Commit is possible only if <strong>every</strong> participant has agreed.</li>
+<li>A decision is final.</li>
+<li>If nothing fails and all agree, the result is commit. (Without this rule, always aborting would be a solution.)</li>
+</ol>
+<p>This is close to <a href="../consensus-raft/">consensus</a>, and different in one point. In consensus a <strong>majority</strong> is enough, because all servers hold copies of the same thing. Here each participant holds <em>something else</em>. If Bob&#39;s database says that his account is closed, two other yes votes do not help. Everybody has a <strong>veto</strong>.</p>
+<p>That difference has a price. A group of three copies survives the loss of one. A transaction over three databases needs all three.</p>
+<h2 id="two-phase-commit">Two-phase commit</h2>
+<p>In <strong>two-phase commit</strong> (<strong>2PC</strong>) one process, the <strong>coordinator</strong>, asks and decides. It may be the application, a library in it, a separate service, or one of the databases. The <a href="../outbox-sagas/#two-phase-commit">introduction</a> showed the two phases. Now look at every write.</p>
+<p>&quot;Force&quot; means: write, and wait until it is really on disk, with <a href="../storage-engines/"><code>fsync</code></a>.</p>
+<p><strong>Phase 1, voting.</strong></p>
+<ol>
+<li>The participants do their work inside ordinary local transactions, with their locks held. Then the coordinator sends <strong>prepare</strong>.</li>
+<li>Each participant checks everything that could still go wrong: constraints, conflicts, disk space. If something is wrong it aborts, and votes <strong>no</strong>.</li>
+<li>If all is well, it forces a record to disk that contains the changes, the locks and the ID of the global transaction. Only then does it vote <strong>yes</strong>. It is now <strong>prepared</strong>. It has given up the right to say no, and must be able to commit even after a crash.</li>
+</ol>
+<p><strong>Phase 2, decision.</strong></p>
+<ol start="4">
+<li>If all votes are yes, the coordinator forces a <strong>commit record</strong> to its own log. <strong>This write is the decision.</strong> Before it, the transaction is undecided and can still be aborted. After it, the transaction is committed, although no participant knows it yet.</li>
+<li>If a vote is no, or does not come in time, the decision is abort.</li>
+<li>The coordinator tells everybody, again and again, until each one has confirmed. Then it can forget the transaction.</li>
+</ol>
+<h3 id="two-orders-that-must-not-be-swapped">Two orders that must not be swapped</h3>
+<p>All the safety is in two sentences: <strong>force &quot;prepared&quot; before you say yes</strong>, and <strong>force &quot;commit&quot; before you tell anyone.</strong></p>
+<ul>
+<li><em>A participant that votes first and writes afterwards</em> can crash in between. It restarts, finds nothing, and has lost the work. The coordinator has meanwhile counted its yes and committed the others.</li>
+<li><em>A coordinator that tells A first and writes afterwards</em> can crash in between. After its restart it finds no decision and says &quot;abort&quot; to B. A has committed.</li>
+</ul>
+<p>Such a program works in every test that has no crash. You will see it fail below.</p>
+<h3 id="the-in-doubt-window">The in-doubt window</h3>
+<p>Between its yes and the arrival of the decision, a participant is <strong>in doubt</strong>. It cannot commit, since another may have said no. It cannot abort, since the coordinator may already have decided to commit. A timeout does not help: silence means the same in both cases.</p>
+<p>So it waits, and <strong>keeps its locks</strong>. In the good case that is a few milliseconds. If the coordinator&#39;s machine is dead, it lasts until the machine is back. That is why 2PC is called a <strong>blocking</strong> protocol.</p>
+<p>Before the yes, all is easy. A participant that has not voted may abort alone at any time, after a timeout for example. The coordinator will then hear a no.</p>
+<h3 id="recovery-state-by-state">Recovery, state by state</h3>
+<p>After a crash each party looks at its own disk. The states have these names:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Who, and what its disk says</th>
+<th>What it does after a restart</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Participant, <strong>working</strong> (nothing on disk)</td>
+<td>Abort. It has not promised anything</td>
+</tr>
+<tr>
+<td>Participant, <strong>prepared</strong></td>
+<td>Take the locks again, ask the coordinator, wait</td>
+</tr>
+<tr>
+<td>Participant, <strong>committed</strong> or <strong>aborted</strong></td>
+<td>Nothing. Answer again if asked</td>
+</tr>
+<tr>
+<td>Coordinator, no decision on disk</td>
+<td>Decide abort</td>
+</tr>
+<tr>
+<td>Coordinator, <strong>commit</strong> on disk, no <strong>end</strong></td>
+<td>Send commit to all until they confirm</td>
+</tr>
+</tbody></table></div>
+<p>The coordinator that finds no decision may always abort, because it is the only one who could have decided, and it forced its decision before telling anyone. No record means that nobody was told &quot;commit&quot;.</p>
+<p>This is used to save work. In <strong>presumed abort</strong> the coordinator does not write abort decisions carefully at all. If a participant asks about a transaction that the coordinator does not know, the answer is &quot;abort&quot;. The idea comes from <a href="https://www.cs.cmu.edu/~natassa/courses/15-823/F02/papers/p378-mohan.pdf">IBM&#39;s R* system</a>, and many systems use some form of it. The same paper describes another saving. A participant that only <em>read</em> votes &quot;read-only&quot;, releases its locks, and is left out of phase 2.</p>
+<h3 id="asking-the-neighbours">Asking the neighbours</h3>
+<p>If the coordinator is away, a participant in doubt can ask the others, if it knows who they are. This is <strong>cooperative termination</strong>:</p>
+<ul>
+<li>One of them has <strong>committed</strong> or <strong>aborted</strong>: do the same.</li>
+<li>One of them is still <strong>working</strong>, so it never voted: it aborts now, and then all can. Without its yes there was no commit.</li>
+<li>All that can be reached are <strong>prepared</strong>: nobody knows. Wait.</li>
+</ul>
+<p>The last case is the bad one, and it is not rare: a coordinator that dies right after collecting the votes leaves exactly this. If a participant died as well, it may have received the decision and even acted on it. The survivors cannot exclude that. <strong>No rule can help them</strong> as long as the answer is on a disk they cannot read.</p>
+<h3 id="watch-it">Watch it</h3>
+<p>Below, a coordinator and its participants run the protocol, and you can crash any of them between two steps. Use <strong>Step</strong>, not Play, to follow one exact story.</p>
+<p><viz-two-phase-commit></viz-two-phase-commit></p>
+<p>Predict first, then try. Every item starts with <strong>Reset</strong> and &quot;All yes&quot;. Let the last step finish moving before you crash anybody. Items 1 to 4 use &quot;Two-phase&quot;, items 5 and 6 &quot;Three-phase&quot;.</p>
+<ol>
+<li>Press Step until the box on top says &quot;Decided: commit&quot; (8 times). What is on each of the four disks? How many databases know the result? Step on to the end.</li>
+<li>Press Step 9 times, then Crash on database C. Press Play. Who holds locks now, and what is the result? Then press Restart on C.</li>
+<li>Press Step 7 times: the coordinator has three yes in its memory. Crash the coordinator, then Play. Can A, B and C help each other? Restart the coordinator. Then do the same with 8 steps. What is different, for A, B and C while they wait, and at the end?</li>
+<li>Press Step 10 times: only A has committed. Crash the coordinator, then Play. Are B and C blocked? Then Reset and do it again, but crash the coordinator <strong>and</strong> A before you press Play.</li>
+<li>Choose &quot;Three-phase&quot;, press Step 7 times, crash the coordinator, then Play. Compare with item 3. Then Reset and do it with 9 steps, when only A has PRE-COMMIT.</li>
+<li>Still &quot;Three-phase&quot;: press Step 9 times. Crash the coordinator, press &quot;Split the network&quot;, then Play. How much money do Alice and Bob have? Try to repair it: heal the network and restart the coordinator. Then choose &quot;Two-phase&quot;, press Step 10 times, and do the same crash and split.</li>
+</ol>
+<details>
+<summary>What you should see</summary><ol>
+<li>The coordinator&#39;s disk says &quot;commit&quot;. The databases&#39; disks still say &quot;prepared&quot;, and none of them knows. At the end each database has &quot;prepared&quot; and &quot;committed&quot;, the coordinator has &quot;commit&quot; and &quot;end&quot;, Alice has 70 euros and Bob 30.</li>
+<li>A and B commit and release their locks. The result is decided, and C cannot change it. After its restart C finds &quot;prepared&quot; on its disk, takes its locks again, asks, and commits. Only the &quot;end&quot; had to wait for it.</li>
+<li>All three are prepared and in doubt. A asks B and C, and nobody knows: blocked, with locks held. With 7 steps the coordinator finds nothing on its disk, so everybody aborts. With 8 steps it finds &quot;commit&quot;, so everybody commits. While they wait, A, B and C see no difference between the two. That is why they may not guess.</li>
+<li>Not blocked: B asks, A answers &quot;committed&quot;, and B and C commit without the coordinator. If A is off as well, B and C are blocked, although the decision is on two disks. Restart A <strong>or</strong> the coordinator, and they commit.</li>
+<li>Nobody waits. After 7 steps A takes over, finds only &quot;prepared&quot;, and all abort. After 9 steps A is precommitted, so A brings B and C to &quot;precommitted&quot; too, and all commit. The coordinator is off all the time.</li>
+<li>A commits, B and C abort, and the box says &quot;Inconsistent&quot;. Alice has 70 euros, Bob has 0: 30 euros are gone. The coordinator returns, hears &quot;committed&quot; from A, tells B and C to commit, and is refused. Two-phase commit only blocks: A has committed, B and C wait with locks held. Heal the network, and they commit too.</li>
+</ol>
+</details><h2 id="what-it-costs">What it costs</h2>
+<p>Take N participants. A committed transaction needs 4 × N messages and 2 × N + 1 forced writes: two at each participant, one at the coordinator. With two databases that is 8 messages and 5 forced writes, where a local transaction has one forced write.</p>
+<p>Time matters more than counts, because locks are held during it. As an example, let a network round trip in one data centre take 1 ms and a forced write 2 ms. From the moment a participant writes &quot;prepared&quot;, its rows stay locked for:</p>
+<p>2 (its write) + 0.5 (vote travels) + 2 (decision write) + 0.5 (decision travels) + 2 (its commit write) = <strong>7 ms</strong></p>
+<p>One row can then change at most 1,000 ÷ 7 ≈ 142 times per second. With one local forced write of 2 ms it was up to 500. If the databases are in regions 80 ms apart, the sum becomes 86 ms, and the row changes fewer than 12 times per second. For Alice&#39;s own account that is no problem. For a row that everybody touches, such as a total or a stock count, it is the end.</p>
+<p>Availability multiplies too. If each of two databases and the coordinator is up 99.9% of the time, independently, all three are up 0.999³ ≈ 99.7%. That is about 26 hours of trouble per year instead of 9.</p>
+<p>And there is something that 2PC does <strong>not</strong> give.</p>
+<h3 id="atomic-is-not-isolated">Atomic is not isolated</h3>
+<p>A commits at one moment, B a little later. Somebody who reads both databases in between sees 70 for Alice and 0 for Bob: 30 euros do not exist. Later everything is right again. <strong>Atomicity</strong> says that all parts end the same way. <strong>Isolation</strong> says what others may see on the way. 2PC promises only the first.</p>
+<p>Each database keeps its own <a href="../isolation-locking/">isolation level</a>, but none of them knows that two of its neighbours&#39; rows belong together. For a report that reads both, that means wrong totals. To repair it, all databases must agree on a common point in time for reading. <a href="../distributed-sql/">Distributed SQL</a> shows how one product can do that for all its parts.</p>
+<p>A related surprise is the <strong>distributed deadlock</strong>. Transaction 1 holds a row in A and waits for one in B. Transaction 2 does the opposite. Each database sees one transaction waiting for another that is simply busy. Neither sees a circle, so <a href="../isolation-locking/">deadlock detection</a> stays silent. Set a lock timeout for every distributed transaction, and take locks in the same order everywhere.</p>
+<h2 id="three-phase-commit">Three-phase commit</h2>
+<p>If the trouble is a dead coordinator, can the others not elect a new one? They can. The new one asks everybody for their state, and finds &quot;prepared, prepared&quot;. It is as helpless as before, because in this state both ends are still possible.</p>
+<p>Dale Skeen described the reason in <a href="https://www.cs.cornell.edu/courses/cs614/2004sp/papers/Ske81.pdf">1981</a>. There must be no state from which a participant can go to commit <em>and</em> to abort in one step. In 2PC, &quot;prepared&quot; is such a state. His repair is to put a buffer between them. <strong>Three-phase commit</strong> (<strong>3PC</strong>) has one more round:</p>
+<ol>
+<li><strong>Prepare.</strong> As before. All vote.</li>
+<li><strong>Pre-commit.</strong> If all said yes, the coordinator tells everybody so: &quot;all have agreed, we are going to commit&quot;. Each participant writes that down and confirms. Nobody commits yet.</li>
+<li><strong>Commit.</strong> When everybody has confirmed the pre-commit, the coordinator sends the commit.</li>
+</ol>
+<p>What has been gained? <strong>If anyone has committed, then everyone was already precommitted.</strong> So if the coordinator dies, the survivors elect a new one, it asks for all states, and now it can always decide:</p>
+<ul>
+<li>Somebody has committed or precommitted: all voted yes. Bring everybody to precommitted, then commit.</li>
+<li>All survivors are only prepared: nobody can have committed, not even a dead one, because the commit is sent only after <em>all</em> have confirmed the pre-commit. Abort.</li>
+</ul>
+<p>A server that was dead does not decide alone when it returns, whatever its disk says. It asks the others and does what they did. That holds for the old coordinator too, and even for a participant that is precommitted: if the survivors were only prepared, they have aborted, and it must abort as well. With these rules, no live server ever waits for a dead one.</p>
+<h3 id="the-assumptions">The assumptions</h3>
+<p>This is why 3PC is called <strong>non-blocking</strong>. The word is only true together with two assumptions, which Skeen&#39;s paper states openly:</p>
+<ul>
+<li>The network never fails. Any two servers that work can reach each other.</li>
+<li>A server can reliably tell that another one has crashed.</li>
+</ul>
+<p>Real networks give you neither. A server that does not answer may be dead, slow, paused, or cut off, and <a href="../distributed-challenges/">nothing can tell these apart</a>. Now see what a split does:</p>
+<ol>
+<li>The coordinator has the votes of A, B and C. It sends PRE-COMMIT. A gets it. Then the coordinator dies, and the network splits: A on one side, B and C on the other.</li>
+<li>A is precommitted. It hears nobody and believes that all others have crashed. Its rule says: commit.</li>
+<li>B and C are prepared. They believe that A has crashed. Their rule says: abort.</li>
+</ol>
+<p>One part has committed, the other has aborted. 2PC would have <em>waited</em> here. 3PC gives a wrong answer. It has exchanged <strong>blocking</strong> for <strong>inconsistency</strong>, and for a bank that is the worse failure. A long pause of one server has the same effect as the split.</p>
+<p>So 3PC is hardly used. It costs another round of messages and writes in every transaction, and it is only right in a network that does not exist. Could it be saved by a majority rule, where only the larger side may decide? Yes. The smaller side then waits, and what you have built is a form of consensus. That is the better direction.</p>
+<h2 id="give-each-party-a-replicated-memory">Give each party a replicated memory</h2>
+<p>Look at the real cause of blocking. The decision sits on <strong>one disk</strong>, and that disk is gone. The previous chapters have the answer to that: a log on a majority of machines survives any one of them.</p>
+<p><strong>First step: replicate the state.</strong> Let every participant and the coordinator be a small <a href="../raft-paxos/">Raft or Paxos group</a> instead of one machine. &quot;Force to disk&quot; becomes &quot;commit to the group&#39;s log&quot;. The protocol on top is ordinary 2PC.</p>
+<ol>
+<li>Group 1 takes the role of the coordinator as well as holding data.</li>
+<li>If the machine that leads group 1 dies, the group elects another leader within seconds. It finds the state in the log and goes on.</li>
+<li>The participants are in doubt for those seconds, not for hours.</li>
+</ol>
+<p>A transaction still blocks if a whole group loses its majority. That is a much smaller risk, and the data of that group would be unavailable anyway. This design is at the heart of today&#39;s distributed SQL databases.</p>
+<p>The price is time. &quot;Force&quot; now means a round trip to a majority, in every phase.</p>
+<p><strong>Second step: vote through consensus.</strong> Jim Gray and Leslie Lamport went further with <a href="https://arxiv.org/abs/cs/0408036">Paxos Commit</a>. They noticed that the coordinator need not own the decision at all. Run one instance of Paxos <em>per participant</em>. Its question is whether this participant prepared or aborted. The participant itself proposes the answer to the acceptors.</p>
+<ul>
+<li>The transaction is committed if <strong>every</strong> instance has chosen &quot;prepared&quot;. Anybody who can ask a majority of the acceptors can work out the result. There is no private commit record.</li>
+<li>If a participant is silent, a leader can propose &quot;aborted&quot; in its instance. Paxos decides whether that or the participant&#39;s own late &quot;prepared&quot; wins, and everyone sees the same winner.</li>
+<li>If the leader dies, another one takes over, and two leaders at once do no harm.</li>
+</ul>
+<p>Compare this with 3PC. Both let others finish. But where 3PC <em>guesses</em> who is dead, Paxos Commit asks a majority. It never gives two answers, and it waits only if no majority can be reached. The paper also shows that with a single acceptor and no fault tolerance, Paxos Commit becomes ordinary 2PC. 2PC was the special case all along.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="a-crash-at-every-step">A crash at every step</h3>
+<p>Save this as <code>crashes.py</code>. It keeps the &quot;disks&quot; in memory, and runs the protocol again and again with a crash at each possible place.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from itertools import product
+
+class Participant:
+    &quot;&quot;&quot;`state` is what this participant has on disk.&quot;&quot;&quot;
+    def __init__(self, vote):
+        self.vote, self.state = vote, &quot;working&quot;
+
+    def prepare(self):
+        if self.state == &quot;working&quot;:
+            self.state = &quot;prepared&quot; if self.vote else &quot;aborted&quot;
+        return self.state == &quot;prepared&quot;
+
+    def finish(self, commit):
+        if self.state in (&quot;working&quot;, &quot;prepared&quot;):
+            self.state = &quot;committed&quot; if commit else &quot;aborted&quot;
+
+    def restart(self):
+        if self.state == &quot;working&quot;:     # unfinished work is lost
+            self.state = &quot;aborted&quot;
+
+def coordinator(log, parts, fault):
+    &quot;&quot;&quot;A crash can come at every yield.&quot;&quot;&quot;
+    votes = []
+    for p in parts:
+        votes.append(p.prepare())
+        yield
+    commit = all(votes)
+    if fault == &quot;tells before it writes&quot;:
+        parts[0].finish(commit)
+        yield
+    if commit:
+        log.append(&quot;commit&quot;)            # forced to disk
+        yield
+    for p in parts:
+        p.finish(commit)
+        yield
+    log.append(&quot;end&quot;)
+
+def recovery(log, parts):
+    commit = &quot;commit&quot; in log            # no record: abort
+    for p in parts:
+        p.finish(commit)
+        yield
+    log.append(&quot;end&quot;)
+
+def advance(process, steps):
+    for _ in range(steps):
+        next(process, None)
+
+def test(fault):
+    runs = mixed = waiting = 0
+    for votes in product((True, False), repeat=2):
+        for stop, stop2, who, when in product(
+                range(8), range(4), (0, 1), range(8)):
+            log, parts = [], [Participant(v) for v in votes]
+            running = coordinator(log, parts, fault)
+            for step in range(stop):
+                if step == when:
+                    parts[who].restart()
+                advance(running, 1)
+            # The coordinator is dead now.
+            states = [p.state for p in parts]
+            waiting += &quot;prepared&quot; in states
+            if fault == &quot;aborts alone after yes&quot;:
+                for p in parts:
+                    p.finish(False)
+            advance(recovery(log, parts), stop2)    # dies again
+            advance(recovery(log, parts), 4)
+            runs += 1
+            mixed += len({p.state for p in parts}) &gt; 1
+    print(f&quot;{fault:&lt;24} {runs} runs, {mixed:&gt;3} mixed, &quot;
+          f&quot;{waiting} with one in doubt&quot;)
+
+test(&quot;correct&quot;)
+test(&quot;tells before it writes&quot;)
+test(&quot;aborts alone after yes&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>correct                  2048 runs,   0 mixed, 464 with one in doubt
+tells before it writes   2048 runs,  52 mixed, 576 with one in doubt
+aborts alone after yes   2048 runs,  52 mixed, 464 with one in doubt</code></pre></figure>
+<p><code>coordinator</code> is a generator that stops after every message and every write. <code>test</code> runs it for <code>stop</code> steps and then never again: that is the crash. Recovery also crashes after <code>stop2</code> steps and starts once more. In between, one participant restarts at any point. All votes are tried.</p>
+<p>The correct version never ends mixed. The last number counts how often the crash left a prepared participant behind. This cannot be avoided, it is the window from above. The two faulty versions break the two rules, and each fails in 52 runs out of 2,048. <strong>A few percent, and only if a crash hits the right moment:</strong> this is why such faults survive testing.</p>
+<h3 id="2pc-and-3pc-against-a-split-network">2PC and 3PC against a split network</h3>
+<p>Save this as <code>threephase.py</code>. All three participants have voted yes. The coordinator dies at some point, and new coordinators take over and may die as well. In the second test of each protocol, one server is cut off from the other two.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from itertools import combinations
+
+SERVERS = (&quot;A&quot;, &quot;B&quot;, &quot;C&quot;)
+
+def normal(protocol):
+    &quot;&quot;&quot;What the coordinator sends when all have voted yes.&quot;&quot;&quot;
+    pre = [(s, &quot;precommitted&quot;) for s in SERVERS]
+    commit = [(s, &quot;committed&quot;) for s in SERVERS]
+    return commit if protocol == &quot;2PC&quot; else pre + commit
+
+def takeover(protocol, group, state):
+    &quot;&quot;&quot;What a new coordinator sends to the group it can reach.&quot;&quot;&quot;
+    seen = {state[s] for s in group}
+    commit = [(s, &quot;committed&quot;) for s in group]
+    if &quot;committed&quot; in seen:
+        return commit
+    if &quot;aborted&quot; in seen:
+        return [(s, &quot;aborted&quot;) for s in group]
+    if protocol == &quot;2PC&quot;:
+        return None                      # nobody knows: wait
+    if &quot;precommitted&quot; in seen:
+        return [(s, &quot;precommitted&quot;) for s in group] + commit
+    return [(s, &quot;aborted&quot;) for s in group]
+
+def apply(messages, state):
+    state = dict(state)
+    for server, new in messages:
+        if state[server] not in (&quot;committed&quot;, &quot;aborted&quot;):
+            state[server] = new
+    return state
+
+def endings(protocol, group, state):
+    &quot;&quot;&quot;Every end, if each new coordinator may die at any point.&quot;&quot;&quot;
+    if not group:
+        yield state, False
+        return
+    messages = takeover(protocol, group, state)
+    if messages is None:
+        yield state, True
+        return
+    yield apply(messages, state), False
+    for sent in range(len(messages)):
+        after = apply(messages[:sent], state)
+        yield from endings(protocol, group[1:], after)
+
+def test(protocol, split):
+    runs = mixed = blocked = 0
+    first = normal(protocol)
+    for sent in range(len(first) + 1):
+        voted = dict.fromkeys(SERVERS, &quot;prepared&quot;)
+        state = apply(first[:sent], voted)
+        for size in ((1,) if split else (3,)):
+            for left in combinations(SERVERS, size):
+                right = [s for s in SERVERS if s not in left]
+                for half, wait1 in endings(protocol, left, state):
+                    for end, wait2 in endings(protocol, right, half):
+                        runs += 1
+                        blocked += wait1 or wait2
+                        done = set(end.values())
+                        mixed += {&quot;committed&quot;, &quot;aborted&quot;} &lt;= done
+    network = &quot;network splits&quot; if split else &quot;only crashes&quot;
+    print(f&quot;{protocol}, {network:&lt;14} {runs:&gt;3} runs, &quot;
+          f&quot;{blocked:&gt;2} blocked, {mixed:&gt;2} mixed&quot;)
+
+for protocol in (&quot;2PC&quot;, &quot;3PC&quot;):
+    for split in (False, True):
+        test(protocol, split)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>2PC, only crashes    33 runs, 11 blocked,  0 mixed
+2PC, network splits  58 runs, 24 blocked,  0 mixed
+3PC, only crashes   283 runs,  0 blocked,  0 mixed
+3PC, network splits 439 runs,  0 blocked, 25 mixed</code></pre></figure>
+<p>Read it as a comparison of promises. 2PC sometimes blocks and is never wrong. 3PC never blocks. Within its assumptions it is never wrong either. When the network splits, it is.</p>
+<h3 id="a-real-transfer-between-two-databases">A real transfer between two databases</h3>
+<p>Now with PostgreSQL. Start two servers with prepared transactions switched on:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name bank-a -e POSTGRES_PASSWORD=pw \
+  postgres:18 -c max_prepared_transactions=10
+docker run -d --name bank-b -e POSTGRES_PASSWORD=pw \
+  postgres:18 -c max_prepared_transactions=10</code></pre></figure>
+<p>Save this as <code>transfer.py</code>. The program is the coordinator, and <code>transfer.log</code> is its memory. It works in a database of its own, <code>transfer</code>, in each server. <code>step</code> marks the six places at which it may crash.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+NAME = Path(sys.argv[0]).stem      # a database of our own
+LOG = NAME + &quot;.log&quot;
+
+class Crash(Exception):
+    pass
+
+def psql(bank, sql, database=NAME):
+    done = subprocess.run(
+        [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, bank, &quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;,
+         &quot;-d&quot;, database, &quot;-XqAt&quot;, &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;],
+        input=sql, capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip())
+    return done.stdout.split()
+
+def write_log(gid, word):
+    with open(LOG, &quot;a&quot;) as f:
+        # Starts a new line: the last one may be torn by a crash.
+        f.write(&quot;\n&quot; + json.dumps([gid, word]) + &quot;\n&quot;)
+        f.flush()
+        os.fsync(f.fileno())           # now it survives a crash
+
+def decided_commit(gid):
+    with open(LOG) as f:
+        return json.dumps([gid, &quot;commit&quot;]) in f.read().splitlines()
+
+def prepare(bank, gid, account, amount):
+    psql(bank, f&quot;&quot;&quot;BEGIN;
+        UPDATE account SET balance = balance + ({amount})
+        WHERE name = '{account}';
+        PREPARE TRANSACTION '{gid}';&quot;&quot;&quot;)
+
+def transfer(gid, step):
+    &quot;&quot;&quot;`step(name)` marks a place where a crash may come.&quot;&quot;&quot;
+    step(&quot;nothing sent&quot;)
+    try:
+        prepare(&quot;bank-a&quot;, gid, &quot;alice&quot;, -30)
+        step(&quot;one prepared&quot;)
+        prepare(&quot;bank-b&quot;, gid, &quot;bob&quot;, +30)
+    except RuntimeError as error:      # a participant said no
+        print(&quot;vote no:&quot;, str(error).split(&quot; constr&quot;)[0])
+        return recover(gid)
+    step(&quot;both prepared&quot;)
+    write_log(gid, &quot;commit&quot;)           # the decision
+    step(&quot;decision written&quot;)
+    psql(&quot;bank-a&quot;, f&quot;COMMIT PREPARED '{gid}';&quot;)
+    step(&quot;one told&quot;)
+    psql(&quot;bank-b&quot;, f&quot;COMMIT PREPARED '{gid}';&quot;)
+    step(&quot;both told&quot;)
+    write_log(gid, &quot;end&quot;)
+
+def in_doubt(bank, gid):
+    return psql(bank, &quot;SELECT gid FROM pg_prepared_xacts &quot;
+                      f&quot;WHERE gid = '{gid}';&quot;)
+
+def recover(gid, step=lambda name: None):
+    word = &quot;COMMIT&quot; if decided_commit(gid) else &quot;ROLLBACK&quot;
+    for bank in (&quot;bank-a&quot;, &quot;bank-b&quot;):
+        if in_doubt(bank, gid):
+            psql(bank, f&quot;{word} PREPARED '{gid}';&quot;)
+            step(&quot;recovered one&quot;)
+    write_log(gid, &quot;end&quot;)
+    return word
+
+def crash_at(place):
+    def step(name):
+        if name == place:
+            raise Crash(name)
+    return step
+
+def look():
+    total = []
+    for bank in (&quot;bank-a&quot;, &quot;bank-b&quot;):
+        rows = psql(bank, &quot;SELECT balance FROM account;&quot;)
+        total.append(int(rows[0]))
+    return total
+
+def reset():
+    open(LOG, &quot;w&quot;).close()
+    for bank, name, balance in ((&quot;bank-a&quot;, &quot;alice&quot;, 100),
+                                (&quot;bank-b&quot;, &quot;bob&quot;, 0)):
+        if not psql(bank, &quot;SELECT 1 FROM pg_database WHERE &quot;
+                          f&quot;datname = '{NAME}';&quot;, &quot;postgres&quot;):
+            psql(bank, f&quot;CREATE DATABASE {NAME};&quot;, &quot;postgres&quot;)
+        for gid in psql(bank, &quot;SELECT gid FROM pg_prepared_xacts &quot;
+                              &quot;WHERE database = current_database();&quot;):
+            psql(bank, f&quot;ROLLBACK PREPARED '{gid}';&quot;)
+        psql(bank, f&quot;&quot;&quot;DROP TABLE IF EXISTS account;
+            CREATE TABLE account (name text PRIMARY KEY,
+                balance int CHECK (balance &gt;= 0));
+            INSERT INTO account VALUES ('{name}', {balance});&quot;&quot;&quot;)
+
+if __name__ == &quot;__main__&quot;:
+    print(f&quot;{'crash after':&lt;18}{'readers see':&lt;15}&quot;
+          f&quot;{'recovery':&lt;10}{'at the end'}&quot;)
+    places = [&quot;nothing sent&quot;, &quot;one prepared&quot;, &quot;both prepared&quot;,
+              &quot;decision written&quot;, &quot;one told&quot;, &quot;both told&quot;]
+    for number, place in enumerate(places):
+        gid = f&quot;transfer-{number}&quot;
+        reset()
+        try:
+            transfer(gid, crash_at(place))
+        except Crash:
+            pass
+        seen = look()
+        try:                           # recovery crashes as well
+            recover(gid, crash_at(&quot;recovered one&quot;))
+        except Crash:
+            pass
+        word = recover(gid)
+        print(f&quot;{place:&lt;18}{str(seen):&lt;15}{word:&lt;10}{look()}&quot;)
+
+    reset()
+    limit = &quot;ALTER TABLE account ADD CHECK (balance &lt; 20);&quot;
+    psql(&quot;bank-b&quot;, limit)
+    print(transfer(&quot;transfer-9&quot;, crash_at(None)), look())</code></pre></figure>
+<p>It needs about half a minute:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>crash after       readers see    recovery  at the end
+nothing sent      [100, 0]       ROLLBACK  [100, 0]
+one prepared      [100, 0]       ROLLBACK  [100, 0]
+both prepared     [100, 0]       ROLLBACK  [100, 0]
+decision written  [100, 0]       COMMIT    [70, 30]
+one told          [70, 0]        COMMIT    [70, 30]
+both told         [70, 30]       COMMIT    [70, 30]
+vote no: ERROR:  new row for relation &quot;account&quot; violates check
+ROLLBACK [100, 0]</code></pre></figure>
+<p>Follow the parts:</p>
+<ul>
+<li><code>prepare</code> ends the local transaction with <code>PREPARE TRANSACTION</code>. After it, the transaction belongs to no connection. It lies on disk under its name.</li>
+<li><code>write_log</code> with &quot;commit&quot; is the decision. <code>os.fsync</code> is not optional. If a crash tears the line, it cannot be read, so it does not count, and nobody has been told anything yet. That is why the next record starts on a new line.</li>
+<li><code>recover</code> asks each database for prepared transactions of this name, and finishes them with what the log says. It may crash and run again: what is already finished is no longer in the list.</li>
+<li>The table: up to &quot;both prepared&quot;, recovery rolls back. From &quot;decision written&quot; on, it commits. <strong>The line between them is one <code>fsync</code>.</strong> In every case the total at the end is 100.</li>
+<li>The line <code>one told</code> shows the missing isolation. A reader sees 70 and 0.</li>
+<li>The last lines show a veto. Bob&#39;s database has a rule that he may not hold more than 20. It refuses, and Alice&#39;s prepared part is rolled back.</li>
+</ul>
+<p>What is missing for real use? The program must run <code>recover</code> for <em>every</em> open transaction when it starts and at regular intervals, because a <code>PREPARE</code> that was slow on the network can arrive after the recovery. And there must be only <strong>one</strong> coordinator per log. If recovery runs while the old program still lives, recovery may read &quot;no decision&quot; and roll back A, and a moment later the old one writes &quot;commit&quot;. Exercise 5 closes this hole.</p>
+<h3 id="the-forgotten-transaction">The forgotten transaction</h3>
+<p>A prepared transaction has no owner. If the coordinator never comes back, nobody cleans up. Save this as <code>forgotten.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import re
+import subprocess
+from transfer import NAME, psql, reset
+
+BANK = &quot;bank-a&quot;
+reset()
+psql(BANK, &quot;&quot;&quot;BEGIN;
+UPDATE account SET balance = 70 WHERE name = 'alice';
+PREPARE TRANSACTION 'forgotten';&quot;&quot;&quot;)
+
+psql(BANK, &quot;&quot;&quot;DROP TABLE IF EXISTS visits;
+CREATE TABLE visits (page int, hits int)
+    WITH (autovacuum_enabled = false);
+INSERT INTO visits SELECT n, 0 FROM generate_series(1, 1000) n;
+UPDATE visits SET hits = hits + 1;
+UPDATE visits SET hits = hits + 1;&quot;&quot;&quot;)
+
+def vacuum():
+    done = subprocess.run(
+        [&quot;docker&quot;, &quot;exec&quot;, BANK, &quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;,
+         &quot;-d&quot;, NAME, &quot;-c&quot;, &quot;VACUUM VERBOSE visits&quot;],
+        capture_output=True, text=True)
+    found = re.search(r&quot;tuples: (\d+) removed, .* (\d+) are dead &quot;
+                      &quot;but not yet removable&quot;, done.stderr)
+    return f&quot;vacuum removed {found[1]}, had to keep {found[2]}&quot;
+
+print(&quot;prepared:&quot;, vacuum())
+try:
+    psql(BANK, &quot;SET lock_timeout = '1s'; UPDATE account SET &quot;
+               &quot;balance = balance + 5 WHERE name = 'alice';&quot;)
+except RuntimeError as error:
+    print(&quot;deposit: &quot;, str(error).splitlines()[0][:58])
+psql(BANK, &quot;ROLLBACK PREPARED 'forgotten';&quot;)
+print(&quot;resolved:&quot;, vacuum())</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>prepared: vacuum removed 0, had to keep 2000
+deposit:  ERROR:  canceling statement due to lock timeout
+resolved: vacuum removed 2000, had to keep 0</code></pre></figure>
+<p>Two different kinds of damage:</p>
+<ul>
+<li><strong>The lock.</strong> Every other change of Alice&#39;s row waits. This is the part people notice.</li>
+<li><strong>Vacuum.</strong> <code>visits</code> is another table. The forgotten transaction never touched it. Still, vacuum had to keep all 2,000 dead row versions, because an old transaction is open that might, as far as vacuum knows, want to see them. The database grows, everywhere, for as long as the transaction exists. This is the part people do not notice.</li>
+</ul>
+<p>Restarting the server does not help. That is the point of &quot;prepared&quot;: it survives restarts, locks included. You will not find it among the connections either. <code>pg_stat_activity</code> lists sessions, and it has none. In <code>pg_locks</code> its lock appears with an empty <code>pid</code>.</p>
+<h2 id="operating-prepared-transactions">Operating prepared transactions</h2>
+<p>The <a href="https://www.postgresql.org/docs/18/sql-prepare-transaction.html">PostgreSQL manual</a> says that the command is not meant for applications but for a transaction manager, and that a transaction left prepared for long disturbs vacuum and can in the extreme case force a shutdown to prevent transaction ID wraparound. In practice:</p>
+<ul>
+<li><strong>Leave it switched off if you do not use it.</strong> The default of <code>max_prepared_transactions</code> is zero.</li>
+<li><strong>If you use it, alarm on age.</strong> Nothing normal is prepared for more than seconds.</li>
+</ul>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT gid, database, owner, now() - prepared AS age
+FROM pg_prepared_xacts
+WHERE prepared &lt; now() - interval '1 minute';</code></pre></figure>
+<ul>
+<li><strong>Give IDs a meaning:</strong> which coordinator, which log, which transaction. <code>transfer-app2-81723</code> can be looked up. A random number cannot.</li>
+<li><strong>Never &quot;just roll it back&quot;.</strong> Look into the coordinator&#39;s log first. If it says commit, another database may already have committed.</li>
+<li><strong>Keep the coordinator&#39;s log somewhere that outlives the coordinator.</strong> An application container that writes it to its own disk loses it with the next deployment, and every transaction in doubt at that moment stays in doubt for ever.</li>
+<li><strong>After restoring one database from a backup,</strong> compare. A restore to yesterday undoes one half of today&#39;s transactions. No commit protocol protects against that.</li>
+</ul>
+<h3 id="xa-and-heuristic-decisions">XA and heuristic decisions</h3>
+<p><strong>XA</strong> is a <a href="https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf">standard interface</a> from the X/Open group for 2PC between products of different makers. A <strong>transaction manager</strong> (the coordinator) calls each <strong>resource manager</strong> (a database or a message broker) with <code>xa_prepare</code>, <code>xa_commit</code>, <code>xa_rollback</code>, and after a crash <code>xa_recover</code>, which lists what is in doubt. Java application servers and many databases support it.</p>
+<p>The standard also admits what happens in practice. A participant in doubt, with a queue of waiting users, may at some point decide <em>alone</em>. XA calls this a <strong>heuristic decision</strong>. It breaks the rule of the protocol on purpose: availability now, and perhaps a wrong result. If the guess turns out different from the real decision, part of the transaction is committed and part is not. The participant must remember what it did and report it to the transaction manager, which can only raise an alarm. The repair is manual work.</p>
+<p>An operator who types <code>ROLLBACK PREPARED</code> without looking has made a heuristic decision too. Sometimes it is necessary, when a coordinator&#39;s log is lost for good. Then write down what was decided, and compare the data on all sides afterwards.</p>
+<h2 id="worked-example-which-transfers-deserve-it">Worked example: which transfers deserve it?</h2>
+<p>A company has three cases. In each one, two places must change together.</p>
+<p><strong>Case 1: money between two accounts, two PostgreSQL databases, both run by one team, in one data centre.</strong> 50 transfers per second, over a million accounts. Rows are rarely shared, so the 7 ms of locks hurt nobody. A wrong total is not acceptable, not even for a while. 2PC fits, with the decision log kept in one of the two databases. But ask first why there are two databases. If both fit into one, one local transaction is simpler, faster and isolated.</p>
+<p><strong>Case 2: the same, plus a fee that is added to one &quot;company income&quot; row.</strong> Now all 50 transactions per second need the same row for 7 ms each. That is 50 × 7 = 350 ms of every second: possible, but a third of the limit. If a coordinator dies, <em>everything</em> stops at that row. With 50 requests per second and a pool of 20 connections, the pool is full after 0.4 seconds. So take the row out: insert one fee record per transfer and add them up later.</p>
+<p><strong>Case 3: an order, a card payment at an outside company, and a parcel service.</strong> The payment company&#39;s API has no &quot;prepare&quot;, and nobody would let an outside caller hold locks. 2PC is impossible. Use a <a href="../outbox-sagas/">saga</a> with an <a href="../delivery-idempotency/">idempotency key</a> for each step. The state in between (&quot;paid, not yet shipped&quot;) is a normal state of an order, with a name that a customer can understand.</p>
+<p>The questions behind these answers: Do all participants support &quot;prepare&quot;? Do they belong to one operator? How long are the locks held, and does anyone else need the same rows? Is an in-between state acceptable if it has a name?</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>You get</th>
+<th>You pay</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One database</td>
+<td>Atomic and isolated, one forced write</td>
+<td>Both parts must live together</td>
+<td>The first choice</td>
+</tr>
+<tr>
+<td>2PC, single coordinator</td>
+<td>Atomic over different systems</td>
+<td>Locks over the network; blocking</td>
+<td>Few databases of one operator</td>
+</tr>
+<tr>
+<td>2PC over replicated groups</td>
+<td>Atomic, survives a machine</td>
+<td>A majority round trip per step</td>
+<td>Parts of one distributed database</td>
+</tr>
+<tr>
+<td>Saga or outbox</td>
+<td>No locks across services</td>
+<td>States in between are visible; compensation code</td>
+<td>Services, outside partners</td>
+</tr>
+</tbody></table></div>
+<p><strong>When is none of this needed?</strong> When the second change can happen later. &quot;Send a receipt when the payment is stored&quot; does not need atomic commit but an <a href="../outbox-sagas/">outbox</a>: one local transaction, and a message that is delivered until it succeeds. Most pairs of changes are of this kind. Real 2PC is for the case in which the second party can say <strong>no</strong>, and the first must then not have happened.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>PostgreSQL</strong> gives you the participant&#39;s half and no coordinator. Its own extension for remote tables, <code>postgres_fdw</code>, does not use 2PC: the manual says that <a href="https://www.postgresql.org/docs/18/postgres-fdw.html">preparing the remote transaction is not supported</a>. A local transaction that changes tables on two remote servers commits them one after the other. That is the first idea from the opening, with its gap.</p>
+<p><strong>Citus</strong> spreads PostgreSQL tables over several servers and adds the coordinator. When a transaction changes more than one server, it <a href="https://www.citusdata.com/blog/2017/11/22/how-citus-executes-distributed-transactions/">prepares on all of them and then commits</a>. It stores what it is doing in its own metadata tables, and checks them at regular intervals to finish what a crash left open. Since the parts would not see each other&#39;s circles, it has its own distributed deadlock detection.</p>
+<p><strong>MySQL</strong> supports XA in both directions. As a participant, a prepared transaction <a href="https://dev.mysql.com/doc/refman/8.4/en/xa-restrictions.html">stays until an explicit commit or rollback</a>. And inside a single server, the storage engine and the binary log are two things that must agree, so the server itself acts as a small transaction manager between them. This 2PC is cheap, because coordinator and participants live and die together.</p>
+<p><strong>Oracle</strong> has 2PC built in for transactions over database links, with a recovery that settles transactions in doubt by itself once the failure is repaired. Its manual describes <a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html"><code>COMMIT FORCE</code> and <code>ROLLBACK FORCE</code></a>, the heuristic decision as a command, and warns that a wrong one can cause inconsistencies that are hard to trace. <strong>SQL Server</strong> has a server option for the same question, <a href="https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/in-doubt-xact-resolution-server-configuration-option"><code>in-doubt xact resolution</code></a>: what to presume when the coordinator cannot be asked, with &quot;no presumption&quot; as one of its values.</p>
+<p><strong>Google Spanner</strong> is 2PC over replicated groups. In <a href="https://cloud.google.com/spanner/docs/whitepapers/life-of-reads-and-writes">Google&#39;s description</a> every piece of data that a transaction touches is a participant with its own Paxos group, and one of them becomes the coordinator. The <a href="https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf">2012 paper</a> measured the cost: up to 50 participants was reasonable, and from about 100 the delays grew noticeably.</p>
+<p><strong>Kafka</strong> has transactions of its own, over partitions of one cluster. They do not include your database. Newer versions have a broker setting, <a href="https://kafka.apache.org/44/configuration/broker-configs/"><code>transaction.two.phase.commit.enable</code></a>, that allows an external coordinator. The usual answer is still the outbox.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Acting before the decision is on disk.</strong> &quot;Tell the participants, then write the log&quot; is faster and wrong.</p>
+<p><strong>Letting a prepared participant give up after a timeout.</strong> A timeout before the vote is fine. After the yes it can split the transaction.</p>
+<p><strong>Calling two COMMITs in a row &quot;2PC&quot;.</strong> Without prepare, the second can fail after the first has succeeded.</p>
+<p><strong>Keeping the coordinator&#39;s log on a disk that vanishes.</strong> Containers and automatically replaced machines do that.</p>
+<p><strong>Restarting the database to get rid of a stuck lock.</strong> A prepared transaction comes back with its locks. Look into <code>pg_prepared_xacts</code>.</p>
+<p><strong>Expecting isolation.</strong> 2PC makes the end equal, not the view on the way.</p>
+<p><strong>Calling 3PC &quot;2PC without blocking&quot;.</strong> Say the assumptions with it: a network that never splits, and certain knowledge of who has crashed.</p>
+<p><strong>Confusing 2PC with two-phase locking.</strong> <a href="../isolation-locking/">Two-phase locking</a> is about when <em>one</em> transaction takes and releases locks. Two-phase commit is about how several parties end together. Many systems use both.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-who-may-do-what">1. Who may do what?</h3>
+<p>Three participants, A, B and C, and a coordinator that has just died. Say what the survivors can do in each case, with cooperative termination.</p>
+<ol>
+<li>A is prepared, B is prepared, C is still working.</li>
+<li>A is prepared, B has committed, C is prepared.</li>
+<li>A and B are prepared. C has died as well.</li>
+<li>A is prepared. B voted no and has aborted. C is prepared.</li>
+</ol>
+<details><summary>Solution</summary><ol>
+<li>Abort. C has not voted, so there cannot have been a commit. C aborts, which also stops it from voting yes later, and then A and B abort.</li>
+<li>Commit. B can only have committed because the decision was commit.</li>
+<li>Wait. C may have voted yes, received the commit and carried it out before it died. Or it may have voted no. The two survivors cannot know.</li>
+<li>Abort. One no is enough.</li>
+</ol>
+</details><h3 id="2-count-the-time">2. Count the time</h3>
+<p>Two databases are in regions 30 ms apart (one way: 15 ms). A forced write takes 1 ms. The coordinator is in the same place as database A. How long is a row in B locked from the start of its prepare write to the end of its commit write? How many changes of one row per second does that allow? What changes if the coordinator is next to B?</p>
+<details><summary>Solution</summary><p>1 (write) + 15 (vote) + 1 (decision) + 15 (commit message) + 1 (write) = 33 ms, so about 30 changes per second.</p>
+<p>With the coordinator next to B, its own vote travels almost no time, but the coordinator must also wait for A. If both prepares are sent together, A&#39;s vote arrives 15 + 1 + 15 = 31 ms after they were sent, while B is ready after 1 ms. So B waits for A: it is locked for 31 ms until all votes are there, plus 1 for the decision and 1 for its commit write, again 33 ms. The place of the coordinator moves the waiting around. The distance between the participants sets it.</p>
+</details><h3 id="3-break-the-order">3. Break the order</h3>
+<p>In <code>transfer.py</code>, move the line <code>write_log(gid, &quot;commit&quot;)</code> to a place after <code>step(&quot;one told&quot;)</code>. Predict which line of the table changes, and what the total is. Then run it.</p>
+<details><summary>Solution</summary><p>The line &quot;one told&quot; now ends with <code>[70, 0]</code>. A had committed, the program crashed, recovery found no decision and rolled B back. 30 euros are gone. The line &quot;decision written&quot; changes too: at that place nothing has been written yet, so recovery rolls back, which is still correct. All other lines stay the same. Five of six crash points give a right result, so a few random tests would probably not show the fault.</p>
+</details><h3 id="4-one-log-less">4. One log less</h3>
+<p>With exactly two databases you do not need a separate log. Prepare B. Then commit A with an ordinary local transaction that also inserts the transfer&#39;s ID into a table <code>decision</code>. Then commit the prepared part in B. Why is this correct? Write it, with a crash after each step.</p>
+<details><summary>Solution</summary><p>The local commit of A is one atomic write that contains Alice&#39;s change <em>and</em> the decision. Before it nothing is decided; after it everything is. A needs no prepare, because it votes and decides in the same moment. Recovery looks for the ID in <code>decision</code>: found means commit B, not found means roll B back. This is often called the <strong>last resource</strong> optimisation.</p>
+<p>Save this as <code>onelog.py</code>, in the same folder:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from transfer import Crash, crash_at, in_doubt, look
+from transfer import prepare, psql, reset
+
+def transfer(gid, step):
+    prepare(&quot;bank-b&quot;, gid, &quot;bob&quot;, +30)
+    step(&quot;bob prepared&quot;)
+    psql(&quot;bank-a&quot;, f&quot;&quot;&quot;BEGIN;
+        UPDATE account SET balance = balance - 30;
+        INSERT INTO decision VALUES ('{gid}');
+        COMMIT;&quot;&quot;&quot;)                    # work and decision at once
+    step(&quot;alice committed&quot;)
+    psql(&quot;bank-b&quot;, f&quot;COMMIT PREPARED '{gid}';&quot;)
+
+def recover(gid):
+    found = psql(&quot;bank-a&quot;, &quot;SELECT gid FROM decision &quot;
+                           f&quot;WHERE gid = '{gid}';&quot;)
+    word = &quot;COMMIT&quot; if found else &quot;ROLLBACK&quot;
+    if in_doubt(&quot;bank-b&quot;, gid):
+        psql(&quot;bank-b&quot;, f&quot;{word} PREPARED '{gid}';&quot;)
+
+places = &quot;bob prepared&quot;, &quot;alice committed&quot;
+for number, place in enumerate(places):
+    reset()
+    psql(&quot;bank-a&quot;, &quot;CREATE TABLE IF NOT EXISTS decision &quot;
+                   &quot;(gid text PRIMARY KEY); TRUNCATE decision;&quot;)
+    try:
+        transfer(f&quot;one-{number}&quot;, crash_at(place))
+    except Crash:
+        pass
+    recover(f&quot;one-{number}&quot;)
+    print(&quot;crash after&quot;, place, look())</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>crash after bob prepared [100, 0]
+crash after alice committed [70, 30]</code></pre></figure>
+<p>It works for one such participant only. A second one without prepare would again leave a gap between two commits.</p>
+</details><h3 id="5-two-coordinators">5. Two coordinators</h3>
+<p>Recovery starts on a second machine while the first coordinator is not dead, only paused. Show how the result can become mixed. Then change the decision log so that it cannot, using a table with a primary key.</p>
+<details><summary>Solution</summary><p>Both participants are prepared. Machine 1 pauses just before it writes &quot;commit&quot;. Machine 2 reads the log, finds nothing, presumes abort, and rolls back A. Machine 1 wakes up, writes &quot;commit&quot; and commits B. A is aborted, B committed.</p>
+<p>The error is that &quot;no record&quot; was <em>read</em> but not <em>fixed</em>. Make abort a decision that must be written too, and let the first writer win:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE decision (gid text PRIMARY KEY, word text);
+
+INSERT INTO decision VALUES ('transfer-7', 'abort')
+ON CONFLICT (gid) DO NOTHING;
+SELECT word FROM decision WHERE gid = 'transfer-7';</code></pre></figure>
+<p>Both machines do this, each with the word it wants, commit, and then obey what the <code>SELECT</code> returns. Only one row can exist, so both obey the same word. Presumed abort still works for a coordinator that is certainly dead. Without that certainty, the decision must be made in one place that accepts only one answer. Replace the table by a replicated group, and you are on the way to Paxos Commit.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Atomic commit</strong> lets several participants end in the same way. Unlike in consensus, each has a <strong>veto</strong>, so all must be reachable.</li>
+<li>In <strong>two-phase commit</strong> a participant forces &quot;prepared&quot; before it says yes, and the coordinator forces &quot;commit&quot; before it tells anyone. That second write is the decision.</li>
+<li>A prepared participant is <strong>in doubt</strong> until it hears the decision, and holds its locks. <strong>Presumed abort</strong> makes a missing record mean abort. <strong>Cooperative termination</strong> helps, except when all survivors are prepared.</li>
+<li><strong>Three-phase commit</strong> lets survivors decide, if the network never splits and crashes are detected with certainty. A real split can make it commit on one side and abort on the other.</li>
+<li>Replacing each party by a <strong>replicated group</strong> removes the single disk that causes blocking. <strong>Paxos Commit</strong> decides each vote by consensus.</li>
+<li>2PC gives atomicity, <strong>not isolation</strong>. Readers of two databases can see one half.</li>
+<li>A forgotten <strong>prepared transaction</strong> holds locks and holds back vacuum, through restarts. A <strong>heuristic decision</strong> ends it by a guess.</li>
+</ul>
+<p>2PC between databases that know nothing of each other will always be uneasy: no common clock, no common snapshot, no common owner. But what if one product owned all the parts? If it cut the tables into pieces, made each piece a replicated group, ran the commits between them itself, and gave every reader one moment in time to read at? From outside it would look like a single SQL database. That is <a href="../distributed-sql/">distributed SQL</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can draw two-phase commit with every forced write in the right place</li><li>I can say what recovery does after a crash at each point, for the coordinator and for a participant</li><li>I can explain why a participant in doubt may neither commit nor abort, and when its neighbours can help</li><li>I can calculate how long rows stay locked, and what that means for a popular row</li><li>I can explain what 3PC adds, name its two assumptions, and tell a story in which it goes wrong</li><li>I can explain how replicated groups or Paxos Commit remove the blocking</li><li>I can show with two balances that atomic is not isolated</li><li>I can find a forgotten prepared transaction and end it correctly</li><li>I can say for a given pair of changes whether it needs 2PC, a saga, an outbox, or one database</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#selling-a-house-and-buying-another">Selling a house and buying another</a></li><li><a href="#the-problem-stated-exactly">The problem, stated exactly</a></li><li><a href="#two-phase-commit">Two-phase commit</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#three-phase-commit">Three-phase commit</a></li><li><a href="#give-each-party-a-replicated-memory">Give each party a replicated memory</a></li><li><a href="#build-it">Build it</a></li><li><a href="#operating-prepared-transactions">Operating prepared transactions</a></li><li><a href="#worked-example-which-transfers-deserve-it">Worked example: which transfers deserve it?</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

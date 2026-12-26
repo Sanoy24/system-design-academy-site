@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Makes a System Distributed? · System Design Academy</title>
+<meta name="description" content="What makes a system distributed, Distributed system challenges, Partial failures, Network partitions, failure detection, system models. A free chapter...">
+<meta property="og:type" content="website">
+<meta property="og:title" content="What Makes a System Distributed?">
+<meta property="og:description" content="What makes a system distributed, Distributed system challenges, Partial failures, Network partitions, failure detection, system models. A free chapter...">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/distributed-challenges/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/distributed-challenges/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"What Makes a System Distributed?","learningResourceType":"Chapter","teaches":["What makes a system distributed","Distributed system challenges","Partial failures","Network partitions","failure detection","system models"],"url":"https://sanoy24.github.io/system-design-academy-site/distributed-challenges/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="distributed-challenges"><article class="page"><header class="ch-head"><p class="ch-part">Part 5: Distributed Systems Fundamentals</p><h1><span class="num">5.1</span> What Makes a System Distributed?</h1><p class="ch-meta"><span>Builds on <a href="../trade-offs/">Architectural Trade-offs: Monolithic or Distributed</a>, <a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a>, <a href="../replication/">Database Replication</a></span></p></header>
+<div class="prose"><p>On an October evening in 2018, a technician replaced some failing optical equipment at GitHub. For 43 seconds, one data center could not reach the rest of the network. Then the link came back.</p>
+<p>No machine had crashed. No disk was lost. Yet the site ran in a degraded state for <a href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/">24 hours and 11 minutes</a>. During those 43 seconds, machines on one side had decided that the machines on the other side were gone, and had chosen new primary databases. Both sides now held writes that the other did not have, and putting them back together took a day.</p>
+<p>The caching part ended with a question: what happens when every copy matters, and the machines must agree? This part of the course answers it. The first step is to understand why 43 seconds of silence can do so much damage.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what makes a system distributed, and which three properties cause the trouble.</li>
+<li>Explain partial failure, and why it has no equivalent inside one program.</li>
+<li>Describe complete, partial and one-way network partitions, and what each node believes during one.</li>
+<li>Explain why no timeout can tell a slow machine from a dead one, and choose a timeout with that in mind.</li>
+<li>State the assumptions behind an algorithm: its timing model, its fault model, and its links.</li>
+<li>Sort a guarantee into safety or liveness, and say which one may depend on a clock.</li>
+</ul>
+<p>You need <a href="../trade-offs/">trade-offs</a>, <a href="../connections-timeouts/">connections and timeouts</a> and <a href="../replication/">replication</a>. This chapter names the problems and gives you words to describe them exactly. The chapters after it solve what can be solved.</p>
+<h2 id="a-party-planned-by-text-message">A party planned by text message</h2>
+<p>Five friends plan a surprise party, using only text messages. Ada asks Ben to book the room. An hour later there is still no answer.</p>
+<p>Perhaps Ben&#39;s battery is empty. Perhaps he never got the message. Perhaps he booked the room and his answer was lost. Perhaps he is asleep and will book it at midnight. Ada cannot tell. If she books a room herself, there may be two rooms. If she waits, there may be none.</p>
+<p>She writes to Carla: &quot;Is Ben there?&quot; Carla says &quot;Yes, I talked to him a minute ago.&quot; Now Ada knows that Ben was awake a minute ago, and still nothing about her own message.</p>
+<p>Everything in this chapter is in that story: messages that may be lost, people who fail on their own, and no view from above that shows the truth. The comparison is weak in one way. The friends can meet at a café and settle it. Machines have no other room to go to. Messages are all they will ever have.</p>
+<h2 id="what-makes-a-system-distributed">What makes a system distributed</h2>
+<p>A <strong>distributed system</strong> is a group of independent machines that work together by sending messages, so that they provide one service. A single machine taking part is a <strong>node</strong>. More exactly, a node is one running process, because two processes on one computer can also fail separately.</p>
+<p>You have already built several. A server and its database are one. So are a primary and its replicas, a cache in front of a database, and a browser with a server behind it.</p>
+<p>Leslie Lamport, whose work you will meet twice more in this part, put it as a joke in <a href="https://lamport.azurewebsites.net/pubs/distributed-system.txt">an email in 1987</a>: a distributed system is one in which the failure of a computer you didn&#39;t even know existed can render your own computer unusable.</p>
+<p>Three properties make such a system different from one program with many threads.</p>
+<p><strong>1. Nothing is shared.</strong> Two threads in one process can look at the same variable. Two nodes cannot. The only way for A to learn anything about B is a message. When it arrives, it describes B as it was when the message was sent. A node never knows the present state of another, only its past.</p>
+<p><strong>2. Nodes and links fail one at a time.</strong> When a computer loses power, all the threads of a program on it stop together. Nobody is left to be confused. In a distributed system one part stops, and the others go on running, with work half done that involved it.</p>
+<p><strong>3. There is no common clock.</strong> Every machine has its own, and they disagree. &quot;Which of these two writes came first?&quot; may have no answer that all nodes can work out. That problem needs <a href="../time-clocks/">a chapter of its own</a>.</p>
+<h3 id="why-accept-this">Why accept this</h3>
+<p>Each of the three makes programming harder, so there must be a reason. There are three good ones:</p>
+<ul>
+<li><strong>To survive failure.</strong> One machine will stop one day. Only a second one can carry on.</li>
+<li><strong>To hold more, or do more, than one machine can.</strong> That was the reason for <a href="../partitioning-sharding/">sharding</a>.</li>
+<li><strong>To be close to users.</strong> Light in glass needs tens of milliseconds to cross an ocean, so somebody has to be served from far away unless there are copies nearby.</li>
+</ul>
+<p>If none of these applies, one machine is the better design.</p>
+<h2 id="partial-failure">Partial failure</h2>
+<p>Look at one line of a program: <code>balance = accounts.get(7)</code>. Inside a process it either returns a value or the whole process has a problem. Now let <code>accounts</code> live on another machine. The same line becomes a request and a reply, and these can fail separately:</p>
+<ol>
+<li>A may fail to send, or stop just after sending.</li>
+<li>The network may lose, delay, or in some cases duplicate the request.</li>
+<li>B may be down, busy or frozen, or may stop <strong>halfway through the work</strong>.</li>
+<li>B may finish and stop before it replies.</li>
+<li>The reply may be lost. Or A itself may have given up or restarted.</li>
+</ol>
+<p>An engineer at Amazon counts <a href="https://aws.amazon.com/builders-library/challenges-with-distributed-systems/">eight separate points of failure</a> in one such exchange, and concludes that the result of any network operation can be <em>unknown</em>: it may have succeeded, failed, or been received and not processed. You met this as <a href="../connections-timeouts/#a-timeout-is-not-an-answer">a timeout is not an answer</a>.</p>
+<p><strong>Partial failure</strong> means that some parts of a system have failed while others work, and the working parts do not know exactly which. The second half of that sentence is what makes it hard. A failure that everyone can see is a repair job. A failure that looks different from each node is a disagreement.</p>
+<h3 id="at-scale-something-is-always-broken">At scale, something is always broken</h3>
+<p>Suppose a machine fails about once in three years. With one machine, you can treat a failure as a special event. With 1,000 machines, it is 1,000 ÷ (3 × 365), or about <strong>0.9 failures every day</strong>. The software must treat &quot;some node is down&quot; as the ordinary state, not as an exception.</p>
+<h3 id="can-they-at-least-agree-that-a-message-arrived">Can they at least agree that a message arrived?</h3>
+<p>It seems that enough confirmations should solve the problem. Two nodes, A and B, must act together or not at all, and the link between them may lose any message.</p>
+<ul>
+<li>A sends &quot;act at noon&quot;. A cannot act yet: the message may be lost.</li>
+<li>B confirms. B cannot act yet: if the confirmation is lost, A will not act.</li>
+<li>A confirms the confirmation. Now A is in the position B was in a moment ago.</li>
+</ul>
+<p>Suppose some fixed exchange did work, and take the shortest one. Its last message may be lost, and both must still act correctly without it. Then the last message was not needed, and a shorter exchange works too. That contradicts &quot;the shortest one&quot;. So <strong>no number of messages is enough</strong>. This is known as the <strong>two generals problem</strong>.</p>
+<p>Read the conclusion carefully. It does not say that agreement is impossible in practice. It says that over a link that can lose any message, two nodes cannot both be <em>certain, and act by a fixed time</em>. Real systems give up part of that. They retry until an answer comes, however long it takes, or they let one node decide and the others follow later. Which part you give up is a design decision, and it returns in every chapter from here.</p>
+<h2 id="network-partitions">Network partitions</h2>
+<p>A <strong>network partition</strong> is a failure in which some nodes cannot exchange messages, although the nodes themselves are running. (It has nothing to do with the partitions of a table in <a href="../partitioning-sharding/">Part 3</a>.)</p>
+<p>People picture a cable cut that leaves two halves. Researchers who studied <a href="https://www.usenix.org/system/files/osdi18-alquraan.pdf">136 failures in 25 distributed systems</a> describe three kinds:</p>
+<ul>
+<li><strong>Complete</strong>: two groups, and no message crosses between them.</li>
+<li><strong>Partial</strong>: two groups cannot reach each other, but a third group reaches both.</li>
+<li><strong>One-way</strong> (they call it <em>simplex</em>): messages pass in one direction only.</li>
+</ul>
+<p>A partial partition looks like this:</p>
+<ol>
+<li>The link between A and B is broken. Both still talk to C.</li>
+<li>A is convinced that B is gone. B is convinced that A is gone. C knows that both are alive.</li>
+<li>All three are right about the messages they received. There is no single correct answer to &quot;who is down?&quot;, because nobody is.</li>
+</ol>
+<p>If the rule is &quot;when the other database is gone, take over&quot;, then A and B both take over, and you have <a href="../replication/#split-brain">split brain</a> with no crash at all. In the study above, 29% of the failures involved a partial partition.</p>
+<p>The one-way kind is rarer and can be worse. The same paper describes a primary server that lost all <strong>incoming</strong> packets while its outgoing heartbeats still reached the failover server. (A <a href="../tcp-udp/">heartbeat</a> is a small message sent regularly to say &quot;I am here&quot;.) The primary could serve nobody. The failover server heard it every second and saw no reason to act. The system hung.</p>
+<h3 id="what-each-node-sees">What each node sees</h3>
+<p>Save this as <code>views.py</code>. It takes a set of broken directions and prints what each of five nodes can hear:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>NODES = &quot;ABCDE&quot;
+
+def cut(group, other):
+    &quot;&quot;&quot;Every link between two groups, broken in both directions.&quot;&quot;&quot;
+    pairs = [(a, b) for a in group for b in other]
+    return set(pairs) | {(b, a) for a, b in pairs}
+
+def show(title, broken):
+    print(title)
+    for me in NODES:
+        silent = [n for n in NODES if n != me and (n, me) in broken]
+        heard = [n for n in NODES if n not in silent]
+        most = len(heard) &gt; len(NODES) / 2
+        print(f&quot;  {me} hears {''.join(heard):&lt;6}&quot;
+              f&quot;suspects {''.join(silent) or '-':&lt;5}&quot;
+              f&quot;{'majority' if most else 'minority'}&quot;)
+
+# A pair (x, y) in the set means: messages from x to y are lost.
+show(&quot;complete: AB | CDE&quot;, cut(&quot;AB&quot;, &quot;CDE&quot;))
+show(&quot;partial: only A and B lose each other&quot;, cut(&quot;A&quot;, &quot;B&quot;))
+show(&quot;one way: nothing A sends arrives&quot;,
+     {(&quot;A&quot;, n) for n in &quot;BCDE&quot;})</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>complete: AB | CDE
+  A hears AB    suspects CDE  minority
+  B hears AB    suspects CDE  minority
+  C hears CDE   suspects AB   majority
+  D hears CDE   suspects AB   majority
+  E hears CDE   suspects AB   majority
+partial: only A and B lose each other
+  A hears ACDE  suspects B    majority
+  B hears BCDE  suspects A    majority
+  C hears ABCDE suspects -    majority
+  D hears ABCDE suspects -    majority
+  E hears ABCDE suspects -    majority
+one way: nothing A sends arrives
+  A hears ABCDE suspects -    majority
+  B hears BCDE  suspects A    majority
+  C hears BCDE  suspects A    majority
+  D hears BCDE  suspects A    majority
+  E hears BCDE  suspects A    majority</code></pre></figure>
+<ul>
+<li>In the <strong>complete</strong> case the two sides hold opposite views, but one rule breaks the tie: only a side that hears more than half of all nodes may act. A and B hear two of five and must stop. This works because two groups cannot <em>both</em> contain more than half.</li>
+<li>In the <strong>partial</strong> case that rule alone does not help. <strong>Every</strong> node hears a majority, including A and B, which suspect each other. A node also needs the majority to <em>agree with it</em>, which means asking for their votes. That is how <a href="../consensus-raft/">consensus</a> works.</li>
+<li>In the <strong>one-way</strong> case A sees a healthy cluster. The other four see A as dead. A will never find out by listening. It can only notice that nobody answers its requests.</li>
+</ul>
+<p>So a heartbeat proves only this: a short time ago, one node could send to another. It does not prove that the sender can receive, that it can reach its disk, or that it does any useful work.</p>
+<h3 id="how-often-does-it-happen">How often does it happen?</h3>
+<p>It depends on your network, so distrust any single number. Kyle Kingsbury and Peter Bailis collected <a href="https://aphyr.com/posts/288-the-network-is-reliable">public reports</a>. In one study of several Microsoft data centers, an average of 40.8 links failed per day, and the typical repair took about five minutes. An HP study of managed company networks found a median duration of 2 hours and 45 minutes for the most serious network incidents.</p>
+<p>A partition also does not need broken equipment. A wrong firewall rule, a full connection table or an expired certificate gives the same result: two healthy machines that cannot talk.</p>
+<h2 id="build-it-slow-or-dead">Build it: slow or dead?</h2>
+<p>Here is the fact that much of this part rests on. <strong>From the outside, a node that is slow and a node that is dead look the same</strong>, for as long as the slowness lasts.</p>
+<p>Try it. Start a Redis server for this experiment:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name sda-pause -p 127.0.0.1:47391:6379 redis:8</code></pre></figure>
+<p>This client sends one command and waits at most five seconds for the reply. Save it as <code>ask.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import sys
+import time
+
+command = sys.argv[1]
+start = time.perf_counter()
+try:
+    address = (&quot;127.0.0.1&quot;, 47391)
+    with socket.create_connection(address, timeout=5) as conn:
+        conn.sendall(command.encode() + b&quot;\r\n&quot;)
+        reply = conn.recv(100).decode().strip()
+        print(&quot;reply:&quot;, reply or &quot;none, connection closed&quot;)
+except OSError as error:
+    print(&quot;no reply:&quot;, type(error).__name__)
+print(f&quot;after {time.perf_counter() - start:.1f} s&quot;)</code></pre></figure>
+<p>Send a command, then freeze the server and send another. <code>docker pause</code> stops all processes in a container without ending them. They do not notice.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python ask.py &quot;INCR likes&quot;
+docker pause sda-pause
+python ask.py &quot;INCR likes&quot;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>reply: :1
+after 0.0 s
+no reply: TimeoutError
+after 5.0 s</code></pre></figure>
+<p>(The colon is how Redis marks a number.) Is the server dead? Your program now has to decide. Suppose it reports &quot;the like was not saved&quot;. Now wake the server:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker unpause sda-pause
+docker exec sda-pause redis-cli GET likes</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>2</code></pre></figure>
+<p>The second <code>INCR</code> was carried out after the client had given up. The bytes had been waiting in the server&#39;s socket buffer. The server was not dead, the work was not lost, and the report was wrong.</p>
+<p>Now stop the server properly and ask once more:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker stop sda-pause
+python ask.py &quot;INCR likes&quot;
+docker rm -f sda-pause</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>no reply: ConnectionRefusedError
+after 2.1 s</code></pre></figure>
+<p>This time there is an answer: nothing is listening. (How long the refusal takes depends on the operating system.) A process that crashes on a <strong>running</strong> machine is the kind case, because the operating system is still there to say so. A machine that loses power, or a cable that is unplugged, says nothing. Then you are back to a timeout.</p>
+<h3 id="why-nodes-go-silent-without-dying">Why nodes go silent without dying</h3>
+<ul>
+<li><strong>Garbage collection.</strong> Languages such as Java and Go find and free unused memory for you. Some collectors stop the whole program for part of that work, usually for milliseconds, and in bad cases for much longer.</li>
+<li><strong>A frozen virtual machine.</strong> The host may suspend it, for example while moving it to other hardware.</li>
+<li><strong>Waiting.</strong> The process may be stuck on a slow disk, or on memory that was moved to disk.</li>
+<li><strong>Overload.</strong> The heartbeat reply waits in the same queue as everything else.</li>
+</ul>
+<p>The frozen node does not know that time has passed. It wakes up in the middle of a line of code and continues, holding decisions that were correct before the pause. If it was the primary, it still believes so. This is why <a href="../replication/#split-brain">replication</a> told you that &quot;the old primary should notice and stop&quot; is not a safe rule.</p>
+<h2 id="failure-detectors">Failure detectors</h2>
+<p>A <strong>failure detector</strong> is the part of a node that keeps a list of other nodes it <em>suspects</em> to have failed. Usually it listens for heartbeats and suspects a node after a period of silence. It is only a local opinion, it can be wrong, and it can be taken back.</p>
+<p>Chandra and Toueg, who <a href="https://www.cs.utexas.edu/~lorenzo/corsi/cs380d/papers/p225-chandra.pdf">introduced the idea</a>, judge a detector by two properties:</p>
+<ul>
+<li><strong>Completeness</strong>: a node that has crashed is eventually suspected.</li>
+<li><strong>Accuracy</strong>: a node that is alive is not suspected.</li>
+</ul>
+<p>Either one is easy alone. Suspect everybody and you are complete. Suspect nobody and you are accurate. The timeout moves you between the two.</p>
+<h3 id="measure-the-trade">Measure the trade</h3>
+<p>This simulation runs for one week. A healthy node sends a heartbeat every second. One in 1,000 is lost. About every ten minutes the node freezes, usually for under a second and sometimes for much longer. Those numbers are invented, and they describe a rather unhealthy node. Save it as <code>detector.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+BEAT = 1.0                      # seconds between heartbeats
+WEEK = 7 * 24 * 3600
+
+def arrivals(seed):
+    &quot;&quot;&quot;When each heartbeat of a healthy node reaches the watcher.&quot;&quot;&quot;
+    rng = random.Random(seed)
+    now, times = 0.0, []
+    while now &lt; WEEK:
+        if rng.random() &lt; 1 / 600:      # about every ten minutes
+            now += 0.5 * rng.paretovariate(1.5)     # a freeze
+        if rng.random() &gt; 0.001:        # one beat in 1,000 is lost
+            times.append(now + rng.expovariate(1 / 0.005))
+        now += BEAT
+    return times
+
+def fixed(times, timeout):
+    &quot;&quot;&quot;Count the times a living node was declared dead.&quot;&quot;&quot;
+    return sum(b - a &gt; timeout for a, b in zip(times, times[1:]))
+
+def doubling(times, timeout):
+    &quot;&quot;&quot;After each mistake, wait twice as long from then on.&quot;&quot;&quot;
+    mistakes = []
+    for a, b in zip(times, times[1:]):
+        if b - a &gt; timeout:
+            mistakes.append(b / 3600)
+            timeout *= 2
+    return mistakes, timeout
+
+times = arrivals(seed=1)
+gaps = [b - a for a, b in zip(times, times[1:])]
+longest = max(gaps)
+print(f&quot;{len(times)} heartbeats, longest silence {longest:.0f} s&quot;)
+print(&quot;timeout   wrong per week   crash noticed after&quot;)
+for timeout in (1.5, 3, 5, 10, 30, 60):
+    wrong = fixed(times, timeout)
+    print(f&quot;{timeout:&gt;5} s {wrong:&gt;12} {timeout - BEAT:&gt;13.1f}&quot;
+          f&quot; to {timeout:.1f} s&quot;)
+mistakes, final = doubling(times, 1.5)
+print(f&quot;doubling from 1.5 s: {len(mistakes)} mistakes, at hours&quot;,
+      &quot;, &quot;.join(f&quot;{hour:.0f}&quot; for hour in mistakes))
+print(f&quot;timeout at the end: {final:.0f} s&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>602332 heartbeats, longest silence 540 s
+timeout   wrong per week   crash noticed after
+  1.5 s         1561           0.5 to 1.5 s
+    3 s          116           2.0 to 3.0 s
+    5 s           38           4.0 to 5.0 s
+   10 s           12           9.0 to 10.0 s
+   30 s            3          29.0 to 30.0 s
+   60 s            2          59.0 to 60.0 s
+doubling from 1.5 s: 6 mistakes, at hours 0, 1, 11, 12, 94, 138
+timeout at the end: 96 s</code></pre></figure>
+<p>How to read it:</p>
+<ul>
+<li>The node never died, so <strong>every</strong> suspicion is a mistake.</li>
+<li>At 1.5 seconds, one lost heartbeat is enough for an accusation: 1,561 false alarms in a week. At 3 seconds, a single loss is forgiven and only freezes remain.</li>
+<li>From 3 to 10 seconds, each step removes many mistakes. After that the progress slows, because the remaining pauses are very long. No setting in the table reaches zero.</li>
+<li>The right column is the price. With a 30-second timeout, a real crash goes unnoticed for 29 to 30 seconds. (The silence is counted from the last heartbeat, which left up to one second before the crash.)</li>
+</ul>
+<p>The last lines use a different idea, described in the same paper: when a suspicion proves wrong, <strong>increase the timeout</strong>. After six mistakes it had learned to wait 96 seconds. If delays have some upper limit, even an unknown one, this method makes a limited number of mistakes and then no more. If they have no limit, it can go on being wrong for ever.</p>
+<h3 id="better-but-never-perfect">Better, but never perfect</h3>
+<ul>
+<li><strong>Use the history.</strong> Instead of a yes or no after a fixed time, a detector can compare the present silence with the usual gaps, and report a level of suspicion that grows. Cassandra uses <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html">a variant of this</a>, called a <strong>phi accrual failure detector</strong>.</li>
+<li><strong>Ask others.</strong> If I cannot reach B, maybe my own link is broken. Redis Sentinel separates the two cases: a server is <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/"><em>subjectively down</em></a> when one watcher gets no valid reply, and <em>objectively down</em> when enough watchers report the same.</li>
+<li><strong>Ask for real work.</strong> A check that reads and writes something small finds nodes that are alive and useless.</li>
+</ul>
+<p>None of these removes the uncertainty. So good designs change the question. Not &quot;how do I find out if B is dead?&quot; but &quot;<strong>how do I stay correct if I am wrong about B?</strong>&quot;</p>
+<h2 id="system-models-say-what-you-assume">System models: say what you assume</h2>
+<p>Is it possible for machines to agree on something, in spite of failures? The honest answer is &quot;under which assumptions?&quot;. A <strong>system model</strong> is a list of those assumptions. An algorithm is proved correct <em>in a model</em>. If your machines behave worse than the model, the proof no longer protects you.</p>
+<p>A model answers three questions.</p>
+<h3 id="1-what-about-time">1. What about time?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Assumes</th>
+<th>Consequence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Synchronous</strong></td>
+<td>Known upper limits on message delay and processing time</td>
+<td>A timeout is proof of a crash</td>
+</tr>
+<tr>
+<td><strong>Asynchronous</strong></td>
+<td>No limits at all; every message to a live node arrives some day</td>
+<td>A timeout proves nothing, and there are no clocks to rely on</td>
+</tr>
+<tr>
+<td><strong>Partially synchronous</strong></td>
+<td>Limits exist, but you do not know them, or they hold only from some unknown moment on</td>
+<td>A timeout is a guess that becomes reliable in calm periods</td>
+</tr>
+</tbody></table></div>
+<p>Ordinary networks and servers are not synchronous. A packet can wait in a queue, and a process can be frozen.</p>
+<p>The asynchronous model is the most careful. What is proved there holds everywhere. But it is so careful that some useful things are <em>provably impossible</em> in it, as you will see with <a href="../consensus-raft/">consensus</a>.</p>
+<p>The partially synchronous model, <a href="https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf">defined in 1988 by Dwork, Lynch and Stockmeyer</a>, describes real life best: usually quick, sometimes terrible, and later quick again. Most practical agreement algorithms are <a href="https://groups.csail.mit.edu/tds/papers/Gilbert/Brewer2.pdf">designed for it</a>.</p>
+<p>One warning about names. &quot;Synchronous&quot; here is about <em>known time limits</em>. In <a href="../replication/#synchronous-or-asynchronous">synchronous replication</a> it only means that the primary waits for a reply. That kind of replication runs on networks that are not synchronous at all.</p>
+<h3 id="2-how-do-nodes-fail">2. How do nodes fail?</h3>
+<p>From mild to nasty:</p>
+<ul>
+<li><strong>Crash-stop</strong> (also called <em>fail-stop</em>). A node works correctly until it stops, and never returns.</li>
+<li><strong>Crash-recovery.</strong> A node may stop and come back later. What was on disk is still there; what was only in memory is gone. This is how a real server behaves after a restart. A node that forgets something it promised is dangerous, so such algorithms write their promises to disk <em>before</em> they answer.</li>
+<li><strong>Omission.</strong> A node runs, but some of its messages are not sent or not received. Full buffers and broken links look like this.</li>
+<li><strong>Byzantine.</strong> A node may do anything: send wrong data, tell A one thing and B another, or be controlled by an attacker.</li>
+</ul>
+<p>The nasty kinds need more nodes. In the partially synchronous model, <a href="https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf">the same 1988 paper</a> shows that agreement in spite of <em>t</em> faulty nodes needs at least <strong>2t + 1</strong> nodes if they crash, and <strong>3t + 1</strong> if they are Byzantine.</p>
+<p>Here is the idea. A node can never wait for all <em>n</em> answers, because <em>t</em> may never come. So it must decide after <em>n − t</em>.</p>
+<ul>
+<li>With <strong>crashes</strong>, any two such groups must share a node, or two groups could decide different things without knowing of each other. Two groups of <em>n − t</em> must share one when 2(n − t) is greater than <em>n</em>, which means <em>n</em> is greater than 2t. For t = 1, that is three nodes.</li>
+<li>With <strong>liars</strong>, sharing one node is not enough, because that node may be a liar who told each group something else. The groups must share more than <em>t</em> nodes, so that at least one of them is honest. That gives <em>n</em> greater than 3t. For t = 1, four nodes.</li>
+</ul>
+<p>Inside one company, most systems assume crash-recovery and lost messages, and not Byzantine nodes. That is a choice, not a law of nature. Faulty memory or a software bug can make an honest server send nonsense, so checksums are used to turn wrong data into <em>missing</em> data, which is a milder fault. When the nodes belong to people who do not trust each other, as in a public blockchain, Byzantine faults have to be in the model.</p>
+<h3 id="3-what-do-the-links-do">3. What do the links do?</h3>
+<p>A link may lose, delay, duplicate or reorder messages. If you resend until you get a confirmation, and the link does not lose everything for ever, you can build a link that delivers <em>eventually</em>. <a href="../tcp-udp/">TCP</a> does this <strong>inside one connection</strong>. When the connection breaks, you are back to not knowing. And two messages sent on two connections can arrive in either order.</p>
+<p>A partition, in this language, is a long period in which some links lose everything.</p>
+<h2 id="safety-and-liveness">Safety and liveness</h2>
+<p>How do you say precisely what an algorithm promises? Every promise is one of two kinds, or a mix of them.</p>
+<ul>
+<li><strong>Safety</strong>: something bad never happens. &quot;There are never two primaries.&quot; &quot;A confirmed payment is never lost.&quot;</li>
+<li><strong>Liveness</strong>: something good eventually happens. &quot;Some node becomes primary in the end.&quot; &quot;Every request gets an answer.&quot;</li>
+</ul>
+<p>A test to tell them apart: could you catch the violation at one moment in time? If you see two primaries at 10:42, safety is broken, and nothing later can repair that. If there is no primary at 10:42, liveness is not broken, because one may still appear at 10:43.</p>
+<p>You can always keep one by giving up the other. A database that is switched off never returns a wrong answer: perfect safety, no liveness. A database that answers every question with 0 has the opposite problem. The engineering is in having both, and in saying what is lost, and when.</p>
+<p>This gives a rule that you will use for the rest of the course:</p>
+<blockquote>
+<p><strong>Use time for liveness, never for safety.</strong> A timeout may decide <em>when to try</em> something. It must not be the reason why something is <em>correct</em>.</p>
+</blockquote>
+<p>Compare two failover rules:</p>
+<ul>
+<li>&quot;If the primary is silent for 10 seconds, it is dead, so the replica takes over.&quot; Correctness depends on the timeout being right. One 15-second freeze gives two primaries.</li>
+<li>&quot;If the primary is silent for 10 seconds, the replica <em>asks a majority</em> for permission. The majority from then on refuses the old primary.&quot; The timeout only starts the process. If it was wrong, you lose some seconds of work, and there is still at most one primary whose writes are accepted.</li>
+</ul>
+<p>The first is safe only in a synchronous model. The second is safe in any timing model, and needs calm periods only to make progress.</p>
+<h2 id="worked-example-choosing-a-failover-timeout">Worked example: choosing a failover timeout</h2>
+<p>A team runs a primary database with a replica on nodes like the one in <code>detector.py</code>. A failover costs 30 seconds during which writes fail, whether it was needed or not. The primary really crashes about twice a year. Which timeout should they use?</p>
+<p><strong>Cost of real crashes.</strong> Each costs the timeout plus the 30 seconds. With 10 seconds: 2 × (10 + 30) = 80 seconds a year.</p>
+<p><strong>Cost of false alarms.</strong> The table says 12 a week at 10 seconds. That is 12 × 52 × 30 = 18,720 seconds a year, or 5.2 hours.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Timeout</th>
+<th>Real crashes, per year</th>
+<th>False alarms, per year</th>
+<th>Total</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>5 s</td>
+<td>70 s</td>
+<td>59,280 s</td>
+<td>16.5 hours</td>
+</tr>
+<tr>
+<td>10 s</td>
+<td>80 s</td>
+<td>18,720 s</td>
+<td>5.2 hours</td>
+</tr>
+<tr>
+<td>30 s</td>
+<td>120 s</td>
+<td>4,680 s</td>
+<td>1.3 hours</td>
+</tr>
+<tr>
+<td>60 s</td>
+<td>180 s</td>
+<td>3,120 s</td>
+<td>55 minutes</td>
+</tr>
+</tbody></table></div>
+<p>(These are example numbers from a simulated week, so treat the pattern as the result, not the digits.)</p>
+<p><strong>What it shows.</strong> False alarms dominate at every setting. A &quot;faster&quot; failover would make the service <em>less</em> available. Even at 60 seconds, most of the lost time comes from failing over away from a healthy node.</p>
+<p><strong>So the timeout is not the thing to improve.</strong> The node freezes 1,000 times a week. Find out why, and fix that first. If the pauses rarely passed 2 seconds, a 5-second timeout would be fine.</p>
+<p><strong>And what the table does not show:</strong> each false alarm is also a chance of split brain. If the failover is not protected by <a href="../replication/#split-brain">fencing</a>, the cost of a mistake is not 30 seconds. It is lost data.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>One way</th>
+<th>The other way</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Failure timeout</td>
+<td>Short: crashes are noticed fast, healthy nodes are accused</td>
+<td>Long: few false alarms, longer outages after a real crash</td>
+</tr>
+<tr>
+<td>Timing model</td>
+<td>Asynchronous: holds on any network, some problems are unsolvable</td>
+<td>Synchronous: simpler and stronger, wrong on ordinary networks</td>
+</tr>
+<tr>
+<td>Fault model</td>
+<td>Crash-recovery: fewer nodes, simple; a lying node breaks it</td>
+<td>Byzantine: survives liars; more nodes and messages</td>
+</tr>
+<tr>
+<td>Who decides that a node is down</td>
+<td>One watcher: quick; confuses its own broken link with a dead node</td>
+<td>Several watchers: better evidence; slower, and they may not reach each other</td>
+</tr>
+<tr>
+<td>Reaction to a suspicion</td>
+<td>Automatic: works at 3 a.m., and can also do damage at 3 a.m.</td>
+<td>A human confirms: slower, avoids some disasters</td>
+</tr>
+</tbody></table></div>
+<p>The first trade-off is whether you need more than one node. Every problem in this chapter appears with the second machine.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>GitHub, 2018.</strong> During the 43 seconds, the tool that manages the MySQL primaries did what it was designed to do. Its nodes on the majority side agreed, through consensus, to move the primaries to the other coast. But the old primaries held a few seconds of writes that had not been replicated, and the applications could not work well with a primary across the country. The team chose to repair the data completely before restoring speed. Among the changes they announced was <a href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/">preventing the promotion of primaries across regions</a>. The agreement protocol worked. What it had been told to do was the mistake.</p>
+<p><strong>Cloudflare, 2020.</strong> A network switch failed only partly, <a href="https://blog.cloudflare.com/a-byzantine-failure-in-the-real-world/">for six minutes</a>. In a three-node etcd cluster, which many systems use to store cluster decisions, node 1 could not reach the leader, node 3, while node 2 could reach both. This is the partial partition drawn above. Node 1 kept starting elections, and the cluster could not accept writes. Two databases then promoted new primaries although the old ones were healthy, and the effects lasted for more than six hours. The article is titled &quot;A Byzantine failure in the real world&quot;. A postscript adds that, as others pointed out, <em>omission fault</em> is the better name: messages were lost, and no node lied. The word matters, because omission faults can be handled without the expensive Byzantine algorithms.</p>
+<p><strong>Kubernetes</strong> does not treat silence as death. If a node stops reporting for <a href="https://kubernetes.io/docs/reference/command-line-tools-reference/kube-controller-manager/">50 seconds by default</a>, it is marked as <code>Unknown</code>, which is an honest word. Only after <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">a further five minutes</a> does the system begin to move its work elsewhere.</p>
+<p><strong>etcd</strong> makes the opposite choice for its leader: a heartbeat every <a href="https://etcd.io/docs/v3.7/tuning/">100 ms and an election timeout of 1,000 ms</a> by default. It can afford to be quick because a wrong suspicion costs it only a short election. Its correctness does not depend on the timeout. The same page advises at least ten times the round-trip time, so these defaults are too short for a cluster spread over continents.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Believing the network is reliable.</strong> This is the first of the <a href="https://nighthacks.com/jag/res/Fallacies.html">eight fallacies of distributed computing</a>, a list by Peter Deutsch of assumptions that everyone makes at first.</p>
+<p><strong>Reading a timeout as a death certificate.</strong> It says that <em>you</em> did not hear anything. Your own link may be the broken one, or your own process may have been frozen.</p>
+<p><strong>Testing only with clean crashes.</strong> Killing a process is the easiest failure to handle. Also pause it, cut one link and not the other, and drop messages in one direction.</p>
+<p><strong>Thinking that partitions happen only between data centers.</strong> One bad cable, switch or firewall rule can separate two machines in the same rack.</p>
+<p><strong>Quoting a guarantee without its model.</strong> &quot;This algorithm tolerates two failures&quot; means two <em>crashes</em>, of <em>five</em> nodes, with disks that keep what they were told. Ask for the small print.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-three-silent-nodes">1. Three silent nodes</h3>
+<p>Node A has received nothing from B for 20 seconds. List four different situations that explain it. For each, say whether B is processing requests from other clients.</p>
+<details><summary>Solution</summary><ul>
+<li>B&#39;s machine has lost power. It serves nobody.</li>
+<li>B is frozen, for example by a long garbage collection. It serves nobody now, and will continue later with old beliefs.</li>
+<li>The link between A and B is broken in both directions. B may be serving everyone else.</li>
+<li>Only the direction from B to A is broken. B even receives A&#39;s messages, acts on them, and its replies are lost.</li>
+<li>A itself was frozen for 20 seconds, and the heartbeats are waiting in its own buffer. B is fine.</li>
+</ul>
+<p>The last is easy to forget. A detector should process waiting messages before it accuses anyone.</p>
+</details><h3 id="2-safety-or-liveness">2. Safety or liveness?</h3>
+<p>Sort these: (a) no two users get the same username; (b) every message is delivered some day; (c) a read never returns data that was never written; (d) after a partition ends, all replicas become equal; (e) every request is answered within 200 ms.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) Safety. Two users with one name at any moment is a violation.</li>
+<li>(b) Liveness. At no moment can you say that it is broken for good.</li>
+<li>(c) Safety.</li>
+<li>(d) Liveness: &quot;become equal&quot; some day, with no limit.</li>
+<li>(e) Safety, which surprises people. With a fixed limit, you <em>can</em> point to the moment of violation: 200 ms passed and there was no answer. A promise with a deadline can only be kept in a system with known time limits. That is why theory speaks of &quot;eventually&quot;.</li>
+</ul>
+</details><h3 id="3-change-the-detector">3. Change the detector</h3>
+<p>In <code>detector.py</code>, a heartbeat every second means that a timeout must be well over one second. Set <code>BEAT = 0.2</code> and try timeouts of 0.5, 1 and 3 seconds. Before running it, predict: does a faster heartbeat reduce the mistakes at 3 seconds? What does it cost?</p>
+<details><summary>Solution</summary><p>Remember that the freezes are decided per heartbeat. To keep them about ten minutes apart, change <code>1 / 600</code> to <code>1 / 3000</code>.</p>
+<p>At 3 seconds the mistakes fall only from 116 to 78. Long freezes cause them, and a frozen node sends nothing at any rate. (The small gain comes from the shorter wait for the first heartbeat after the freeze.) What improves is resistance to <strong>loss</strong>: at a timeout of 0.5 seconds, two heartbeats in a row must go missing before an accusation. But at 0.5 seconds the program counts 1,039 mistakes, because here every freeze lasts at least half a second.</p>
+<p>The cost is five times as many messages. If every node of 100 watches every other, that is 100 × 99 × 5 = 49,500 messages per second. Large clusters avoid this by passing on what they heard, which is called gossip, and is part of <a href="../quorums/">quorums</a>.</p>
+</details><h3 id="4-break-the-majority-rule">4. Break the majority rule</h3>
+<p>Five nodes use this rule: &quot;If I hear at least three nodes including myself, and I do not hear the primary, I become the primary.&quot; Find a partition, with no crash, that gives two primaries. Then repair the rule.</p>
+<details><summary>Solution</summary><p>Let E be the primary, and let the links E–A and E–B be broken. A hears A, B, C, D and does not hear E. So does B. Both become primary, and E still is one: three primaries, and no node has crashed. This is the partial case from <code>views.py</code>.</p>
+<p>The rule counts who is <em>audible</em>. It must count who <em>agrees</em>. Repair: a candidate asks for votes, each node votes for at most one candidate per round, and the winner needs three votes. A and B cannot both get three of five. Rounds are numbered, and nodes that voted in round 8 refuse orders from the primary of round 7, so E&#39;s writes no longer reach a majority. You have just sketched the election of <a href="../consensus-raft/">Raft</a>.</p>
+</details><h3 id="5-find-the-assumption">5. Find the assumption</h3>
+<p>A colleague writes a scheduler for a nightly payment job. Two servers can run it. &quot;Server 2 checks at 02:10 whether server 1 has written <em>done</em> to the shared database. If not, server 1 must be dead, and server 2 runs the job. The job takes at most 5 minutes.&quot; State the hidden timing model, give a failure, and propose a better design.</p>
+<details><summary>Solution</summary><p>It assumes a <strong>synchronous</strong> system: a known upper limit of 10 minutes for &quot;start, run, write done&quot;. </p>
+<p>Failure: server 1 starts at 02:00, freezes or waits on a slow bank service, and is still running at 02:10. Server 2 starts the job. Both send payments. Another: server 1 sends all payments and cannot reach the database to write <em>done</em>.</p>
+<p>Better: let the time decide only <em>when to try</em>, and make a double run harmless. Give each payment an <a href="../connections-timeouts/#idempotency-keys">idempotency key</a> derived from the invoice and the date, and record each payment as pending before sending it. Then a second run finds what was done. A lock with a time limit seems to solve it too, but a frozen holder does not know that its time has passed. <a href="../coordination-locks/">Coordination and locks</a> deals with that problem.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>distributed system</strong> is a set of nodes that cooperate only by <strong>messages</strong>, that <strong>fail separately</strong>, and that share <strong>no clock</strong>.</li>
+<li><strong>Partial failure</strong> leaves the working nodes unsure of what is broken. A request can have an unknown outcome, and no fixed number of confirmations removes the last doubt.</li>
+<li><strong>Partitions</strong> can be complete, partial or one-way. During one, nodes hold different views, and each view fits the messages that node received.</li>
+<li>A <strong>timeout</strong> cannot tell slow from dead. A <strong>failure detector</strong> has opinions, and the timeout trades quick detection against false alarms.</li>
+<li>A <strong>system model</strong> states the assumptions about time (synchronous, partially synchronous, asynchronous), faults (crash-stop, crash-recovery, omission, Byzantine) and links. Real systems are best described as partially synchronous with crash-recovery.</li>
+<li><strong>Safety</strong> says that nothing bad happens, <strong>liveness</strong> that something good eventually does. Use time for liveness, never for safety.</li>
+</ul>
+<p>You now know what the machines cannot know about each other. The next question is what the <em>user</em> sees because of it. If two replicas hold different values for a moment, which answers may a read return, and which would be a broken promise? &quot;Consistent&quot; turns out to be not one promise but a whole family, and choosing among them is the subject of <a href="../consistency-models/">consistency models</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can name the three properties that make a system distributed and give a problem each one causes</li><li>I can list what may have happened when a request gets no reply</li><li>I can draw a partial and a one-way partition and say what each node believes</li><li>I can explain why a timeout is not proof of a crash, using the paused server</li><li>I can choose a failure timeout by comparing the cost of false alarms and slow detection</li><li>I can state the timing model, fault model and link assumptions of a design</li><li>I can tell safety from liveness, and explain why time should only serve liveness</li><li>I ran the three programs and can explain each line of their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-party-planned-by-text-message">A party planned by text message</a></li><li><a href="#what-makes-a-system-distributed">What makes a system distributed</a></li><li><a href="#partial-failure">Partial failure</a></li><li><a href="#network-partitions">Network partitions</a></li><li><a href="#build-it-slow-or-dead">Build it: slow or dead?</a></li><li><a href="#failure-detectors">Failure detectors</a></li><li><a href="#system-models-say-what-you-assume">System models: say what you assume</a></li><li><a href="#safety-and-liveness">Safety and liveness</a></li><li><a href="#worked-example-choosing-a-failover-timeout">Worked example: choosing a failover timeout</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

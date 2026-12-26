@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search Infrastructure and Indexing · System Design Academy</title>
+<meta name="description" content="Search infrastructure, Search indexing, inverted index and ranking, geospatial indexes. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Search Infrastructure and Indexing">
+<meta property="og:description" content="Search infrastructure, Search indexing, inverted index and ranking, geospatial indexes. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/search/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/search/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Search Infrastructure and Indexing","learningResourceType":"Chapter","teaches":["Search infrastructure","Search indexing","inverted index and ranking","geospatial indexes"],"url":"https://sanoy24.github.io/system-design-academy-site/search/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="search"><article class="page"><header class="ch-head"><p class="ch-part">Part 10: Advanced Distributed Systems</p><h1><span class="num">10.7</span> Search Infrastructure and Indexing</h1><p class="ch-meta"><span>Builds on <a href="../storage-engines/">Storage Engines: Pages, Logs and Trees</a>, <a href="../kafka/">Event Streaming and Apache Kafka</a>, <a href="../partitioning-sharding/">Partitioning and Sharding</a></span></p></header>
+<div class="prose"><p>A shop has a search box. A customer types <code>running shoes</code> and the database runs <code>WHERE title LIKE &#39;%running shoes%&#39;</code>. It reads every row, because an ordinary index is sorted by the start of the text and the pattern has no fixed start. It misses &quot;Shoes for running&quot;, because the words are in another order. It misses &quot;run&quot;, because the letters differ. And the rows it does find come back in no useful order.</p>
+<p>All four problems have the same cause. The database is comparing characters, and the customer is asking about <strong>words and meaning</strong>. A search system changes what is stored, so that finding words is fast and ordering results by usefulness is possible. It also adds a second copy of your data, which must be kept correct.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Trace a piece of text through analysis into an inverted index, and answer word and phrase queries from it.</li>
+<li>Calculate a BM25 score and explain why it ranks differently from TF-IDF.</li>
+<li>Explain segments, refresh, merge and deletes, and why a new document is not searchable at once.</li>
+<li>Describe how a sharded search works, and what deep paging and per-shard statistics cost.</li>
+<li>Keep a search index in step with a database, and rebuild it without downtime.</li>
+<li>Choose a spatial index, and say what approximate vector search gives up.</li>
+</ul>
+<p>You need <a href="../storage-engines/">storage engines</a>, <a href="../kafka/">Kafka</a> and <a href="../partitioning-sharding/">partitioning and sharding</a>.</p>
+<h2 id="the-index-at-the-back-of-a-book">The index at the back of a book</h2>
+<p>To find every page of a cookery book that mentions saffron, you turn to the back and read off <code>12, 48, 201</code>. Someone did the reading once, so that every later lookup is short. For saffron <strong>and</strong> rice, you walk the two lists together and keep the numbers on both.</p>
+<p>The comparison is weak in two ways. A search index changes all day, and a search engine must decide which page is <strong>most useful</strong> and put it first.</p>
+<h2 id="analysis-turning-text-into-terms">Analysis: turning text into terms</h2>
+<p>Before anything is indexed, the text goes through <strong>analysis</strong>: a fixed pipeline that turns it into a list of <strong>terms</strong>, the exact strings the index stores.</p>
+<ol>
+<li><strong>Tokenise.</strong> Split the text into <strong>tokens</strong>, roughly words. Splitting on spaces is not enough: think of <code>e-mail</code>, <code>C++</code>, or Chinese and Japanese, which do not put spaces between words.</li>
+<li><strong>Normalise.</strong> Lower-case the tokens, and often fold accents so that <code>café</code> and <code>cafe</code> match.</li>
+<li><strong>Drop stop words</strong> (optional). <strong>Stop words</strong> are very common words such as &quot;the&quot; and &quot;of&quot;. Dropping them makes the index smaller, and makes it impossible to search for <code>to be or not to be</code>. Elasticsearch&#39;s standard analyzer <a href="https://www.elastic.co/docs/reference/text-analysis/analysis-standard-analyzer">removes none unless you configure it</a>.</li>
+<li><strong>Stem.</strong> A <strong>stemmer</strong> cuts word endings so that &quot;shoes&quot; and &quot;shoe&quot; become one term. A stem need not be a real word. Stemmers are rules, so they make mistakes: they can join words that should stay apart, and miss forms such as &quot;ran&quot;.</li>
+</ol>
+<p>The one rule that matters most: <strong>the query must be analysed the same way as the documents.</strong> Otherwise a search for &quot;shoes&quot; looks up a term that was never stored. Analysis is chosen per field and per language, a product code should not be stemmed at all, and changing the analyzer means indexing every document again.</p>
+<h2 id="the-inverted-index">The inverted index</h2>
+<p>A table maps a document to its words. An <strong>inverted index</strong> maps each term to the documents that contain it. That list is the term&#39;s <strong>postings list</strong>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Postings: document (positions)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>leather</code></td>
+<td>3 (0)</td>
+</tr>
+<tr>
+<td><code>shoe</code></td>
+<td>1 (1), 3 (1), 4 (3, 6), 5 (0)</td>
+</tr>
+<tr>
+<td><code>trail</code></td>
+<td>1 (3), 2 (0), 5 (13)</td>
+</tr>
+</tbody></table></div>
+<p>Each posting holds the document number, how often the term occurs there, and often the <strong>positions</strong>, counted in words. The terms themselves live in a sorted <strong>term dictionary</strong>, so one can be found without reading the others.</p>
+<h3 id="and-is-a-merge">AND is a merge</h3>
+<p>To answer <code>trail AND shoe</code>, take the two postings lists, both sorted by document number, and walk them together. Compare the two heads. If they are equal, that document matches: advance both. Otherwise advance the smaller one, since it cannot appear later in the other list. <code>OR</code> keeps everything seen, and <code>NOT</code> removes what the second list holds.</p>
+<p>The work grows with the length of the lists, not with the size of the collection. But a common word has a very long list. If the other word is rare, walking millions of entries to find a thousand is wasteful. So postings are stored in <strong>blocks</strong> with <strong>skip data</strong>: the last document number of each block, and sometimes of groups of blocks. A reader looking for document 8,000,000 can jump over every block that ends before it.</p>
+<h3 id="compression-by-gaps">Compression by gaps</h3>
+<p>A sorted list of document numbers can be stored as the differences between neighbours, called <strong>gaps</strong> or <strong>deltas</strong>. <code>1000007, 1000009, 1000018</code> becomes <code>1000007, 2, 9</code>. Common terms have small gaps, and small numbers fit in few bytes. A simple code is <strong>varint</strong>: 7 bits of the number per byte, with the eighth bit saying that more follow.</p>
+<p>Lucene, the library inside Elasticsearch and OpenSearch, stores <a href="https://lucene.apache.org/core/9_12_0/core/org/apache/lucene/codecs/lucene912/Lucene912PostingsFormat.html">document gaps in bit-packed blocks of 128</a>, where one bit width fits the largest gap in the block, with leftovers in varint form and skip data between blocks. Formats change between Lucene versions.</p>
+<h3 id="phrase-queries-need-positions">Phrase queries need positions</h3>
+<p><code>&quot;trail running&quot;</code> must not match &quot;trail map of the running club&quot;. The engine first finds documents with both terms, then checks positions: is there a position <em>p</em> where <code>trail</code> is at <em>p</em> and <code>run</code> is at <em>p</em> + 1? This is why positions are stored, and why phrase queries cost more than plain AND. Removing a stop word must leave its position empty, or &quot;map of running&quot; and &quot;map running&quot; would look the same.</p>
+<h2 id="ranking-which-match-is-best">Ranking: which match is best</h2>
+<p>A query may match a million documents. The customer reads ten. Each match therefore gets a <strong>score</strong>.</p>
+<h3 id="tf-idf">TF-IDF</h3>
+<p>Two intuitions come first. A document that uses a query word often is probably more about it: that is <strong>term frequency</strong> (TF). A word that appears in few documents tells you more than a word that appears in most: that is <strong>inverse document frequency</strong> (IDF). The classic score multiplies them and adds over the query terms: <code>tf × log(N / df)</code>, where <code>N</code> is the number of documents and <code>df</code>, the <strong>document frequency</strong>, is how many contain the term.</p>
+<p>It has two faults. Ten occurrences score ten times as much as one, although the tenth adds little evidence, so stuffing a page with a word pays. And a long document collects more occurrences just by being long.</p>
+<h3 id="bm25">BM25</h3>
+<p><strong>BM25</strong> repairs both. It is the default ranking function in Lucene. For one term:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>idf    = ln(1 + (N - df + 0.5) / (df + 0.5))
+norm   = k1 × (1 - b + b × doc_length / average_length)
+score  = idf × tf / (tf + norm)</code></pre></figure>
+<p>The document&#39;s score is the sum over the query terms. Lucene documents <a href="https://lucene.apache.org/core/9_12_0/core/org/apache/lucene/search/similarities/BM25Similarity.html">this IDF formula and the defaults <code>k1 = 1.2</code> and <code>b = 0.75</code></a>. Many textbooks also multiply by <code>(k1 + 1)</code>. Lucene 8 kept that older form in a separate, <a href="https://lucene.apache.org/core/8_6_0/misc/org/apache/lucene/search/similarity/LegacyBM25Similarity.html">deprecated class</a>. The factor is the same for every term, so it does not change the order of plain text scores, only their size.</p>
+<ul>
+<li><p><strong><code>k1</code> controls saturation.</strong> With a document of average length, <code>tf / (tf + 1.2)</code> is 0.45 for one occurrence, 0.63 for two, 0.81 for five and 0.94 for twenty. The score rises fast and then flattens. A higher <code>k1</code> flattens later.</p>
+</li>
+<li><p><strong><code>b</code> controls the length penalty.</strong> At <code>b = 0</code> length is ignored. At <code>b = 1</code> the penalty is in full proportion to length. With one occurrence and an average length of 5.17 terms, a 2-term document gets 0.61 of the maximum and a 14-term document gets 0.27.</p>
+</li>
+</ul>
+<p>A score is not a probability. It only orders the results of one query, so do not compare scores across queries or set one fixed cut-off.</p>
+<p>Text score is rarely the whole ranking. Shops mix in popularity, stock or location, and a more expensive <strong>reranking</strong> step may reorder the best few hundred.</p>
+<h2 id="how-the-index-changes-segments">How the index changes: segments</h2>
+<p>A postings list is compact because it is sorted and packed. Inserting into the middle of one would mean rewriting it. So search engines do what <a href="../storage-engines/">LSM trees</a> do: <strong>never change a file, write new ones</strong>.</p>
+<p>A <strong>segment</strong> is a small, complete, immutable inverted index over a batch of documents.</p>
+<ol>
+<li>A new document goes into an in-memory buffer, where searches cannot see it, and the operation is recorded in a log.</li>
+<li>A <strong>refresh</strong> turns the buffer into a new segment and opens it for searching. The segment may still be only in the operating system&#39;s cache, not on disk.</li>
+<li>A search asks every segment and combines the answers.</li>
+<li>A <strong>delete</strong> cannot remove anything from a segment. It marks the document as deleted, and searches filter it out.</li>
+<li>An <strong>update</strong> is a delete of the old version and an add of the new one.</li>
+<li>A <strong>merge</strong> combines small segments into a larger one, leaving deleted documents out. Only now is the space free.</li>
+</ol>
+<p>This gives <strong>near-real-time</strong> search: a document becomes visible after a short delay. Three words are often confused:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>What it does</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Refresh</td>
+<td>Makes recent changes searchable</td>
+<td>Visibility</td>
+</tr>
+<tr>
+<td>Translog fsync</td>
+<td>Forces the log of operations to disk</td>
+<td>Durability</td>
+</tr>
+<tr>
+<td>Flush</td>
+<td>A Lucene commit; starts a new translog</td>
+<td>Shorter recovery</td>
+</tr>
+</tbody></table></div>
+<p>In Elasticsearch, a write is protected by the <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/translog">translog, which is fsynced before the request is acknowledged under the default <code>request</code> durability</a>. So a document can be safe on disk and not yet searchable, and refreshing more often makes nothing safer.</p>
+<p>The refresh interval has a detail that surprises people. The documented default is <code>1s</code> (<code>5s</code> on Elastic&#39;s Serverless offering), but <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/index-modules">if you have not set it explicitly, a shard with no search traffic for 30 seconds stops refreshing in the background</a>. The next search to reach it triggers the pending refresh. Setting the value explicitly turns this behaviour off. During a large load, refreshing rarely or not at all saves work: every refresh creates a small segment that must later be merged.</p>
+<p>Deleted documents have one more effect. Until a merge, Lucene&#39;s document frequency <a href="https://lucene.apache.org/core/9_12_0/core/org/apache/lucene/index/IndexReader.html">still counts them</a>, so scores on a heavily updated index shift a little as merges happen.</p>
+<h2 id="searching-many-shards">Searching many shards</h2>
+<p>One machine holds only so much. A large index is split into <strong>shards</strong>, each a complete inverted index over part of the documents, with <a href="../replication/">replicas</a> for more read capacity and safety. Splitting <strong>by document</strong> is the usual choice: every shard can answer any query for its own documents, but every query must ask every shard. That is <a href="../partitioning-sharding/">scatter-gather</a>.</p>
+<p>In Elasticsearch the usual search runs in two phases, called <strong>query then fetch</strong>.</p>
+<ol>
+<li>The coordinator sends the query to one copy of every shard.</li>
+<li>Each shard returns only <strong>ids and scores</strong> of its own best results, not the documents.</li>
+<li>The coordinator merges the lists and picks the winners.</li>
+<li>It fetches the full documents for the winners alone.</li>
+</ol>
+<p>The response is only as fast as the slowest shard, which is <a href="../partitioning-sharding/">tail latency amplification</a>. If a shard fails or times out, the engine must choose between an error and a partial result that looks complete. Decide which your product can accept, and check the response for failed shards.</p>
+<h3 id="deep-paging">Deep paging</h3>
+<p>For page 1,000 with 10 results a page, no shard knows which of its documents are the global numbers 9,991 to 10,000. Each must produce its own best 10,000, and the coordinator must merge all of them to throw almost all away. Elasticsearch therefore <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/index-modules">limits <code>from + size</code> to 10,000 by default</a>.</p>
+<p>The better way is a cursor. <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/paginate-search-results"><code>search_after</code> sends the sort values of the last hit, and a <strong>point in time</strong> keeps the view steady between pages</a>. Each shard then returns only the next 10 after that position. You give up jumping straight to page 700, which users rarely need. This is <a href="../rest-apis/">cursor pagination</a> again.</p>
+<h3 id="each-shard-has-its-own-statistics">Each shard has its own statistics</h3>
+<p>IDF depends on how rare a word is. By default Elasticsearch <a href="https://www.elastic.co/blog/practical-bm25-part-1-how-shards-affect-relevance-scoring-in-elasticsearch">calculates scores per shard</a>, from that shard&#39;s own counts. If documents are spread evenly by a hash, the counts are alike and the error is small. It grows with tiny indexes, or when you route documents so that each shard holds a different kind. The search type <code>dfs_query_then_fetch</code> first gathers term statistics from all shards, at the price of an extra round trip.</p>
+<h2 id="feeding-the-index-from-the-database">Feeding the index from the database</h2>
+<p>The search index is a <strong>derived copy</strong>, a <a href="../event-sourcing-cqrs/">projection</a>. The database stays the source of truth. The copy must be fed.</p>
+<p>Writing to the database and then to the search engine from the application is a <a href="../outbox-sagas/#the-dual-write">dual write</a>: a crash between the two leaves them different for ever. Send the changes through a <a href="../outbox-sagas/">transactional outbox or change data capture</a> instead, usually by way of a log such as Kafka, which the indexer reads.</p>
+<p>An <strong>indexer</strong> reads the changes in order, builds each search document, often by joining several tables, and writes it. It saves its position only after the write, so after a crash it repeats work and does not lose it.</p>
+<p>That means <a href="../delivery-idempotency/">at-least-once delivery</a>, so writes must be safe to repeat and safe to arrive late:</p>
+<ul>
+<li>Use the database&#39;s key as the document id, so a repeat overwrites and does not duplicate.</li>
+<li>Send a version that grows with each change. With Elasticsearch&#39;s <code>version_type=external</code>, a write <a href="https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-index">succeeds only if its version is greater than the stored one</a>.</li>
+<li>Treat deletes with care. A delayed older update can bring a deleted document back once the engine has forgotten the version of the deletion. Elasticsearch remembers it for <a href="https://www.elastic.co/docs/reference/elasticsearch/index-settings/index-modules"><code>index.gc_deletes</code>, 60 seconds by default</a>. If your delays can be longer, keep a &quot;deleted&quot; marker as an ordinary document and filter it out in queries.</li>
+</ul>
+<h3 id="rebuilding-behind-an-alias">Rebuilding behind an alias</h3>
+<p>A new analyzer or a new field needs every document indexed again. An <strong>alias</strong> is a name that points to an index and can be moved.</p>
+<ol>
+<li>Create <code>products_v2</code> with the new settings.</li>
+<li>Note the current position in the change log, and send changes from there to both <code>v1</code> and <code>v2</code>, with version checks.</li>
+<li>Copy all rows into <code>v2</code>. A slow copy cannot overwrite a newer change, because its version is lower. A delete during a long copy needs its marker kept, or <code>gc_deletes</code> raised on <code>v2</code>, or the old row returns.</li>
+<li>Compare the two: counts, a sample of documents, and the results of common queries.</li>
+<li>Move the alias from <code>v1</code> to <code>v2</code> in one operation. Keep <code>v1</code> until you trust <code>v2</code>.</li>
+</ol>
+<p>The application only ever uses the alias. Also run a periodic <a href="../cross-service-consistency/">reconciliation</a> against the database: pipelines drop things, and nobody notices a product that is merely missing from search.</p>
+<h2 id="measuring-quality-precision-and-recall">Measuring quality: precision and recall</h2>
+<p><strong>Precision</strong> is the share of returned results that are relevant. <strong>Recall</strong> is the share of all relevant documents that were returned. If 8 of the 10 results are relevant and the collection holds 40 relevant documents, precision is 0.8 and recall is 8 / 40 = 0.2.</p>
+<p>They pull against each other: stemming and synonyms raise recall and can lower precision. To measure either you need <strong>judgements</strong>, real queries with documents marked relevant or not. Run that set before each ranking change.</p>
+<h2 id="places-on-a-map">Places on a map</h2>
+<p>&quot;Cafés within 500 m&quot; is a search in two dimensions. A B-tree sorted by latitude narrows one of them and leaves a strip around the whole planet.</p>
+<p>A <strong>geohash</strong> turns two numbers into one string. It halves the range of longitude, then of latitude, in turn, and writes a bit for which half the point is in. <a href="https://en.wikipedia.org/wiki/Geohash">Five bits make one letter</a>. Each extra letter shrinks the cell, so a shared prefix means a shared cell, and an ordinary sorted index can find everything with that prefix.</p>
+<p>The reverse is <strong>not</strong> true. Two points a few metres apart, on opposite sides of a cell boundary, <a href="https://en.wikipedia.org/wiki/Geohash">may share a short prefix or none</a>. The repair is to search the point&#39;s cell <strong>and its eight neighbours</strong>, using cells no smaller than the radius, and then to compute the exact distance for each candidate.</p>
+<p>Other structures answer the same question:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>How it divides space</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Geohash</td>
+<td>Fixed grid, one string per point</td>
+<td>Works in any sorted index</td>
+</tr>
+<tr>
+<td><strong>Quadtree</strong></td>
+<td>A square splits into four when full</td>
+<td>Small cells where data is dense</td>
+</tr>
+<tr>
+<td><strong>R-tree</strong></td>
+<td>Nested boxes around the data</td>
+<td>Handles lines and areas</td>
+</tr>
+<tr>
+<td>S2 and H3</td>
+<td>Hierarchy of cells over a sphere</td>
+<td>A region becomes a set of ids</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>quadtree</strong> adapts to density, which suits a city centre beside an empty sea. It is usually kept in memory. An <strong>R-tree</strong> groups nearby objects under bounding boxes, and is what <a href="https://postgis.net/workshops/postgis-intro/indexing.html">PostGIS builds on PostgreSQL&#39;s GiST index</a>: the boxes find candidates, then an exact geometry test checks them. <strong>S2</strong> divides the sphere into <a href="http://s2geometry.io/devguide/s2cell_hierarchy">cells starting from the six faces of a cube, numbered along a Hilbert curve into 64-bit ids</a>, so that cells with near ids are near on the ground. <strong>H3</strong> uses <a href="https://h3geo.org/docs/core-library/overview/">hexagons, with twelve pentagons at each resolution</a>.</p>
+<p>All of these share the same pattern: <strong>a cheap, rough filter, then an exact check</strong>. Moving objects add a cost: each movement may change a cell, so the index takes a high write rate.</p>
+<h2 id="vector-and-hybrid-search">Vector and hybrid search</h2>
+<p>Word matching cannot see that &quot;sofa&quot; and &quot;couch&quot; mean the same without a synonym list. <strong>Vector search</strong> uses a machine-learned model to turn each text into an <strong>embedding</strong>, a list of hundreds of numbers, placed so that texts with similar meaning lie close together. The query is embedded too, and the answer is its nearest neighbours.</p>
+<p>Finding the exact nearest means comparing with every vector. <strong>Approximate nearest neighbour</strong> (ANN) indexes look at a small part instead and may miss some true neighbours. <strong>HNSW</strong> (hierarchical navigable small world) links each vector to some near ones, in <a href="https://arxiv.org/abs/1603.09320">layers: a sparse top layer to travel far, denser layers below to home in</a>. The PostgreSQL extension pgvector <a href="https://github.com/pgvector/pgvector">searches exactly by default, and an ANN index trades some recall for speed</a>. The price is memory, slower building, awkward filtering, and results that depend on a model: change the model and every embedding must be computed again.</p>
+<p>Vectors are weak where exact words matter, such as a part number <code>XR-2200</code>. <strong>Hybrid search</strong> runs both and combines the two rankings. Their scores are on different scales, so adding them is meaningless. <strong>Reciprocal rank fusion</strong> uses only the positions: each list gives a document <code>1 / (k + rank)</code>, and the sums are compared. Elasticsearch <a href="https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion">uses <code>k = 60</code> by default</a>. A document that is second in both lists gets 2/62 = 0.0323, and beats one that is first in only one list, with 1/61 = 0.0164.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="1-analysis-index-and-ranking">1. Analysis, index and ranking</h3>
+<p>Save this as <code>minisearch.py</code>. It builds an inverted index with positions, answers AND and phrase queries, and scores with TF-IDF and BM25.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math
+import re
+
+STOP = {&quot;a&quot;, &quot;an&quot;, &quot;and&quot;, &quot;for&quot;, &quot;in&quot;, &quot;of&quot;, &quot;the&quot;, &quot;to&quot;, &quot;with&quot;}
+
+def stem(word):
+    &quot;&quot;&quot;A toy, far weaker than the Porter or Snowball stemmers.&quot;&quot;&quot;
+    if word.endswith((&quot;ches&quot;, &quot;shes&quot;, &quot;sses&quot;, &quot;xes&quot;)):
+        return word[:-2]                  # &quot;boxes&quot; -&gt; &quot;box&quot;
+    for end in (&quot;ing&quot;, &quot;s&quot;):
+        if word.endswith(end) and len(word) - len(end) &gt;= 3:
+            word = word[:-len(end)]
+            if end == &quot;ing&quot; and word[-1] == word[-2]:
+                word = word[:-1]          # &quot;running&quot; -&gt; &quot;run&quot;
+            break
+    return word
+
+def analyze(text):
+    &quot;&quot;&quot;Text in, (term, position) pairs out.&quot;&quot;&quot;
+    words = re.findall(r&quot;[a-z0-9]+&quot;, text.lower())
+    return [(stem(w), i) for i, w in enumerate(words)
+            if w not in STOP]
+
+DOCS = {
+    1: &quot;Running shoes for trail running&quot;,
+    2: &quot;Trail map of the running club&quot;,
+    3: &quot;Leather shoes&quot;,
+    4: &quot;A guide to shoe repair and shoe care&quot;,
+    5: &quot;Shoes, socks and everything a runner needs for the long run &quot;
+       &quot;on a trail in the hills, with advice about food and water&quot;,
+    6: &quot;Water bottle&quot;,
+}
+
+index = {}      # term -&gt; {doc id: [positions]}
+length = {}     # doc id -&gt; number of terms
+for doc, text in DOCS.items():
+    pairs = analyze(text)
+    length[doc] = len(pairs)
+    for term, pos in pairs:
+        index.setdefault(term, {}).setdefault(doc, []).append(pos)
+
+N = len(DOCS)
+AVG = sum(length.values()) / N
+
+def terms_of(query):
+    return [t for t, _ in analyze(query)]
+
+def match_all(query):
+    lists = [set(index.get(t, {})) for t in terms_of(query)]
+    return sorted(set.intersection(*lists)) if lists else []
+
+def phrase(query):
+    pairs = analyze(query)
+    first = pairs[0][1]
+    hits = []
+    for doc in match_all(query):
+        starts = set(index[pairs[0][0]][doc])
+        for term, pos in pairs[1:]:
+            starts &amp;= {p - (pos - first) for p in index[term][doc]}
+        if starts:
+            hits.append(doc)
+    return hits
+
+def idf(term):
+    n = len(index.get(term, {}))
+    return math.log(1 + (N - n + 0.5) / (n + 0.5))
+
+def bm25(query, doc, k1=1.2, b=0.75):
+    score = 0.0
+    for term in terms_of(query):
+        tf = len(index.get(term, {}).get(doc, []))
+        if tf:
+            norm = k1 * (1 - b + b * length[doc] / AVG)
+            score += idf(term) * tf / (tf + norm)
+    return score
+
+def tf_idf(query, doc):
+    return sum(len(index.get(t, {}).get(doc, [])) *
+               math.log(N / len(index[t]))
+               for t in terms_of(query) if t in index)
+
+print(&quot;analyze:&quot;, analyze(&quot;The Runners were running in the Hills&quot;))
+print(&quot;postings for 'shoe':&quot;, index[&quot;shoe&quot;])
+print(&quot;postings for 'trail':&quot;, index[&quot;trail&quot;])
+print(&quot;AND   'trail running':&quot;, match_all(&quot;trail running&quot;))
+print(&quot;phrase 'trail running':&quot;, phrase(&quot;trail running&quot;))
+print(&quot;phrase 'running shoes':&quot;, phrase(&quot;running shoes&quot;))
+query = &quot;trail shoes&quot;
+print(f&quot;\nN={N} average length={AVG:.2f}&quot;)
+for t in terms_of(query):
+    print(f&quot;  {t}: in {len(index[t])} documents, idf={idf(t):.3f}&quot;)
+print(&quot;doc len  tf-idf  bm25  text&quot;)
+for doc in sorted(DOCS, key=lambda d: -bm25(query, d)):
+    if bm25(query, doc):
+        print(f&quot;{doc:&gt;3} {length[doc]:&gt;3}  {tf_idf(query, doc):6.3f} &quot;
+              f&quot;{bm25(query, doc):5.3f}  {DOCS[doc][:34]}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>analyze: [('runner', 1), ('were', 2), ('run', 3), ('hill', 6)]
+postings for 'shoe': {1: [1], 3: [1], 4: [3, 6], 5: [0]}
+postings for 'trail': {1: [3], 2: [0], 5: [13]}
+AND   'trail running': [1, 2, 5]
+phrase 'trail running': [1]
+phrase 'running shoes': [1]
+
+N=6 average length=5.17
+  trail: in 3 documents, idf=0.693
+  shoe: in 4 documents, idf=0.442
+doc len  tf-idf  bm25  text
+  1   4   1.099 0.568  Running shoes for trail running
+  2   4   0.693 0.347  Trail map of the running club
+  5  14   1.099 0.304  Shoes, socks and everything a runn
+  4   5   0.811 0.279  A guide to shoe repair and shoe ca
+  3   2   0.405 0.268  Leather shoes</code></pre></figure>
+<p>In the first line, &quot;were&quot; was kept and &quot;runners&quot; became &quot;runner&quot;, which will not match &quot;run&quot;. Every stemmer draws such lines somewhere. <code>AND</code> finds three documents for &quot;trail running&quot;, but the phrase matches only the first. TF-IDF gives the long document 5 the same score as document 1, while BM25 puts it third.</p>
+<h3 id="2-gaps-and-skipping">2. Gaps and skipping</h3>
+<p>Save this as <code>postings.py</code>. It makes two postings lists over ten million document numbers, compresses them, and intersects them two ways. It takes several seconds.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+def to_gaps(ids):
+    return [ids[0]] + [b - a for a, b in zip(ids, ids[1:])]
+
+def varint(n):
+    &quot;&quot;&quot;7 bits per byte; the high bit says 'more bytes follow'.&quot;&quot;&quot;
+    out = bytearray()
+    while n &gt;= 128:
+        out.append((n &amp; 127) | 128)
+        n &gt;&gt;= 7
+    out.append(n)
+    return bytes(out)
+
+def merge_and(a, b):
+    i = j = steps = 0
+    out = []
+    while i &lt; len(a) and j &lt; len(b):
+        steps += 1
+        if a[i] == b[j]:
+            out.append(a[i]); i += 1; j += 1
+        elif a[i] &lt; b[j]:
+            i += 1
+        else:
+            j += 1
+    return out, steps
+
+def skip_and(short, long, block=128):
+    &quot;&quot;&quot;Jump over whole blocks of the long list by their last id.&quot;&quot;&quot;
+    last = [long[min(i + block, len(long)) - 1]
+            for i in range(0, len(long), block)]
+    out, b, i, steps = [], 0, 0, 0
+    for doc in short:
+        while b &lt; len(last) and last[b] &lt; doc:
+            b += 1; steps += 1
+            i = b * block
+        while i &lt; len(long) and long[i] &lt; doc:
+            i += 1; steps += 1
+        if i &lt; len(long) and long[i] == doc:
+            out.append(doc)
+    return out, steps
+
+random.seed(7)
+DOCS = 10_000_000
+common = sorted(random.sample(range(DOCS), 2_000_000))
+rare = sorted(random.sample(range(DOCS), 1_000))
+
+for name, ids in ((&quot;common&quot;, common), (&quot;rare&quot;, rare)):
+    data = b&quot;&quot;.join(varint(g) for g in to_gaps(ids))
+    n = len(ids)
+    print(f&quot;{name:&lt;6} {n:&gt;9,} ids, as ints {n * 4:&gt;9,} B&quot;
+          f&quot; varint {len(data):&gt;9,} B&quot;)
+
+a, steps_merge = merge_and(rare, common)
+b, steps_skip = skip_and(rare, common)
+assert a == b
+print(f&quot;\nboth terms: {len(a)} documents&quot;)
+print(f&quot;merge the two lists: {steps_merge:&gt;9,} steps&quot;)
+print(f&quot;skip in blocks:      {steps_skip:&gt;9,} steps&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>common 2,000,000 ids, as ints 8,000,000 B varint 2,000,000 B
+rare       1,000 ids, as ints     4,000 B varint     2,169 B
+
+both terms: 195 documents
+merge the two lists: 1,999,904 steps
+skip in blocks:         77,347 steps</code></pre></figure>
+<p>The common term is in one document in five, so its gaps are small and take one byte each in place of four. The rare term&#39;s gaps take about two. Skipping reaches the same 195 documents in about a twenty-sixth of the steps. Step counts ignore the cost of decoding, so they show the shape of the saving, not a speed.</p>
+<h3 id="3-segments">3. Segments</h3>
+<p>Save this as <code>segments.py</code>. Each segment is shown as <code>documents-deleted</code>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>class Segment:
+    &quot;&quot;&quot;Written once. Only the set of deleted ids ever changes.&quot;&quot;&quot;
+    def __init__(self, docs):
+        self.docs = dict(docs)
+        self.deleted = set()
+        self.index = {}
+        for key, text in self.docs.items():
+            for term in set(text.lower().split()):
+                self.index.setdefault(term, set()).add(key)
+
+class Index:
+    def __init__(self):
+        self.segments, self.buffer, self.deletes = [], {}, set()
+
+    def delete(self, key):
+        self.buffer.pop(key, None)
+        self.deletes.add(key)
+
+    def put(self, key, text):          # update = delete + add
+        self.buffer[key] = text
+
+    def refresh(self):
+        for seg in self.segments:      # hide old copies and deletions
+            gone = self.deletes | set(self.buffer)
+            seg.deleted |= gone &amp; set(seg.docs)
+        self.deletes = set()
+        if self.buffer:
+            self.segments.append(Segment(self.buffer))
+            self.buffer = {}
+
+    def search(self, term):
+        return sorted(k for s in self.segments
+                      for k in s.index.get(term, ())
+                      if k not in s.deleted)
+
+    def doc_freq(self, term):      # still counts deleted documents
+        return sum(len(s.index.get(term, ())) for s in self.segments)
+
+    def merge(self):
+        live = {k: t for s in self.segments
+                for k, t in s.docs.items() if k not in s.deleted}
+        self.segments = [Segment(live)]
+
+def show(label, ix):
+    shape = [f&quot;{len(s.docs)}-{len(s.deleted)}&quot; for s in ix.segments]
+    print(f&quot;{label:&lt;23} red={ix.search('red')!s:&lt;12}&quot;
+          f&quot; df={ix.doc_freq('red')}  segments={shape}&quot;)
+
+ix = Index()
+ix.put(&quot;p1&quot;, &quot;red shoe&quot;)
+ix.put(&quot;p2&quot;, &quot;red hat&quot;)
+show(&quot;added, not refreshed&quot;, ix)
+ix.refresh()
+show(&quot;after refresh&quot;, ix)
+ix.put(&quot;p1&quot;, &quot;blue shoe&quot;)
+show(&quot;p1 updated, no refresh&quot;, ix)
+ix.refresh()
+show(&quot;after refresh&quot;, ix)
+ix.delete(&quot;p2&quot;)
+show(&quot;p2 deleted, no refresh&quot;, ix)
+ix.refresh()
+show(&quot;after refresh&quot;, ix)
+ix.merge()
+show(&quot;after merge&quot;, ix)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>added, not refreshed    red=[]           df=0  segments=[]
+after refresh           red=['p1', 'p2'] df=2  segments=['2-0']
+p1 updated, no refresh  red=['p1', 'p2'] df=2  segments=['2-0']
+after refresh           red=['p2']       df=2  segments=['2-1', '1-0']
+p2 deleted, no refresh  red=['p2']       df=2  segments=['2-1', '1-0']
+after refresh           red=[]           df=2  segments=['2-2', '1-0']
+after merge             red=[]           df=0  segments=['1-0']</code></pre></figure>
+<p>Between a change and the next refresh, searches see the old state, including a document that has been deleted. After the deletes, <code>red</code> matches nothing while its document frequency still says 2. Only the merge removes the dead entries.</p>
+<h3 id="4-shards">4. Shards</h3>
+<p>Save this as <code>shards.py</code>. The first table scores four equal documents on two shards. The second counts what query then fetch moves.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import heapq
+import math
+import random
+
+def idf(n_docs, df):
+    return math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
+
+# Equal-length documents, each with one of the query words once.
+# Shard A is a sports shop's stock, shard B a garden shop's.
+shards = {
+    &quot;A&quot;: {&quot;docs&quot;: 1000, &quot;df&quot;: {&quot;waterproof&quot;: 10, &quot;boots&quot;: 400}},
+    &quot;B&quot;: {&quot;docs&quot;: 1000, &quot;df&quot;: {&quot;waterproof&quot;: 200, &quot;boots&quot;: 20}},
+}
+hits = {&quot;a1 (has 'waterproof')&quot;: (&quot;A&quot;, &quot;waterproof&quot;),
+        &quot;a2 (has 'boots')&quot;: (&quot;A&quot;, &quot;boots&quot;),
+        &quot;b1 (has 'waterproof')&quot;: (&quot;B&quot;, &quot;waterproof&quot;),
+        &quot;b2 (has 'boots')&quot;: (&quot;B&quot;, &quot;boots&quot;)}
+
+total = sum(s[&quot;docs&quot;] for s in shards.values())
+glob = {t: sum(s[&quot;df&quot;][t] for s in shards.values())
+        for t in (&quot;waterproof&quot;, &quot;boots&quot;)}
+print(&quot;document                 per-shard  global&quot;)
+for name, (shard, term) in hits.items():
+    s = shards[shard]
+    print(f&quot;{name:&lt;24} {idf(s['docs'], s['df'][term]):8.3f}&quot;
+          f&quot; {idf(total, glob[term]):7.3f}&quot;)
+
+# Query then fetch: what moves between shards and coordinator.
+random.seed(1)
+SHARDS = 5
+scores = [sorted((random.random() for _ in range(100_000)),
+                 reverse=True) for _ in range(SHARDS)]
+print(&quot;\n from  size  entries sent to coordinator  documents fetched&quot;)
+for start in (0, 90, 9_990):
+    size = 10
+    lists = [s[:start + size] for s in scores]     # each shard's top
+    merged = heapq.merge(*lists, reverse=True)
+    page = list(merged)[start:start + size]
+    print(f&quot;{start:&gt;5} {size:&gt;5} {sum(map(len, lists)):&gt;12,}&quot;
+          f&quot; {len(page):&gt;30}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>document                 per-shard  global
+a1 (has 'waterproof')       4.557   2.252
+a2 (has 'boots')            0.916   1.560
+b1 (has 'waterproof')       1.608   2.252
+b2 (has 'boots')            3.888   1.560
+
+ from  size  entries sent to coordinator  documents fetched
+    0    10           50                             10
+   90    10          500                             10
+ 9990    10       50,000                             10</code></pre></figure>
+<p>With per-shard statistics, a1 scores five times as much as a2, and b1 less than half as much as b2, only because of where each document lives. With global statistics, the two &quot;waterproof&quot; documents tie, as they should. The second table shows the cost of depth: the page is always 10 documents, but the coordinator handles 50,000 entries for page 1,000.</p>
+<h3 id="5-feeding-an-index">5. Feeding an index</h3>
+<p>Save this as <code>feed.py</code>. It delivers two old changes again, late, and then rebuilds behind an alias.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Changes as they left the database: (log position, product, text).
+CHANGES = [
+    (1, &quot;p1&quot;, &quot;red shoe&quot;),
+    (2, &quot;p2&quot;, &quot;green hat&quot;),
+    (3, &quot;p4&quot;, &quot;tan belt&quot;),
+    (4, &quot;p1&quot;, &quot;red boot&quot;),
+    (5, &quot;p2&quot;, None),                    # deleted
+]
+# A retry delivers two of them late, after newer ones.
+DELIVERED = CHANGES + CHANGES[:2]
+
+def apply_blind(index, change):
+    _, key, text = change
+    if text is None:
+        index.pop(key, None)
+    else:
+        index[key] = text
+
+def apply_versioned(index, change):
+    version, key, text = change
+    if version &lt;= index.get(key, (0, None))[0]:
+        return                          # old news
+    index[key] = (version, text)        # None stays as a tombstone
+
+def visible(index):
+    rows = {k: v[1] if isinstance(v, tuple) else v
+            for k, v in index.items()}
+    return {k: t for k, t in sorted(rows.items()) if t is not None}
+
+truth, blind, safe = {}, {}, {}
+for change in CHANGES:
+    apply_blind(truth, change)
+for change in DELIVERED:
+    apply_blind(blind, change)
+    apply_versioned(safe, change)
+print(&quot;database\n &quot;, visible(truth))
+print(&quot;no version\n &quot;, visible(blind))
+print(&quot;version checked\n &quot;, visible(safe))
+
+# Rebuild: fill a new index during changes, then move the alias.
+alias = {&quot;products&quot;: safe}
+snapshot = [(4, &quot;p1&quot;, &quot;red boot&quot;),       # the table as of position 5
+            (3, &quot;p4&quot;, &quot;tan belt&quot;)]
+new_index = {}
+for change in [(6, &quot;p3&quot;, &quot;blue scarf&quot;),  # arrive during the copy
+               (7, &quot;p1&quot;, &quot;black boot&quot;),
+               (8, &quot;p4&quot;, None)]:
+    apply_versioned(alias[&quot;products&quot;], change)
+    apply_versioned(new_index, change)   # written to both
+for row in snapshot:                     # the slow copy lands last
+    apply_versioned(new_index, row)
+alias[&quot;products&quot;] = new_index
+print(&quot;after swap\n &quot;, visible(alias[&quot;products&quot;]))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>database
+  {'p1': 'red boot', 'p4': 'tan belt'}
+no version
+  {'p1': 'red shoe', 'p2': 'green hat', 'p4': 'tan belt'}
+version checked
+  {'p1': 'red boot', 'p4': 'tan belt'}
+after swap
+  {'p1': 'black boot', 'p3': 'blue scarf'}</code></pre></figure>
+<p>Without a version check the late repeats win: the old title returns and the deleted <code>p2</code> is back. With the check, the index matches the database. In the rebuild, the slow copy tries to restore the old <code>p1</code> and the deleted <code>p4</code>, and both are refused because the live changes have higher versions. The deletion is remembered as a tombstone. Remove the tombstone and <code>p4</code> returns.</p>
+<h3 id="6-geohash">6. Geohash</h3>
+<p>Save this as <code>geo.py</code>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math
+
+B32 = &quot;0123456789bcdefghjkmnpqrstuvwxyz&quot;
+
+def geohash(lat, lon, length=7):
+    &quot;&quot;&quot;Halve longitude, then latitude, in turn; 5 bits per letter.&quot;&quot;&quot;
+    ranges = [[-180.0, 180.0], [-90.0, 90.0]]
+    value = (lon, lat)
+    bits = []
+    for i in range(length * 5):
+        r = ranges[i % 2]
+        mid = (r[0] + r[1]) / 2
+        upper = value[i % 2] &gt;= mid
+        r[0 if upper else 1] = mid
+        bits.append(&quot;1&quot; if upper else &quot;0&quot;)
+    return &quot;&quot;.join(B32[int(&quot;&quot;.join(bits[i:i + 5]), 2)]
+                   for i in range(0, len(bits), 5))
+
+def cell_size(length):
+    &quot;&quot;&quot;Height and width of one cell in degrees.&quot;&quot;&quot;
+    bits = length * 5
+    return 180 / 2 ** (bits // 2), 360 / 2 ** (bits - bits // 2)
+
+def metres(a, b):
+    &quot;&quot;&quot;Great-circle distance on a sphere (haversine).&quot;&quot;&quot;
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    h = (math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) *
+         math.sin(math.radians(b[1] - a[1]) / 2) ** 2)
+    return 2 * 6_371_000 * math.asin(math.sqrt(h))
+
+def neighbourhood(lat, lon, length):
+    &quot;&quot;&quot;The cell holding the point and the eight around it.&quot;&quot;&quot;
+    dlat, dlon = cell_size(length)
+    return {geohash(lat + i * dlat, lon + j * dlon, length)
+            for i in (-1, 0, 1) for j in (-1, 0, 1)}
+
+you = (51.5072, -0.0001)                  # just west of Greenwich
+cafes = {&quot;east&quot;: (51.5072, 0.0001), &quot;west&quot;: (51.5072, -0.0060),
+         &quot;far&quot;: (51.5200, -0.0001)}
+mine = geohash(*you)
+print(&quot;you &quot;, mine)
+for name, at in cafes.items():
+    code = geohash(*at)
+    shared = 0
+    while shared &lt; 7 and code[shared] == mine[shared]:
+        shared += 1
+    print(f&quot;{name:&lt;5}{code}  shares {shared} letters,&quot;
+          f&quot; {metres(you, at):6.0f} m away&quot;)
+
+LENGTH, RADIUS = 6, 500
+codes = {n: geohash(*at) for n, at in cafes.items()}
+prefix = [n for n, c in codes.items() if c.startswith(mine[:LENGTH])]
+cells = neighbourhood(*you, LENGTH)
+nine = [n for n, c in codes.items() if c[:LENGTH] in cells]
+exact = [n for n in nine if metres(you, cafes[n]) &lt;= RADIUS]
+print(f&quot;\nsame cell of length {LENGTH}: {prefix}&quot;)
+print(f&quot;nine cells:            {nine}&quot;)
+print(f&quot;then filter {RADIUS} m:     {exact}&quot;)
+h, w = cell_size(LENGTH)
+print(f&quot;a length {LENGTH} cell here is about &quot;
+      f&quot;{h * 111_195:.0f} m by &quot;
+      f&quot;{w * 111_195 * math.cos(math.radians(you[0])):.0f} m&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>you  gcpvpbx
+east u10j008  shares 0 letters,     14 m away
+west gcpvpbe  shares 6 letters,    408 m away
+far  gcpvpfz  shares 5 letters,   1423 m away
+
+same cell of length 6: ['west']
+nine cells:            ['east', 'west']
+then filter 500 m:     ['east', 'west']
+a length 6 cell here is about 611 m by 760 m</code></pre></figure>
+<p>The café 14 m east shares <strong>no</strong> letters with you, because the Greenwich meridian is a boundary at the very first split. The café 408 m west shares six. A prefix search finds only the distant one. The nine-cell search finds both.</p>
+<h3 id="7-postgresql-s-full-text-search">7. PostgreSQL&#39;s full-text search</h3>
+<p>PostgreSQL has analysis, an inverted index (GIN) and ranking built in. Start a server, save the SQL below as <code>fts.sql</code>, and run it:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name search-pg -e POSTGRES_PASSWORD=pw postgres:18
+docker cp fts.sql search-pg:/tmp/fts.sql
+docker exec search-pg psql -U postgres -q -f /tmp/fts.sql</code></pre></figure>
+<p>Wait a few seconds after the first command. Remove the container afterwards with <code>docker rm -f search-pg</code>.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE product (
+  id     int PRIMARY KEY,
+  title  text NOT NULL,
+  words  tsvector GENERATED ALWAYS AS
+         (to_tsvector('english', title)) STORED);
+CREATE INDEX product_words ON product USING gin (words);
+
+INSERT INTO product (id, title) VALUES
+  (1, 'Running shoes for trail running'),
+  (2, 'Leather shoes'),
+  (3, 'A guide to shoe repair and shoe care'),
+  (4, 'Trail map of the running club');
+INSERT INTO product (id, title)
+  SELECT g, 'Water bottle number ' || g
+  FROM generate_series(5, 20000) g;
+VACUUM ANALYZE product;
+
+SELECT id, ts_rank(words, q) AS rank, title
+FROM product, websearch_to_tsquery('english', 'trail shoe') q
+WHERE words @@ q ORDER BY rank DESC, id;
+
+EXPLAIN (COSTS OFF) SELECT id FROM product
+WHERE words @@ websearch_to_tsquery('english', 'leather shoe');</code></pre></figure>
+<p>This output is from PostgreSQL 18.4. The rank is a small number with no meaning of its own:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> id |    rank     |              title              
+----+-------------+---------------------------------
+  1 | 0.098500855 | Running shoes for trail running
+(1 row)
+
+                            QUERY PLAN                            
+------------------------------------------------------------------
+ Bitmap Heap Scan on product
+   Recheck Cond: (words @@ '''leather'' &amp; ''shoe'''::tsquery)
+   -&gt;  Bitmap Index Scan on product_words
+         Index Cond: (words @@ '''leather'' &amp; ''shoe'''::tsquery)
+(4 rows)</code></pre></figure>
+<p>The <code>tsvector</code> column holds the analysed title, and the plan shows the GIN index in use.</p>
+<p>Two limits matter. The built-in ranking functions <a href="https://www.postgresql.org/docs/current/textsearch-controls.html">use no global information</a>, so there is no IDF: a rare word weighs no more than a common one. That is not BM25. And a GIN index may hold new entries in an <a href="https://www.postgresql.org/docs/current/gin.html">unsorted pending list until vacuum or a size limit moves them</a>, which every search must also scan.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>An online shop has 2 million products, 20 price or stock changes a second, and 300 searches a second at peak. These are example numbers.</p>
+<p><strong>Start with PostgreSQL?</strong> For search by title and description, filtered by category and ordered mostly by sales, full-text search needs no second system, pipeline or lag. Choose it, and measure.</p>
+<p><strong>What would force a change?</strong> Relevance that must weigh rare words (BM25), typo tolerance, synonyms per language, counts beside every filter, or search load that hurts the transactional database. Suppose the shop needs the first three.</p>
+<p><strong>Size the index.</strong> Say each product&#39;s indexed fields come to 2 KB, and the index is about as large as the text: 4 GB for one copy. Measure this with a sample, because it depends heavily on the fields. That fits one shard easily. More shards would add fan-out and uneven statistics for no gain. Keep <strong>one primary shard and two replicas</strong>: 12 GB on disk, and any copy can answer a search.</p>
+<p><strong>Plan the freshness.</strong> 20 changes a second is small. With a change feed of about a second and a refresh of 1 s, a change is searchable in about 2 s, when nothing is backed up. So never read your own write through search: after a seller saves a product, show it from the database.</p>
+<p><strong>Do not trust the index with money.</strong> The stock and price in a result may be seconds old. Check both against the database at checkout.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LIKE &#39;%x%&#39;</code> scan</td>
+<td>Nothing to set up</td>
+<td>Reads all rows; no ranking</td>
+<td>Small admin tables</td>
+</tr>
+<tr>
+<td>Database full text</td>
+<td>One system, no lag</td>
+<td>Simpler ranking and analysis</td>
+<td>Most applications at first</td>
+</tr>
+<tr>
+<td>Search engine</td>
+<td>Ranking, analysis, sharding</td>
+<td>A second copy to run and feed</td>
+<td>Search is the product</td>
+</tr>
+<tr>
+<td>Vector search</td>
+<td>Matching by meaning</td>
+<td>Memory, models, approximation</td>
+<td>Natural-language queries</td>
+</tr>
+</tbody></table></div>
+<p>You do not need a search engine for lookups by id or a few fields, or for data small enough to filter in the database.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Elasticsearch and OpenSearch</strong> are both built on Lucene, though their settings and features now differ. Their history matters for licensing. In January 2021 Elastic announced that from version 7.11 the code would move <a href="https://www.elastic.co/blog/licensing-change">from Apache 2.0 to a choice of SSPL or the Elastic License</a>. OpenSearch is a fork <a href="https://opensearch.org/faq/">derived from Elasticsearch 7.10.2, under Apache 2.0</a>. In August 2024 Elastic <a href="https://www.elastic.co/blog/elasticsearch-is-open-source-again">added AGPL as a further option</a>, and in September 2024 AWS <a href="https://www.linuxfoundation.org/press/linux-foundation-announces-opensearch-software-foundation-to-foster-open-collaboration-in-search-and-analytics">moved OpenSearch to a foundation under the Linux Foundation</a>.</p>
+<p><strong>GitHub</strong> built its own code search. Words are the wrong unit for code, so it indexes <a href="https://blog.github.com/engineering/architecture-optimization/the-technology-behind-githubs-new-code-search/"><strong>ngrams</strong>, short runs of characters</a>, which find substrings. It shards by the content&#39;s Git object id, which spreads documents evenly and stores identical files once, and each query goes to every shard. The same post reports that the pipeline can re-index the corpus in about 18 hours.</p>
+<p><strong>Redis</strong> keeps places in a <a href="https://redis.io/docs/latest/commands/geoadd/">sorted set whose score is a 52-bit geohash</a>, and searches an area by checking the cell and its eight neighbours, then discarding what lies outside the shape. It treats the Earth as a sphere and documents an error of up to 0.5%.</p>
+<p><strong>Uber</strong> published H3, and uses hexagonal cells for <a href="https://www.uber.com/blog/h3/">pricing and dispatch, measuring supply and demand in each</a>. Its stated reason for hexagons is that they reduce the error introduced as people move through a city.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Analysing documents and queries differently.</strong> The term looked up was never stored, and the search returns nothing, with no error.</p>
+<p><strong>Treating the search index as the source of truth.</strong> It may lag, lose documents in the pipeline, or need a rebuild. Keep the truth elsewhere.</p>
+<p><strong>Refreshing after every write to make tests pass.</strong> In production it creates a flood of tiny segments and heavy merging.</p>
+<p><strong>Searching only one geohash cell.</strong> Users near a boundary get missing or distant results, and only some users, so tests in one place pass.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-by-hand">1. By hand</h3>
+<p>A collection has <code>N = 1,000</code> documents. A term appears in 10 of them, and occurs 3 times in a document of average length. Calculate its BM25 contribution with the defaults.</p>
+<details><summary>Solution</summary><p><code>idf = ln(1 + (1000 - 10 + 0.5) / 10.5) = ln(95.33) = 4.557</code>. For average length, <code>norm = k1 = 1.2</code>. So <code>tf / (tf + norm) = 3 / 4.2 = 0.714</code>, and the score is <code>4.557 × 0.714 = 3.26</code>.</p>
+</details><h3 id="2-turn-the-knobs">2. Turn the knobs</h3>
+<p>In <code>minisearch.py</code>, set <code>b=0</code>, and predict the new order for &quot;trail shoes&quot;. Then run it.</p>
+<details><summary>Solution</summary><p>With <code>b = 0</code>, <code>norm</code> is 1.2 for every document, so only counts and IDF matter. Documents 1 and 5 hold both words once and tie at 0.516, followed by 2 (0.315), 4 (0.276) and 3 (0.201). The long document 5 no longer pays for being long.</p>
+</details><h3 id="3-a-late-delete">3. A late delete</h3>
+<p>A product is deleted at version 9. Two minutes later a retried write of version 8 arrives at an Elasticsearch index with default settings, using external versions. What happens, and what would you change?</p>
+<details><summary>Solution</summary><p>The version of the deletion is remembered for <code>index.gc_deletes</code>, 60 seconds by default. After two minutes it is gone, so version 8 is accepted and the deleted product reappears. Keep a <code>deleted: true</code> document at version 9 and filter it from results, or raise the setting above the longest possible delay. A queue&#39;s retention and dead-letter replays can make that delay days, so the marker is safer.</p>
+</details><h3 id="4-design">4. Design</h3>
+<p>Drivers send their position every 4 seconds. Riders ask for the nearest free drivers. 100,000 drivers are on line (an example number). Design the index.</p>
+<details><summary>Solution</summary><p>That is 25,000 updates a second, and only the latest position matters. Keep it in memory, not in a search engine whose segments would churn. Map each driver to a cell (geohash, S2 or H3) and keep a set of drivers per cell. An update touches the index only when the driver changes cell. A query reads the rider&#39;s cell and the ring around it, widening if too few are found, then sorts by exact distance or travel time. Shard by region, and query two shards at a border. Expire drivers who stop reporting.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Queries must go through the same <strong>analysis</strong> as documents.</li>
+<li>An <strong>inverted index</strong> maps a term to a <strong>postings list</strong>, compressed by gaps, with positions for phrases.</li>
+<li><strong>BM25</strong> weighs rare words, lets repetition <strong>saturate</strong> and penalises length.</li>
+<li><strong>Segments</strong> are immutable: <strong>refresh</strong> gives visibility, the <strong>translog</strong> durability, <strong>merge</strong> reclaims space.</li>
+<li>Sharded search is <strong>scatter-gather</strong>, with costs for deep pages and local statistics.</li>
+<li>The index is a <strong>derived copy</strong>: feed it with versions, and rebuild behind an <strong>alias</strong>.</li>
+</ul>
+<p>A search index holds pointers and short fields. The photos, videos and documents they point to can be a thousand times larger, and must survive disk failures for years. Where do those bytes live, and how are they kept without three full copies of everything? That is <a href="../object-storage/">object storage</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can analyse a sentence into terms and say what each step loses.</li><li>I can answer AND and phrase queries from postings lists by hand.</li><li>I can calculate a BM25 score and explain what k1 and b change.</li><li>I can explain the difference between refresh, fsync and flush.</li><li>I can say what query then fetch moves and why deep pages are costly.</li><li>I can feed an index so that repeated and late changes do no harm.</li><li>I can rebuild an index behind an alias without downtime.</li><li>I can find nearby places without losing those across a cell boundary.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-index-at-the-back-of-a-book">The index at the back of a book</a></li><li><a href="#analysis-turning-text-into-terms">Analysis: turning text into terms</a></li><li><a href="#the-inverted-index">The inverted index</a></li><li><a href="#ranking-which-match-is-best">Ranking: which match is best</a></li><li><a href="#how-the-index-changes-segments">How the index changes: segments</a></li><li><a href="#searching-many-shards">Searching many shards</a></li><li><a href="#feeding-the-index-from-the-database">Feeding the index from the database</a></li><li><a href="#measuring-quality-precision-and-recall">Measuring quality: precision and recall</a></li><li><a href="#places-on-a-map">Places on a map</a></li><li><a href="#vector-and-hybrid-search">Vector and hybrid search</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

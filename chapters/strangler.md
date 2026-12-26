@@ -47,13 +47,13 @@ flowchart TB
 3. Requests that are moved go to the new service, through a translator.
 4. At the end, the old module, its tables and the choosing code are deleted.
 
-For payments there are two kinds of caller, so there are two façades. Code inside the shop calls the payments module's [public interface](#/monoliths-modularity), and behind that interface a switch chooses the old code or a network call. Requests from outside, such as the card provider reporting a result, come through the [API gateway](#/api-gateways/what-an-api-gateway-is/routing), where a route chooses. A route can also split traffic by weight. In the Kubernetes Gateway API, [weights on two backends](https://gateway-api.sigs.k8s.io/guides/user-guides/traffic-splitting/) give each its proportional share.
+For payments there are two kinds of caller, so there are two façades. Code inside the shop calls the payments module's [public interface](#/monoliths-modularity), and behind that interface a switch chooses the old code or a network call. Requests from outside, such as the card provider reporting a result, come through the [API gateway](#/api-gateways/routing), where a route chooses. A route can also split traffic by weight. In the Kubernetes Gateway API, [weights on two backends](https://gateway-api.sigs.k8s.io/guides/user-guides/traffic-splitting/) give each its proportional share.
 
 A weight is right for services that share their data. It is wrong while two sides own different data: a customer's next request could land on the side that has not heard of the last one. Until writes have moved, split by **who** is asking or **what** is asked about, not at random.
 
 ### Keeping the old model out
 
-The old payments table says `st = 'Y'` and `amt = 19.99`. The new service says `state = 'captured'` and `cents = 1999`. An [anti-corruption layer](#/ddd/context-maps-how-contexts-relate/the-anti-corruption-layer) is the one place that translates between the two, so that the new code never learns what `'Y'` meant. Without it, the new service is born with the old one's habits. It is **temporary** code, and it must be tested as carefully as permanent code, because every migrated row passes through it.
+The old payments table says `st = 'Y'` and `amt = 19.99`. The new service says `state = 'captured'` and `cents = 1999`. An [anti-corruption layer](#/ddd/the-anti-corruption-layer) is the one place that translates between the two, so that the new code never learns what `'Y'` meant. Without it, the new service is born with the old one's habits. It is **temporary** code, and it must be tested as carefully as permanent code, because every migrated row passes through it.
 
 Code like this, which only lets old and new live side by side, is what Fowler calls [transitional architecture](https://martinfowler.com/bliki/StranglerFigApplication.html). It is built to be thrown away. Budget for writing it and for deleting it.
 
@@ -61,7 +61,7 @@ Code like this, which only lets old and new live side by side, is what Fowler ca
 
 A [modular monolith](#/monoliths-modularity) gives the starting point: an interface, tables that only one module touches, and a **list of shared transactions**. Check the first two, with a [boundary checker](#/monoliths-modularity) and database permissions. A forgotten report that reads `payments` tables directly will break on the last day.
 
-The list is the real work. Placing an order writes the reservation, the order and the payment request in [one transaction](#/monoliths-modularity/calls-events-and-transactions-between-modules/one-transaction-and-the-price-later). That transaction cannot follow payments into another database. So break it **first, inside the monolith**, while everything is still in one place:
+The list is the real work. Placing an order writes the reservation, the order and the payment request in [one transaction](#/monoliths-modularity/one-transaction-and-the-price-later). That transaction cannot follow payments into another database. So break it **first, inside the monolith**, while everything is still in one place:
 
 1. The order transaction stops calling payments. It writes the order, the reservation and an [outbox](#/outbox-sagas/the-transactional-outbox) row that says "payment requested".
 2. A relay reads that row and calls the payments interface. Repeating the call does no harm, because payments ignores an order it already has.

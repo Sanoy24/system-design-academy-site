@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Streaming and Apache Kafka · System Design Academy</title>
+<meta name="description" content="Apache Kafka, Topics, partitions, and consumer groups, Event streaming, offsets, retention and compaction. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Event Streaming and Apache Kafka">
+<meta property="og:description" content="Apache Kafka, Topics, partitions, and consumer groups, Event streaming, offsets, retention and compaction. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/kafka/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/kafka/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Event Streaming and Apache Kafka","learningResourceType":"Chapter","teaches":["Apache Kafka","Topics, partitions, and consumer groups","Event streaming","offsets, retention and compaction"],"url":"https://sanoy24.github.io/system-design-academy-site/kafka/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="kafka"><article class="page"><header class="ch-head"><p class="ch-part">Part 6: Messaging and Event-Driven Architecture</p><h1><span class="num">6.3</span> Event Streaming and Apache Kafka</h1><p class="ch-meta"><span>Builds on <a href="../message-queues/">Message Queues and RabbitMQ</a>, <a href="../partitioning-sharding/">Partitioning and Sharding</a>, <a href="../consensus-raft/">Consensus, Leader Election and Raft</a></span></p></header>
+<div class="prose"><p>A shop takes orders for a month. The order service puts one message per order on a queue, and the warehouse takes it from there. Then the company decides to add a fraud check, and the fraud team asks a fair question: can we train it on last month&#39;s orders?</p>
+<p>With a queue the answer is no. Each message was delivered, acknowledged and deleted, which is what <a href="../message-queues/">a queue</a> is for. The order database may hold the data, but not the sequence of things that happened.</p>
+<p>Now picture a different broker. It writes each order to the end of a file and keeps it for weeks, whether anyone has read it or not. Each reader remembers how far it has got. The fraud check starts at the beginning, the warehouse continues from a minute ago, and neither disturbs the other. That is <strong>event streaming</strong>, and Apache Kafka is the best known system built for it.</p>
+<p>The idea is simple. Its consequences are not.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain topics, partitions, offsets and keys, and predict where a record goes.</li>
+<li>Choose <code>acks</code>, <code>min.insync.replicas</code> and a replication factor.</li>
+<li>Explain consumer groups, rebalances and the limit on parallelism.</li>
+<li>Decide when to commit, read consumer lag and replay data.</li>
+<li>Choose retention or compaction, and a partition count.</li>
+</ul>
+<p>You should already know <a href="../message-queues/">message queues</a>, <a href="../partitioning-sharding/">partitioning</a> and replicated logs from <a href="../consensus-raft/">consensus and Raft</a>.</p>
+<h2 id="a-bank-statement-not-an-in-tray">A bank statement, not an in-tray</h2>
+<p>An office <strong>in-tray</strong> holds letters to answer. You take one, deal with it and throw it away. An empty tray means the work is done. That is a queue.</p>
+<p>A <strong>bank statement</strong> is different. Each payment is a new numbered line, and lines are never edited. You and your accountant read the same statement, each with your own bookmark: &quot;checked up to line 214&quot;. Reading removes nothing, and to check again you move the bookmark back.</p>
+<p>Kafka is the statement. The lines are <strong>records</strong>, the line numbers are <strong>offsets</strong>, and the bookmarks are <strong>committed offsets</strong>.</p>
+<p>It breaks in two places. Kafka does tear out old lines, by rules you set. And a busy topic is several lists with no common order.</p>
+<h2 id="events-topics-and-partitions">Events, topics and partitions</h2>
+<p>An <strong>event</strong> records that something happened: order 1041 was placed, a card was declined. Kafka&#39;s documentation says an event is <a href="https://kafka.apache.org/44/getting-started/introduction/">also called a record or a message</a>, and has a key, a value, a timestamp and optional headers.</p>
+<p>A queue message is usually a request for work. An event is a fact, and its writer need not know who reads it (<a href="../event-driven/">event-driven architecture</a> builds on this). The <strong>event stream</strong> is the growing sequence of such facts.</p>
+<ul>
+<li>A <strong>producer</strong> writes records. A <strong>consumer</strong> reads them. A <strong>broker</strong> is a Kafka server, and a <strong>cluster</strong> is a set of brokers.</li>
+<li>A <strong>topic</strong> is a named stream, such as <code>orders</code>.</li>
+<li>A topic is divided into <strong>partitions</strong>. Each partition is an <strong>append-only log</strong>: new records go at the end, and existing ones are never changed.</li>
+<li>An <strong>offset</strong> is a record&#39;s position number inside its partition. The first is 0.</li>
+</ul>
+<ol>
+<li>The producer chooses a partition, here from the key.</li>
+<li>The broker appends the record there with the next offset.</li>
+<li>Consumers <strong>pull</strong> records from an offset onward, so a slow one falls behind instead of being flooded. Nothing is removed.</li>
+</ol>
+<p>Order holds <strong>inside one partition only</strong>. Kafka&#39;s design describes a topic as <a href="https://kafka.apache.org/44/design/design/">a set of totally ordered partitions</a>. Between partitions there is no order. Offset 5 in partition 0 and offset 5 in partition 2 say nothing about which happened first. <a href="../ordering-delivery/">Ordering and delivery in practice</a> takes this further.</p>
+<p>To avoid asking in a tight loop, a fetch request can <a href="https://kafka.apache.org/44/design/design/">wait at the broker until data arrives</a> (long polling).</p>
+<h3 id="how-a-key-picks-a-partition">How a key picks a partition</h3>
+<p>The <strong>key</strong> is the part of a record that says which records belong together: a customer ID, an order ID, a sensor number. The producer hashes the key and takes the remainder by the number of partitions:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>partition = hash(key) mod partitions</code></pre></figure>
+<p>The same key gives the same partition, so all of Ann&#39;s records stay in order. This is <a href="../partitioning-sharding/">hash partitioning</a>, done by the client.</p>
+<p>Two details surprise people.</p>
+<p><strong>The hash depends on the client library.</strong> The Java producer uses <a href="https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/producer/internals/BuiltInPartitioner.java">a hash called murmur2</a>. The C library <strong>librdkafka</strong>, <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/README.md">used by Confluent&#39;s Python, Go and .NET clients</a>, defaults to <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md"><code>consistent_random</code>, a CRC32 hash</a>. So a Java and a Python service writing key <code>ann</code> can choose different partitions, and lose her order. The setting <code>partitioner=murmur2_random</code> makes librdkafka agree with Java. The table further down shows it.</p>
+<p><strong>Records without a key do not take turns.</strong> The Java producer <a href="https://kafka.apache.org/44/configuration/producer-configs/">sticks to one partition until at least <code>batch.size</code> bytes have gone there</a>, then switches. This is <strong>sticky partitioning</strong>, which makes larger batches than round robin. librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md">also sticks, for a short time</a> (<code>sticky.partitioning.linger.ms</code>, 10 ms by default).</p>
+<h3 id="adding-partitions-moves-keys">Adding partitions moves keys</h3>
+<p><code>hash(key) mod 3</code> and <code>hash(key) mod 4</code> are different numbers for most keys. When you add partitions, Kafka <a href="https://kafka.apache.org/44/operations/basic-kafka-operations/">does not move existing records</a>. Old records of a key stay where they are, and new ones may go elsewhere. Two consumers can then handle the old and new records of one customer at the same time, in either order.</p>
+<p>Kafka does not support reducing the number of partitions, so choose with care.</p>
+<h2 id="what-happens-on-disk">What happens on disk</h2>
+<p>Kafka keeps every record on disk, yet handles high volumes. Here is why.</p>
+<p><strong>Sequential access.</strong> A partition is stored as a directory of files called <strong>segments</strong>. Writes <a href="https://kafka.apache.org/44/implementation/log/">always go to the last file, which is rolled over to a new one</a> at a set size. That one is the <strong>active segment</strong>. The others are <strong>closed</strong>. A segment is closed at <a href="https://kafka.apache.org/44/configuration/topic-configs/">1 GiB or after 7 days</a> by default (<code>segment.bytes</code>, <code>segment.ms</code>).</p>
+<p>Disks do this best. Kafka&#39;s design document gives an example with hard drives: <a href="https://kafka.apache.org/44/design/design/">linear writes of about 600 MB/s against random writes of about 100 kB/s</a>. To find offset 5,000,000, the broker picks the right segment and searches a small index. It does not scan the log.</p>
+<p><strong>Batching.</strong> The producer collects records for the same partition and sends them together. One network request and one disk write then carry many records. The setting <code>linger.ms</code> is how long the producer waits for company: <a href="https://kafka.apache.org/44/configuration/producer-configs/">5 ms by default in the Java producer</a>, and <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md">5 ms in librdkafka</a>. A batch can be compressed as a whole, and <a href="https://kafka.apache.org/44/design/design/">it stays compressed on the broker&#39;s disk and on the way to the consumer</a>.</p>
+<p><strong>The page cache.</strong> The broker writes into the operating system&#39;s <strong>page cache</strong>, the memory that holds file data, and lets the operating system write it to disk later.</p>
+<p><strong>Zero copy.</strong> Files have the network format, so on Linux the broker can ask the kernel to <a href="https://kafka.apache.org/44/design/design/">send bytes from the page cache straight to the network</a> (<code>sendfile</code>). Consumers that are nearly caught up are served from memory. With TLS encryption switched on, this shortcut <a href="https://kafka.apache.org/44/design/design/">is not used</a>.</p>
+<p>The price: a record the broker has &quot;written&quot; may exist only in memory for a while. Forcing it to disk is called <strong>flushing</strong> (<code>fsync</code>), and Kafka by default does not force a flush per record. It <a href="https://kafka.apache.org/44/configuration/topic-configs/">recommends replication for durability</a> instead.</p>
+<h2 id="copies-replicas-isr-and-acks">Copies: replicas, ISR and acks</h2>
+<p>&quot;Stored&quot; <a href="../async-communication/">means little</a> until a second disk has the record.</p>
+<p>The <strong>replication factor</strong> is the number of copies of each partition, each on a different broker. One copy is the <strong>leader</strong> and takes all writes. The others are <strong>followers</strong>, which <a href="https://kafka.apache.org/44/design/design/">fetch from the leader like consumers do</a> and append to their own logs. This is <a href="../replication/">leader-based replication</a>.</p>
+<p>The <strong>in-sync replicas</strong>, or <strong>ISR</strong>, are the leader and the followers that are keeping up. A follower that <a href="https://kafka.apache.org/44/configuration/broker-configs/">has not caught up with the leader for 30 seconds</a> (<code>replica.lag.time.max.ms</code>) is removed, and so is a broker that stops sending heartbeats to the <strong>controller</strong>. The controller is the part of the cluster that keeps track of brokers and chooses leaders. In Kafka 4 the cluster&#39;s metadata is held by Kafka&#39;s own <a href="../consensus-raft/">KRaft controllers</a>, and <a href="https://kafka.apache.org/44/getting-started/upgrade/">ZooKeeper is gone</a>.</p>
+<p>A record is <strong>committed</strong> when <a href="https://kafka.apache.org/44/design/design/">all replicas in the ISR have it</a>. Consumers only ever receive committed records. With the current replication rules, which are <a href="https://kafka.apache.org/44/operations/eligible-leader-replicas/">on by default in clusters created with 4.1 or later</a>, the ISR must also have at least <code>min.insync.replicas</code> members, a setting explained below. (This is not the &quot;committed offset&quot; of a consumer, which comes later.)</p>
+<p>The producer setting <strong><code>acks</code></strong> says how long to wait before calling a send successful:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th><code>acks</code></th>
+<th>The producer waits for</th>
+<th>A leader crash just after</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0</code></td>
+<td>Nothing</td>
+<td>Can lose the record, even unnoticed</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The leader&#39;s own log</td>
+<td>Loses it if no follower fetched it yet</td>
+</tr>
+<tr>
+<td><code>all</code></td>
+<td>Every replica now in the ISR</td>
+<td>Keeps it, while one of them survives</td>
+</tr>
+</tbody></table></div>
+<p><code>all</code> is the <a href="https://kafka.apache.org/44/configuration/producer-configs/">default of the Java producer</a> and <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md">of librdkafka</a>. If two followers have dropped out, the ISR is just the leader, and <code>all</code> means one copy.</p>
+<p><strong><code>min.insync.replicas</code></strong> closes that gap. It is the smallest ISR with which the broker <a href="https://kafka.apache.org/44/configuration/broker-configs/">accepts an <code>acks=all</code> write</a>. Below it, the producer gets an error. The default is <strong>1</strong>, which adds no protection.</p>
+<p>The usual choice for data that matters is replication factor 3, <code>min.insync.replicas=2</code> and <code>acks=all</code>. It tolerates one broker failure with writes still working. With two brokers gone, writes are refused instead of being accepted with one copy. That is a choice of safety over availability, as in <a href="../cap-pacelc/">CAP</a>. Setting <code>min.insync.replicas=3</code> with three replicas would stop all writes whenever any one broker restarts.</p>
+<p>Suppose two of three replicas have fallen behind, and then the leader stops. With a minimum of 1, the producer was told &quot;success&quot; and believes a payment is safe, on a single disk that has just stopped. With a minimum of 2, it got an error and can retry or report it.</p>
+<p>The three settings only work together:</p>
+<ul>
+<li><code>min.insync.replicas</code> does not make the broker refuse a producer with <code>acks=1</code>. That producer hears &quot;success&quot; from the leader alone, even when the ISR is too small. Under the current rules, consumers then <a href="https://kafka.apache.org/44/operations/eligible-leader-replicas/">cannot read the record until the ISR has grown back</a>.</li>
+<li>A minimum larger than the replication factor is silently reduced. Kafka 4.4 <a href="https://github.com/apache/kafka/blob/4.4.0/core/src/main/scala/kafka/cluster/Partition.scala">uses the smaller of the two</a>. On the one-broker container of this chapter, a topic with <code>min.insync.replicas=2</code> and one replica accepted <code>acks=all</code> writes without complaint. A replication factor of 1 gives you one copy, whatever else you set.</li>
+</ul>
+<h3 id="when-the-leader-dies">When the leader dies</h3>
+<p>The controller <a href="https://kafka.apache.org/44/design/design/">chooses a new leader from the ISR</a>. If the ISR is empty, it looks at the <strong>eligible leader replicas</strong> (ELR). These have left the ISR, but <a href="https://kafka.apache.org/44/operations/eligible-leader-replicas/">are still known to hold every committed record</a>. That is safe because nothing is committed while the ISR is below the minimum. If no such replica is running either, the partition is <strong>offline</strong> until one returns, or <a href="https://kafka.apache.org/44/operations/eligible-leader-replicas/">the last known leader does</a>. The alternative, <code>unclean.leader.election.enable</code>, lets any out-of-date replica lead. It restores service and loses records. <a href="https://kafka.apache.org/44/configuration/broker-configs/">It is <code>false</code> by default</a>.</p>
+<p>Kafka&#39;s guarantee is narrow: a committed message will not be lost <a href="https://kafka.apache.org/44/design/design/">&quot;as long as there is at least one in sync replica alive&quot;</a>. Because brokers do not flush each record, three replicas that lose power at the same moment can lose recent records. Put replicas in separate zones.</p>
+<p>One more problem hides in the send itself. A producer that hears nothing resends, and the first attempt may have succeeded. The <strong>idempotent producer</strong> numbers its records so the broker <a href="https://kafka.apache.org/44/design/design/">drops the repeats</a>. It is <a href="https://kafka.apache.org/44/configuration/producer-configs/">on by default in the Java producer</a> and <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md"><strong>off</strong> by default in librdkafka</a> (<code>enable.idempotence</code>). It does not cover your program sending an order twice, which needs <a href="../delivery-idempotency/">idempotent consumers</a>.</p>
+<h2 id="consumer-groups">Consumer groups</h2>
+<p>A <strong>consumer group</strong> is a set of consumers that share one name (<code>group.id</code>) and divide the work. Kafka gives <a href="https://kafka.apache.org/44/design/design/">each partition to exactly one consumer in the group</a> at any time.</p>
+<ol>
+<li>Inside billing, one consumer gets two partitions and the other one, like <a href="../message-queues/">competing consumers</a>.</li>
+<li>Email reads the same partitions with its own offsets, like publish and subscribe.</li>
+<li>With three billing consumers, each has one partition.</li>
+<li>A fourth would be <strong>idle</strong> until another fails.</li>
+</ol>
+<p>So <strong>the partition count is the limit of a group&#39;s parallelism</strong>. One consumer process can use threads internally, but then your code must keep the order per key and commit offsets safely itself.</p>
+<p>One broker in the cluster, the <strong>group coordinator</strong>, tracks each group&#39;s members and offsets.</p>
+<h3 id="rebalancing">Rebalancing</h3>
+<p>A <strong>rebalance</strong> moves partitions between members, when one joins, leaves or is declared dead, or partitions are added. A partition with no owner is not processed.</p>
+<p>The older and still <a href="https://kafka.apache.org/44/configuration/consumer-configs/">default protocol of the Java consumer is <code>classic</code></a>, and librdkafka&#39;s is too. In it, the clients themselves compute the assignment, using an <strong>assignor</strong>, a strategy such as:</p>
+<ul>
+<li><strong>Eager</strong> assignors, such as <code>range</code>: every consumer <a href="https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/ConsumerPartitionAssignor.RebalanceProtocol.html">gives up all its partitions</a>, then receives a new set. The whole group pauses.</li>
+<li><strong>Cooperative</strong> assignors, such as <code>cooperative-sticky</code>: consumers keep what they own and give up only the partitions that must move.</li>
+</ul>
+<p>The Java default list is <a href="https://kafka.apache.org/44/configuration/consumer-configs/"><code>range</code> first, then <code>CooperativeStickyAssignor</code></a>, so it behaves eagerly until you change it. librdkafka&#39;s default is <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md"><code>range,roundrobin</code></a>, both eager.</p>
+<p>Kafka 4.0 made a new <strong>consumer protocol</strong> (KIP-848) generally available. The broker computes the assignment, and members change one step at a time, <a href="https://kafka.apache.org/44/operations/consumer-rebalance-protocol/">without a global synchronization barrier</a>. It is chosen per client with <code>group.protocol=consumer</code>. The documentation plans it as <a href="https://kafka.apache.org/44/operations/consumer-rebalance-protocol/">the Java default in 5.0</a>.</p>
+<h3 id="three-ways-to-be-declared-dead">Three ways to be declared dead</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it detects</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>session.timeout.ms</code></td>
+<td>The process or network died: no heartbeats</td>
+<td>45 s</td>
+</tr>
+<tr>
+<td><code>heartbeat.interval.ms</code></td>
+<td>Not a detector: how often to send</td>
+<td>3 s</td>
+</tr>
+<tr>
+<td><code>max.poll.interval.ms</code></td>
+<td>Alive, but no longer calling <code>poll</code> to fetch</td>
+<td>5 min</td>
+</tr>
+</tbody></table></div>
+<p>These are <a href="https://kafka.apache.org/44/configuration/consumer-configs/">Java&#39;s defaults</a>. librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md">also uses 45 s and 5 minutes</a>. Under the new protocol, the client may not set the first two. The broker sets them: <a href="https://kafka.apache.org/44/configuration/broker-configs/"><code>group.consumer.session.timeout.ms</code> is 45 s and <code>group.consumer.heartbeat.interval.ms</code> is 5 s</a>.</p>
+<p>The third causes most trouble. One record in a batch calls a slow service. Heartbeats continue, but <code>poll</code> is not called for 5 minutes. The group moves the partitions to another consumer, which gets the same records and is just as slow, and lag grows. Fix it by taking fewer records at once (<code>max.poll.records</code>, <a href="https://kafka.apache.org/44/configuration/consumer-configs/">500 by default</a> in Java), making the work faster, or raising the interval.</p>
+<p>A removed consumer may still be working, so two processes handle the same records, <a href="../coordination-locks/">as with expired locks</a>.</p>
+<p>A restart during a deployment also causes a rebalance. <strong>Static membership</strong> (<code>group.instance.id</code>) gives each instance a fixed identity, so a consumer that returns within the session timeout <a href="https://kafka.apache.org/44/design/design/">causes no rebalance</a>.</p>
+<h3 id="share-groups-briefly">Share groups, briefly</h3>
+<p>A <strong>share group</strong> gives queue behaviour on a Kafka topic. Its members <a href="https://kafka.apache.org/44/design/design/">may share a partition and may outnumber the partitions</a>. A fetched record is locked for 30 seconds by default, is acknowledged on its own, and delivery attempts are counted (<a href="https://kafka.apache.org/44/configuration/broker-configs/">5 by default</a>). Share groups <a href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">became ready for production in Kafka 4.2</a>. They give up per-partition order, and your client library must support them.</p>
+<h2 id="offsets-where-each-group-has-got-to">Offsets: where each group has got to</h2>
+<p>A queue&#39;s broker tracks every message&#39;s state. Kafka keeps much less: <a href="https://kafka.apache.org/44/design/design/">one number per group and partition</a>. So the group keeps the position, which answers the question from the <a href="../message-queues/">message queue lab</a>.</p>
+<p>The <strong>committed offset</strong> is the position a group has saved. It is the offset of the <strong>next</strong> record to read. If records 0 to 3 are done, you commit 4. Commits are stored in <a href="https://kafka.apache.org/44/implementation/distribution/">an internal compacted topic, <code>__consumer_offsets</code></a>.</p>
+<p>A running consumer also keeps its next offset in memory. After a restart or a takeover, only the committed one is left.</p>
+<p>If there is <strong>no</strong> committed offset (a new group), or the offset no longer exists, <a href="https://kafka.apache.org/44/configuration/consumer-configs/"><code>auto.offset.reset</code> decides</a>. Its default, <code>latest</code>, skips everything already in the log. <code>earliest</code> reads from the oldest record. It has no effect on a group that has a valid commit. Changing it on an old group replays nothing.</p>
+<p>Committed offsets also expire. After a group has been empty for <a href="https://kafka.apache.org/44/configuration/broker-configs/">7 days (<code>offsets.retention.minutes</code>)</a>, its offsets are discarded. A monthly batch job can wake up as a &quot;new&quot; group, and with <code>latest</code> it silently skips the month.</p>
+<h3 id="commit-before-or-after-the-work">Commit before or after the work</h3>
+<p>A crash can happen between doing the work and saving the offset. The order of the two decides what you risk.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Crash in between</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Commit, then work</td>
+<td>The record is never done</td>
+<td>At most once</td>
+</tr>
+<tr>
+<td>Work, then commit</td>
+<td>The record is done again</td>
+<td>At least once</td>
+</tr>
+</tbody></table></div>
+<p><a href="../delivery-idempotency/">Delivery guarantees</a> explains these names. The practical rule is to commit after the work and make the work safe to repeat.</p>
+<p>Now the trap. Committing is often automatic: <a href="https://kafka.apache.org/44/configuration/consumer-configs/"><code>enable.auto.commit</code> is <code>true</code> by default</a>, every 5 seconds. What that means depends on the library.</p>
+<ul>
+<li>The <strong>Java consumer</strong> commits during later calls such as <code>poll</code>. A loop that finishes every record before the next <code>poll</code> gets <a href="https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html">at-least-once</a>. Hand records to another thread and poll again, and you can lose them.</li>
+<li><strong>librdkafka</strong> marks a record&#39;s offset as ready to commit <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md">when it hands the record to your program</a>, and commits from a background thread. A crash during the work can then <strong>lose</strong> the record.</li>
+</ul>
+<p>The fix in librdkafka is to set <code>enable.auto.offset.store</code> to <code>false</code> and call <code>store_offsets</code> after the work. The background commit still runs, but only over finished records. The experiment below shows both.</p>
+<h3 id="lag">Lag</h3>
+<p><strong>Consumer lag</strong> is how far a group is behind:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>lag = log end offset - committed offset      (per partition)</code></pre></figure>
+<p>Lag of zero means caught up. A steady small lag is normal. A lag that <strong>keeps growing</strong> means records arrive faster than the group handles them, and the oldest unread records move towards deletion. Look at lag per partition: one partition far behind usually means a hot key or one stuck consumer, while all of them growing means too little capacity.</p>
+<p>Lag in records is not lag in time. <a href="https://blog.cloudflare.com/using-apache-kafka-to-process-1-trillion-messages/">Cloudflare alerts on lag measured as a time difference</a>.</p>
+<p>A backlog drains only with spare capacity, <a href="../message-queues/">as with queues</a>. If lag is 90,000 records, the group handles 500 per second and 350 still arrive each second, it needs 90,000 / 150 = <strong>600 seconds</strong>.</p>
+<h3 id="replay">Replay</h3>
+<p>Because reading removes nothing, a group can go back: after a bug fix, to fill a new database, or to start a new service on old data. With the group stopped, you <a href="https://kafka.apache.org/44/operations/basic-kafka-operations/">reset its offsets</a> to the earliest, to a time or to a number.</p>
+<p>Replay repeats your code&#39;s side effects. Replaying the orders topic through the email service sends every customer last month&#39;s emails. Replay into a new group when you can, and make the handlers <a href="../delivery-idempotency/">idempotent</a>.</p>
+<p>Reading old records with new code needs <strong>schema evolution</strong>, covered in <a href="../ordering-delivery/">ordering and delivery</a>.</p>
+<h2 id="when-data-goes-away">When data goes away</h2>
+<p>Each topic has a <strong>cleanup policy</strong>, <code>delete</code> or <code>compact</code> (or both).</p>
+<h3 id="retention-by-time-and-size">Retention by time and size</h3>
+<p>With <code>delete</code>, records are kept for <a href="https://kafka.apache.org/44/configuration/topic-configs/"><code>retention.ms</code>, 7 days by default</a>, and optionally up to <code>retention.bytes</code> per partition, which is unlimited by default. The broker-wide setting is <a href="https://kafka.apache.org/44/configuration/broker-configs/"><code>log.retention.hours</code>, 168</a>. Retention does <strong>not</strong> care whether anyone has read the data.</p>
+<p>Deletion works on <a href="https://kafka.apache.org/44/implementation/log/">whole segments</a>. For time retention, a segment&#39;s <strong>newest</strong> record decides its age. So:</p>
+<ul>
+<li>A record can live well past 7 days, because younger records share its segment.</li>
+<li>A segment can only be deleted once closed. A quiet topic is rolled by age (<code>segment.ms</code>, or when retention itself <a href="https://kafka.apache.org/44/configuration/topic-configs/">triggers a roll</a>).</li>
+<li>The broker checks <a href="https://kafka.apache.org/44/configuration/broker-configs/">every 5 minutes</a>, so nothing is deleted at an exact time.</li>
+<li><code>retention.bytes</code> is <strong>per partition</strong>. 10 GB on 30 partitions allows 300 GB, before replication.</li>
+</ul>
+<p>So retention is not an exact privacy deadline. A consumer that is behind by more than the retention loses records, and <code>auto.offset.reset</code> then decides where it jumps to.</p>
+<h3 id="compaction-and-tombstones">Compaction and tombstones</h3>
+<p>Some topics hold the <strong>current state</strong> of things: the latest address of each user. <strong>Log compaction</strong>, instead of deleting by age, <a href="https://kafka.apache.org/44/design/design/">keeps at least the last known value for each key</a> in each partition. A background <strong>cleaner</strong> recopies closed segments and drops records that a later record with the same key has replaced.</p>
+<p>To delete a key, send it with a null value. This record is a <strong>tombstone</strong>. It removes earlier values, and is itself <a href="https://kafka.apache.org/44/design/design/">kept for <code>delete.retention.ms</code>, 24 hours by default</a>.</p>
+<p>What compaction does <strong>not</strong> promise:</p>
+<ul>
+<li>It does not leave exactly one record per key at any moment. The newest part of the log, including the whole active segment, has not been compacted yet.</li>
+<li>It runs when enough of the log is dirty, by default <a href="https://kafka.apache.org/44/configuration/topic-configs/">half</a> (<code>min.cleanable.dirty.ratio</code>).</li>
+<li>Offsets never change and order is kept. Gaps appear where records were removed.</li>
+<li>A consumer that takes longer than <code>delete.retention.ms</code> to read from the start can <a href="https://kafka.apache.org/44/design/design/">miss a tombstone</a>, and keep a user who was deleted.</li>
+</ul>
+<p>Records need keys for this. On a real broker, <code>u1=a, u2=b, u1=c, u3=d, u2=null</code>, then <code>u1=e</code> in a new segment, leaves <code>u1</code> twice and the tombstone in place.</p>
+<h2 id="watch-it-work">Watch it work</h2>
+<p><viz-kafka-partitions></viz-kafka-partitions></p>
+<p>The simulation is simplified: classic protocol with the eager <code>range</code> assignor, its own key hash, 3 keyless records per partition in turn, a commit every 5 s and before a rebalance, a crash noticed after 4 s (45 s in Kafka), and retention of 7 days or a fast 20 s.</p>
+<p>Predict each result before you try it. Press <strong>Reset</strong> between items, and compare what you see with your prediction. Use <strong>Step</strong>, not Play, when you want to follow one exact story.</p>
+<ol>
+<li>In <strong>Keys</strong>, press <strong>Send 6</strong>. How many records does each partition get, what is the lag after the commit, and do the records disappear?</li>
+<li>Then press <strong>Add a partition</strong> and send again. Which keys move, and what happens to the old records?</li>
+<li>Choose one hot key, press <strong>Start stream</strong> and watch for 20 seconds. Which partition&#39;s lag climbs?</li>
+<li>In <strong>Group</strong>, choose 4 consumers. What does C4 do?</li>
+<li>With 2 consumers, press <strong>Send 6</strong> twice. <strong>Crash C1</strong> when it shows 2 done. How many records are processed twice? Now repeat with &quot;After each record&quot;.</li>
+<li>In <strong>Replay</strong>, press <strong>Send 6</strong>, then <strong>Start Analytics</strong>. With <code>latest</code>, what does it see? Press <strong>Read again</strong>.</li>
+<li>Choose <code>earliest</code>. Press <strong>Send 6</strong>, <strong>Start Analytics</strong>, <strong>Stop A1</strong>, <strong>Send 6</strong>. Set retention to 20 s and wait until all records are removed. <strong>Send 6</strong>, then <strong>Start A1</strong>. What does it read? What would <code>latest</code> do?</li>
+</ol>
+<h2 id="build-it">Build it</h2>
+<h3 id="a-partitioned-log-in-plain-python">A partitioned log in plain Python</h3>
+<p>Save this as <code>minilog.py</code>. It has segmented partitions, keys, group offsets, replay and retention. It needs no broker.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import zlib
+
+SEGMENT = 3  # records in one segment (tiny, to see it)
+
+
+class Partition:
+    def __init__(self):
+        self.segments = [[]]  # the last one is the active segment
+        self.end = 0          # offset of the next record
+
+    def append(self, day, key, value):
+        if len(self.segments[-1]) == SEGMENT:
+            self.segments.append([])  # &quot;roll&quot; to a new segment
+        self.segments[-1].append((self.end, day, key, value))
+        self.end += 1
+
+    def records(self, start=0):
+        return [r for s in self.segments for r in s if r[0] &gt;= start]
+
+    def first(self):
+        return next((r[0] for r in self.records()), self.end)
+
+    def expire(self, today, keep_days):
+        # whole closed segments only, judged by their newest record
+        while (len(self.segments) &gt; 1
+               and today - self.segments[0][-1][1] &gt; keep_days):
+            self.segments.pop(0)
+
+
+class Log:
+    def __init__(self, partitions):
+        self.parts = [Partition() for _ in range(partitions)]
+        self.offsets = {}  # (group, partition) -&gt; next offset
+
+    def send(self, day, key, value):
+        p = zlib.crc32(key.encode()) % len(self.parts)
+        self.parts[p].append(day, key, value)
+        return p
+
+    def poll(self, group, p, limit=100):
+        part = self.parts[p]
+        at = self.offsets.get((group, p), part.first())
+        return part.records(max(at, part.first()))[:limit]
+
+    def commit(self, group, p, next_offset):
+        self.offsets[group, p] = next_offset
+
+    def lag(self, group):
+        return [q.end - self.offsets.get((group, p), q.first())
+                for p, q in enumerate(self.parts)]
+
+
+log = Log(3)
+orders = [&quot;ann&quot;, &quot;bob&quot;, &quot;cat&quot;, &quot;ann&quot;, &quot;dan&quot;, &quot;ann&quot;, &quot;eve&quot;, &quot;ann&quot;]
+for day, who in enumerate(orders, start=1):
+    p = log.send(day, who, f&quot;order {day}&quot;)
+    print(f&quot;day {day}: {who:3} -&gt; partition {p}&quot;)
+
+for p in range(3):  # billing handles everything and commits
+    got = log.poll(&quot;billing&quot;, p)
+    if got:
+        log.commit(&quot;billing&quot;, p, got[-1][0] + 1)
+print(&quot;billing lag:&quot;, log.lag(&quot;billing&quot;))
+
+print(&quot;\nemail crashes after handling, before committing&quot;)
+p = 2
+first = log.poll(&quot;email&quot;, p, limit=2)
+print(&quot;  handled:&quot;, [r[3] for r in first])
+again = log.poll(&quot;email&quot;, p, limit=2)  # a new process
+print(&quot;  after restart:&quot;, [r[3] for r in again])
+
+print(&quot;\nanalytics joins late and reads from the start&quot;)
+for p in range(3):
+    print(f&quot;  p{p}:&quot;, [r[0] for r in log.poll(&quot;analytics&quot;, p)])
+
+for part in log.parts:
+    part.expire(today=14, keep_days=7)
+print(&quot;\nafter retention (day 14, keep 7 days)&quot;)
+for i, part in enumerate(log.parts):
+    days = [r[1] for r in part.records()]
+    print(f&quot;  p{i}: first offset {part.first()}, &quot;
+          f&quot;end {part.end}, days {days}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>day 1: ann -&gt; partition 0
+day 2: bob -&gt; partition 2
+day 3: cat -&gt; partition 1
+day 4: ann -&gt; partition 0
+day 5: dan -&gt; partition 2
+day 6: ann -&gt; partition 0
+day 7: eve -&gt; partition 0
+day 8: ann -&gt; partition 0
+billing lag: [0, 0, 0]
+
+email crashes after handling, before committing
+  handled: ['order 2', 'order 5']
+  after restart: ['order 2', 'order 5']
+
+analytics joins late and reads from the start
+  p0: [0, 1, 2, 3, 4]
+  p1: [0]
+  p2: [0, 1]
+
+after retention (day 14, keep 7 days)
+  p0: first offset 3, end 5, days [7, 8]
+  p1: first offset 0, end 1, days [3]
+  p2: first offset 0, end 2, days [2, 5]</code></pre></figure>
+<p>Partition 0 got five of eight records, because <code>ann</code> is popular. The email group saw two orders twice. Analytics read everything billing had committed. And partitions 1 and 2 still hold records older than 7 days, because their only segment is active. Partition 0 lost a closed segment, so it now starts at offset 3.</p>
+<h3 id="the-same-things-on-a-real-broker">The same things on a real broker</h3>
+<p>Start a single Kafka broker. It takes a few seconds to be ready. It has no password, so the command makes it listen only on your own computer.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name kafka -p 127.0.0.1:9092:9092 \
+  apache/kafka:4.4.0</code></pre></figure>
+<p>The command-line tools are inside the container, in <code>/opt/kafka/bin</code>. (In Git Bash on Windows, put <code>MSYS_NO_PATHCONV=1</code> before the <code>docker exec</code> commands so that the path is not rewritten.) Create a topic with three partitions, send keyed records and read them as the group <code>billing</code>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 \
+  --create --topic orders --partitions 3
+
+printf '%s\n' 'ann:order 1' 'bob:order 2' 'cat:order 3' \
+  'ann:order 4' 'dan:order 5' 'ann:order 6' |
+docker exec -i kafka /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 --topic orders \
+  --reader-property parse.key=true \
+  --reader-property key.separator=:
+
+docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic orders \
+  --group billing --from-beginning --max-messages 6 \
+  --formatter-property print.partition=true \
+  --formatter-property print.offset=true \
+  --formatter-property print.key=true</code></pre></figure>
+<p>The consumer prints the following (the tool may also print a notice about the new protocol):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Partition:0  Offset:0  bob  order 2
+Partition:0  Offset:1  dan  order 5
+Partition:2  Offset:0  ann  order 1
+Partition:2  Offset:1  cat  order 3
+Partition:2  Offset:2  ann  order 4
+Partition:2  Offset:3  ann  order 6</code></pre></figure>
+<p>Order 1 is printed after order 5. Order holds only inside a partition. Partition 1 got nothing: five names over three partitions need not spread evenly.</p>
+<p>Now send three more records (<code>ann:order 7</code>, <code>bob:order 8</code>, <code>eve:order 9</code>) with the same producer command, and ask for the lag:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --describe --group billing</code></pre></figure>
+<p>The tool also prints consumer columns, cut here:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Consumer group 'billing' has no active members.
+
+GROUP    TOPIC   PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
+billing  orders  0          2               3               1
+billing  orders  1          0               0               0
+billing  orders  2          4               6               2</code></pre></figure>
+<p><code>CURRENT-OFFSET</code> is the committed offset: the next record to read. <code>LOG-END-OFFSET</code> is the offset the next new record will get. Their difference is the lag.</p>
+<p>To replay, reset the group while no member is active. Without <code>--execute</code> the command only shows what it would do.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --group billing \
+  --topic orders --reset-offsets --to-earliest --execute</code></pre></figure>
+<p>Run the consumer command again with <code>--max-messages 9</code>, and all nine records arrive again.</p>
+<p>To see keys move, run <code>kafka-topics.sh</code> with <code>--alter --topic orders --partitions 4</code> and send <code>bob:order 10</code>. It arrives in partition 2, although orders 2 and 8 are in partition 0.</p>
+<h3 id="which-partition-exactly">Which partition, exactly?</h3>
+<p>This table applies each library&#39;s default hash to the same keys:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Java, 3 partitions</th>
+<th>Java, 4 partitions</th>
+<th>librdkafka, 3 partitions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ann</code></td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bob</code></td>
+<td>0</td>
+<td>2</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>cat</code></td>
+<td>2</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>dan</code></td>
+<td>0</td>
+<td>1</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>eve</code></td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>fay</code></td>
+<td>2</td>
+<td>0</td>
+<td>2</td>
+</tr>
+</tbody></table></div>
+<p>On the one-broker container, the Python client put these keys where the last column says, and with <code>partitioner=murmur2_random</code> where the Java column says. Same keys, same topic, two placements.</p>
+<p>For a large set of keys, going from 3 to 4 partitions moves about three quarters of them. Doubling moves about half, because each old partition splits between itself and one new one. <a href="../consistent-hashing/">Consistent hashing</a> moves fewer, but these partitioners use <code>mod</code>.</p>
+<p>The next program uses the <code>confluent-kafka</code> library (<code>pip install confluent-kafka</code>) and the broker above. In your own producers, note that <code>produce</code> only puts a record in a local buffer. A program that ignores the delivery report, or exits without <code>flush</code>, can lose records without any error.</p>
+<h3 id="a-crash-between-work-and-commit">A crash between work and commit</h3>
+<p>Save this as <code>commit_crash.py</code>. A worker reads five jobs and dies in the middle of the third. A second worker in the same group then takes over. The session timeout is lowered to 6 s, <a href="https://kafka.apache.org/44/configuration/broker-configs/">the smallest the broker allows by default</a>, so that you do not wait 45 s.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import subprocess
+import sys
+import time
+import uuid
+from confluent_kafka import Consumer, Producer, TopicPartition
+from confluent_kafka.admin import AdminClient, NewTopic
+
+SERVER = {&quot;bootstrap.servers&quot;: &quot;localhost:9092&quot;,
+          &quot;broker.address.family&quot;: &quot;v4&quot;}   # the port is IPv4 only
+
+
+def consumer(group, late):
+    return Consumer({**SERVER, &quot;group.id&quot;: group,
+                     &quot;auto.offset.reset&quot;: &quot;earliest&quot;,
+                     &quot;auto.commit.interval.ms&quot;: 100,
+                     &quot;session.timeout.ms&quot;: 6000,
+                     # late: we say when an offset may be committed
+                     &quot;enable.auto.offset.store&quot;: not late})
+
+
+def worker(topic, group, late, crash_on):
+    c = consumer(group, late)
+    c.subscribe([topic])
+    idle = time.monotonic() + 30
+    while time.monotonic() &lt; idle:
+        msg = c.poll(0.5)
+        if msg is None or msg.error():
+            continue
+        job = msg.value().decode()
+        time.sleep(0.5)          # the work takes a while
+        if job == crash_on:
+            print(f&quot;    crash during {job}&quot;, flush=True)
+            os._exit(1)          # no close, no last commit
+        print(f&quot;    done {job}&quot;, flush=True)
+        if late:
+            c.store_offsets(msg)
+        if job == &quot;job-5&quot;:
+            break
+        idle = time.monotonic() + 5
+    c.close()
+
+
+def main():
+    admin = AdminClient(SERVER)
+    for late in (False, True):
+        name = &quot;crash-&quot; + uuid.uuid4().hex[:6]
+        admin.create_topics([NewTopic(name, 1, 1)])[name].result()
+        p = Producer(SERVER)
+        for i in range(1, 6):
+            p.produce(name, value=f&quot;job-{i}&quot;)
+        p.flush()
+        print(&quot;store offsets after the work&quot; if late
+              else &quot;librdkafka defaults&quot;, flush=True)
+        args = [sys.executable, __file__, name, name, str(int(late))]
+        subprocess.run(args + [&quot;job-3&quot;])
+        c = consumer(name, late)
+        at = c.committed([TopicPartition(name, 0)], timeout=10)[0]
+        c.close()
+        print(f&quot;    committed offset: {at.offset}; restarting&quot;,
+              flush=True)
+        subprocess.run(args + [&quot;-&quot;])
+        admin.delete_topics([name])[name].result()
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) &gt; 1:
+        worker(sys.argv[1], sys.argv[2], sys.argv[3] == &quot;1&quot;,
+               sys.argv[4])
+    else:
+        main()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>librdkafka defaults
+    done job-1
+    done job-2
+    crash during job-3
+    committed offset: 3; restarting
+    done job-4
+    done job-5
+store offsets after the work
+    done job-1
+    done job-2
+    crash during job-3
+    committed offset: 2; restarting
+    done job-3
+    done job-4
+    done job-5</code></pre></figure>
+<p>In the first run, <code>job-3</code> is at offset 2 and the committed offset is 3. The background thread committed it while the work was still going on. The job is <strong>lost</strong>, with no error anywhere. In the second run the committed offset is 2, so the new worker does <code>job-3</code> again. A crash after the work but before the next commit would run it twice: at least once.</p>
+<h3 id="three-kinds-of-rebalance-measured">Three kinds of rebalance, measured</h3>
+<p>On the same broker, a script grew a group on a three-partition topic from 1 to 2 to 4 <code>confluent-kafka</code> consumers, and counted the partitions taken away from a member at each step:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Protocol</th>
+<th>1 to 2 members</th>
+<th>2 to 4 members</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Classic, <code>range</code> (eager)</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Classic, <code>cooperative-sticky</code></td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Consumer protocol (KIP-848)</td>
+<td>1</td>
+<td>1</td>
+</tr>
+</tbody></table></div>
+<p>The eager group stopped all three partitions at each step to move one. The other two took away only what had to move. In every case one of the four members ended with nothing.</p>
+<p>When you finish all exercises, <code>docker rm -f kafka</code> removes the broker.</p>
+<h2 id="worked-example">Worked example</h2>
+<p><strong>Task.</strong> Design the order stream of a marketplace. These are example numbers: 1,000 order events per second on average, 3,000 at peak, 1 KB each. Three groups read them: warehouse, email and fraud. Events of one order must be handled in order.</p>
+<p><strong>Key.</strong> Order ID. The requirement is order per order, and many IDs spread well. With seller ID, a big seller would become a <strong>hot partition</strong>.</p>
+<p><strong>Partitions.</strong> A published <a href="https://www.confluent.io/blog/how-choose-number-topics-partitions-kafka-cluster/">rule of thumb</a> is <code>max(t/p, t/c)</code>: target throughput <code>t</code>, throughput of one partition when producing <code>p</code>, and of one consumer <code>c</code>. Measure both. Assume that one partition takes 10 MB/s of writes, and that the slowest group, fraud, needs 5 ms per record, one at a time: 200 per second.</p>
+<ul>
+<li>Producing: 3 MB/s / 10 MB/s = 0.3 partitions.</li>
+<li>Consuming: 3,000 / 200 = <strong>15</strong> partitions.</li>
+</ul>
+<p>The consumer decides. With room to double, choose <strong>30</strong> partitions. Fraud runs 15 consumers today, each with two partitions, and can grow to 30.</p>
+<p><strong>Check the catch-up.</strong> Fraud is down for one hour at average load: 1,000 × 3,600 = 3,600,000 records behind. With 30 consumers it handles 6,000 per second while 1,000 still arrive. The backlog drains in 3,600,000 / 5,000 = 720 seconds, <strong>12 minutes</strong>. With only 15 consumers it takes 3,600,000 / 2,000 = 1,800 seconds, half an hour. Seven days of retention leaves a wide margin.</p>
+<p><strong>Disk.</strong> 1,000 × 1 KB × 86,400 s = 86.4 GB a day, about 605 GB for 7 days, and about <strong>1.8 TB</strong> with three replicas, before compression. That is roughly 20 GB per partition copy.</p>
+<p><strong>Durability.</strong> Replication factor 3, <code>min.insync.replicas=2</code>, <code>acks=all</code>, idempotent producer switched on explicitly if the client is librdkafka. Check the delivery report of every send.</p>
+<p><strong>Consumers.</strong> Commit after the work. Make each handler idempotent with the event ID. A record that always fails must not block its partition for ever; <a href="../failure-handling/">retries and dead letters</a> covers what to do.</p>
+<p><strong>What if one seller sends 30% of all events?</strong> With the order ID as the key, nothing happens. With the seller ID, that partition gets 900 events per second at peak and its one consumer handles 200. <strong>No number of partitions helps</strong>, because one key lives in one partition. Choose a finer key, or split that key into several (<code>seller-42-0</code> to <code>seller-42-7</code>) and give up order across them. This is the <a href="../distributed-caching/#hot-keys-and-big-values">hot key problem</a> again.</p>
+<p>The order service must still save the order <strong>and</strong> send the event, and can crash between the two. See <a href="../outbox-sagas/">outbox and sagas</a>.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<p>More partitions allow more consumers, but a broker failure <a href="https://www.confluent.io/blog/how-choose-number-topics-partitions-kafka-cluster/">leaves more of them waiting for a new leader</a>. Stronger <code>acks</code> settings cost latency and availability. Longer retention costs disk and keeps more personal data.</p>
+<h3 id="kafka-or-rabbitmq">Kafka or RabbitMQ</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Better fit</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tasks to share among many workers</td>
+<td>Queue broker</td>
+<td>Add workers freely, per-message ack</td>
+</tr>
+<tr>
+<td>Routing by patterns and headers</td>
+<td>RabbitMQ</td>
+<td>Exchanges and bindings do it</td>
+</tr>
+<tr>
+<td>Several readers, replay, history</td>
+<td>Kafka</td>
+<td>The log keeps records</td>
+</tr>
+<tr>
+<td>Order per key at high volume</td>
+<td>Kafka</td>
+<td>Partitions</td>
+</tr>
+</tbody></table></div>
+<p>The line is not sharp. RabbitMQ also has <a href="https://www.rabbitmq.com/docs/streams">streams, an append-only log that can be read repeatedly</a>, and Kafka has share groups. Choose by the main job, and by what your team can operate.</p>
+<p><strong>When you need neither.</strong> For an answer needed now, send a request. For a modest load of background jobs, a table in your database is often enough. Without replay or several readers, a simple queue is less to run than a Kafka cluster.</p>
+<p>Nor is Kafka a database to query. Feed a store that is, as <a href="../event-sourcing-cqrs/">event sourcing and CQRS</a> describes. Computing over streams, with time windows, is <a href="../stream-processing/">stream processing</a>.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>The New York Times</strong> described a topic that <a href="https://www.confluent.io/blog/publishing-apache-kafka-new-york-times/">holds every published asset and keeps it for ever</a>, so a new service can build its own data store by reading from the start. It uses a <strong>single partition</strong>, because an article must never appear before the image it refers to. That gives total order and gives up parallelism. A second, partitioned topic serves consumers that need it.</p>
+<p><strong>Cloudflare</strong> wrote about <a href="https://blog.cloudflare.com/using-apache-kafka-to-process-1-trillion-messages/">passing a trillion messages between services</a>. Its account names partition skew as a real cause of falling behind, notes the limit of one consumer per partition, and advises estimating throughput before launch.</p>
+<p><strong>Uber</strong> built <a href="https://www.uber.com/us/en/blog/kafka-async-queuing-with-consumer-proxy/">Consumer Proxy</a> for queue-like work on Kafka. One slow message blocks the rest of its partition (<strong>head-of-line blocking</strong>), and the partition count caps the number of workers. The proxy reads from Kafka and pushes single messages to many service instances, tracking acknowledgements itself and moving poison messages to a dead-letter topic.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Keeping librdkafka&#39;s auto commit for work that matters.</strong> The offset can be committed before the work is done.</p>
+<p><strong>Choosing a key with few values.</strong> A country code gives idle consumers.</p>
+<p><strong>Adding partitions to a keyed topic without a plan.</strong> Keys move, and with <code>latest</code>, consumers <a href="https://kafka.apache.org/44/operations/basic-kafka-operations/">can skip records sent to a new partition before they discover it</a>.</p>
+<p><strong>Watching process health but not lag.</strong> Every consumer can be running while the group falls behind until retention deletes unread records.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-keys-move">1. Which keys move?</h3>
+<p>Using the table of hashes above: with the Java hash, a topic goes from 3 to 4 partitions. Which of the six keys move? A consumer of partition 0 is 10 minutes behind when you do it. What can go wrong for <code>bob</code>?</p>
+<details><summary>Solution</summary><p><code>ann</code> stays in partition 2. The other five move: <code>bob</code> 0 to 2, <code>cat</code> 2 to 1, <code>dan</code> 0 to 1, <code>eve</code> 2 to 0, <code>fay</code> 2 to 0.</p>
+<p><code>bob</code> has old records waiting in partition 0, and new ones now arrive in partition 2. If partition 2 is not behind, another consumer handles the new records first. A later event, such as &quot;order cancelled&quot;, can be processed before &quot;order placed&quot;. To avoid it, stop producers, let consumers reach zero lag, then add partitions. Another way is to create a new topic and move over.</p>
+</details><h3 id="2-break-the-guarantee">2. Break the guarantee</h3>
+<p>In <code>minilog.py</code>, change the email crash so that the group commits <strong>before</strong> handling. Predict the &quot;after restart&quot; line.</p>
+<details><summary>Solution</summary><p>Add this line directly after <code>first = log.poll(&quot;email&quot;, p, limit=2)</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>log.commit(&quot;email&quot;, p, first[-1][0] + 1)</code></pre></figure>
+<p>The output becomes <code>after restart: []</code>. Partition 2 holds only two records, both committed. If the process died before handling them, they are never handled. That is at most once.</p>
+</details><h3 id="3-predict-compaction">3. Predict compaction</h3>
+<p>A compacted topic holds, in one closed segment: <code>a=1</code>, <code>b=2</code>, <code>a=3</code>, <code>b=null</code>, <code>c=4</code>. The active segment holds <code>a=5</code>. What can a reader see after one cleaning? What about two days later with no new records?</p>
+<details><summary>Solution</summary><p>After one cleaning: <code>a=3</code>, the tombstone for <code>b</code>, <code>c=4</code> and <code>a=5</code>. <code>a=3</code> stays because the cleaner did not look into the active segment. The tombstone stays for <code>delete.retention.ms</code>.</p>
+<p>Two days later the answer is not guaranteed by time alone. The tombstone is eligible for removal, but cleaning happens only when the cleaner picks the log, which depends on new dirty data and segment rolling. <code>a=3</code> also stays until the active segment is closed and cleaned. &quot;After a day it is gone&quot; is not a safe promise.</p>
+</details><h3 id="4-design-a-ride-stream">4. Design a ride stream</h3>
+<p>50,000 cars each publish a position every 4 seconds. A live map needs the latest one. Billing needs every position of a ride, in order. One consumer handles 1,000 records per second. Choose topics, key, retention and partitions.</p>
+<details><summary>Solution</summary><p>That is 12,500 records per second, so at least 13 partitions, say 30. Use one <code>positions</code> topic keyed by car ID, deleted by time after a few days, long enough to survive a billing outage. Billing and the map are separate groups. Compaction would destroy billing&#39;s data. A second, compacted <code>latest-position</code> topic lets a restarted map load state quickly.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>topic</strong> is split into <strong>partitions</strong>, append-only logs. Order holds inside one. The <strong>key</strong>&#39;s hash, which differs between libraries, picks it.</li>
+<li>Safety needs <strong>replication factor</strong>, <strong><code>acks=all</code></strong> and <strong><code>min.insync.replicas</code></strong> together.</li>
+<li>A <strong>consumer group</strong> gives each partition to one member, so partitions limit parallelism.</li>
+<li>The <strong>committed offset</strong> is the next to read. Commit after the work. <strong>Lag</strong> is end minus committed.</li>
+<li><strong>Retention</strong> deletes whole segments. <strong>Compaction</strong> keeps at least the latest value per key.</li>
+<li>Reading removes nothing, so you can <strong>replay</strong>, with care for side effects.</li>
+</ul>
+<p>But what order and which guarantees survive several topics, retries and failures, and how do record formats change while old records are still read? <a href="../ordering-delivery/">Message ordering and delivery in practice</a> takes that up.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain how a key picks a partition, and what adding partitions does to it</li><li>I can say what acks, min.insync.replicas and replication factor protect against together</li><li>I can draw which consumer owns which partition as a group grows, and say who is idle</li><li>I can tell eager, cooperative and KIP-848 rebalances apart, and name what triggers one</li><li>I can show how commit timing loses or repeats records, including librdkafka's default</li><li>I can read committed offset, end offset and lag, and compute the drain time</li><li>I can predict what retention and compaction will and will not remove</li><li>I can choose a partition count with arithmetic and say when not to use Kafka</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-bank-statement-not-an-in-tray">A bank statement, not an in-tray</a></li><li><a href="#events-topics-and-partitions">Events, topics and partitions</a></li><li><a href="#what-happens-on-disk">What happens on disk</a></li><li><a href="#copies-replicas-isr-and-acks">Copies: replicas, ISR and acks</a></li><li><a href="#consumer-groups">Consumer groups</a></li><li><a href="#offsets-where-each-group-has-got-to">Offsets: where each group has got to</a></li><li><a href="#when-data-goes-away">When data goes away</a></li><li><a href="#watch-it-work">Watch it work</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab: Build a URL Shortener · System Design Academy</title>
+<meta name="description" content="Write a URL shortener in Python: random codes, safe targets, redirects, a cache, visit counting in batches and idempotent creates.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lab: Build a URL Shortener">
+<meta property="og:description" content="Write a URL shortener in Python: random codes, safe targets, redirects, a cache, visit counting in batches and idempotent creates.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/lab/url-shortener/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/url-shortener/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Build a URL Shortener","learningResourceType":"Lab","description":"Write a URL shortener in Python: random codes, safe targets, redirects, a cache, visit counting in batches and idempotent creates.","url":"https://sanoy24.github.io/system-design-academy-site/lab/url-shortener/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="lab/url-shortener"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../design-url-shortener/">11.1 Design: URL Shortener</a></p><h1>Build a URL Shortener</h1></header>
+<div class="prose"><h2 id="objective">Objective</h2>
+<p>Build a working URL shortener in Python. It gives a long address a short code, redirects visitors to the long address, counts the visits, and keeps its promises when two requests arrive at once or the process is killed. You write it in six steps, and tests tell you when each step is right.</p>
+<p>This lab goes with the chapter <a href="../../design-url-shortener/">Design: URL Shortener</a>.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><a href="../../http/">HTTP</a>: methods, status codes and header fields.</li>
+<li><a href="../../transactions/">Transactions</a>: commit, rollback and what a constraint does.</li>
+<li><a href="../../caching-basics/">Caching basics</a>: hit, miss and TTL (the time an entry is kept).</li>
+<li><a href="../../delivery-idempotency/">Delivery and idempotency</a>: why a request is sent twice, and how the receiver notices.</li>
+<li>You should be able to read Python with classes and threads.</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>A shop prints links on its parcels. The links must be short, and they must keep working. The shop wants to know how often each link is followed. It must be able to switch a link off.</p>
+<p>You are given a shortener that runs but does this badly. Its codes are 1, 2, 3, so anyone can walk through every link. It accepts any text as an address. Its redirect is permanent, it counts nothing, and a retried request makes a second link.</p>
+<p>The finished service answers these requests:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /api/links</code> with <code>{&quot;url&quot;: ..., &quot;days&quot;: 7}</code> (<code>days</code> is optional)</td>
+<td>201 with the code and the short URL</td>
+</tr>
+<tr>
+<td><code>GET /CODE</code></td>
+<td>302 to the long URL, 404 if unknown, 410 if expired or disabled</td>
+</tr>
+<tr>
+<td><code>GET /api/links/CODE/stats</code></td>
+<td>The visits counted so far</td>
+</tr>
+<tr>
+<td><code>DELETE /api/links/CODE</code></td>
+<td>204, and the link is disabled</td>
+</tr>
+</tbody></table></div>
+<p>A POST may carry an <code>Idempotency-Key</code> header: a name the caller makes up for one request, and repeats when it sends that request again.</p>
+<h2 id="what-you-need">What you need</h2>
+<p>Python 3.12 or newer and nothing else. No packages, no Docker, no network. The database is SQLite, which comes with Python, in one file. Everything runs on your own computer, on the address <code>127.0.0.1</code>. You need two or three terminal windows.</p>
+<p>On macOS and Linux, type <code>python3</code> if <code>python</code> is not found.</p>
+<h2 id="the-files">The files</h2>
+<p>Press <strong>Download the lab</strong> at the top of the page and unpack the ZIP file. Open your terminals in the <code>url-shortener</code> folder it contains.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../../labs/url-shortener/shortener.py">shortener.py</a></td>
+<td>Your starting point, with <code>TODO</code> comments</td>
+</tr>
+<tr>
+<td><a href="../../labs/url-shortener/client.py">client.py</a></td>
+<td>Sends requests, so that you need no <code>curl</code> and no quoting</td>
+</tr>
+<tr>
+<td><a href="../../labs/url-shortener/test_shortener.py">test_shortener.py</a></td>
+<td>The tests, one group for each step</td>
+</tr>
+<tr>
+<td><a href="../../labs/url-shortener/solution/shortener.py">solution/shortener.py</a></td>
+<td>One possible answer. Open it after you have tried</td>
+</tr>
+</tbody></table></div>
+<h2 id="start-the-initial-version">Start the initial version</h2>
+<p>In one terminal:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python shortener.py</code></pre></figure>
+<p>In another:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py create https://example.com/a</code></pre></figure>
+<p>The answer is 201 with code <code>1</code>. Now follow the link and ask for its statistics:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py visit 1
+python client.py stats 1</code></pre></figure>
+<p>The visit is answered with <code>301 Moved Permanently</code>, and the statistics say 0 visits. The client does not follow redirects, so you see exactly what a browser would receive. Now try this:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py inject</code></pre></figure>
+<p>It asks for a link whose &quot;URL&quot; contains a line break followed by <code>Set-Cookie: session=stolen</code>. The starter stores it. When the link is followed, the answer has a real <code>Set-Cookie</code> header that the attacker wrote. This is <strong>header injection</strong>: a line break ends one header field and starts another. Python&#39;s <code>send_header</code> <a href="https://docs.python.org/3/library/http.server.html#http.server.BaseHTTPRequestHandler.send_header">does not reject line breaks</a>, so your code must.</p>
+<p>Stop the server with Ctrl+C. Delete <code>links.db</code> whenever you want to start with an empty database.</p>
+<h2 id="how-the-code-is-arranged">How the code is arranged</h2>
+<ul>
+<li><code>Handler</code> turns HTTP into calls on <code>Service</code>. Most of it is written.</li>
+<li><code>Service</code> holds the rules: <code>create</code>, <code>follow</code>, <code>disable</code>, <code>stats</code>.</li>
+<li><code>Store</code> is the database. Each operation opens its own connection, so threads never share one.</li>
+<li><code>Cache</code> remembers lookups for a few seconds.</li>
+<li><code>Visits</code> counts in memory. A background thread calls <code>flush</code> every 5 seconds.</li>
+</ul>
+<p><code>store.writing()</code> starts a transaction with <a href="https://www.sqlite.org/lang_transaction.html"><code>BEGIN IMMEDIATE</code></a>. SQLite allows one writing transaction at a time, so everything inside the block happens with no other writer in between. Leaving the block with an error undoes all of it.</p>
+<h2 id="guided-steps">Guided steps</h2>
+<p>Run all your tests with <code>python test_shortener.py</code>. On the untouched starter, all 32 fail. Run one group at a time while you work. To see the same tests pass against the answer, add <code>--solution</code>. The tests use a clock that they move by hand, so no test waits for a link to expire.</p>
+<h3 id="step-1-random-codes-and-the-primary-key">Step 1: random codes, and the primary key</h3>
+<p>A code is 7 characters from the 62 digits and letters (<strong>base62</strong>). That gives 62^7, about 3.5 million million codes. Choose them with <a href="https://docs.python.org/3/library/secrets.html"><code>secrets</code></a>, which is made to be hard to guess. A counter can be guessed. A hash of the URL would give two owners the same link, and each owner needs separate statistics.</p>
+<p>Random codes can collide. Do not look first and then insert: on many databases another request can insert between the two. Insert, and let the <strong>primary key</strong> (the column the database keeps unique) refuse. Then try another code, a limited number of times.</p>
+<p>Write <code>random_code</code> and <code>Service.insert</code>.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step1Codes</code></pre></figure>
+<p><strong>Expected behaviour:</strong> codes look like <code>5lHU4DS</code>. The same URL created twice gives two codes.</p>
+<h3 id="step-2-check-the-target">Step 2: check the target</h3>
+<p>Write <code>check_target</code>. A shortener sends strangers wherever the link says, so it accepts only <code>http</code> and <code>https</code> addresses with a host.</p>
+<ul>
+<li>Allow only the printable ASCII characters from <code>!</code> to <code>~</code>. This shuts out line breaks, other control characters and spaces. A caller can send other characters percent-encoded.</li>
+<li>Check this <strong>before</strong> parsing. Python&#39;s <code>urlsplit</code> <a href="https://docs.python.org/3/library/urllib.parse.html#urllib.parse.urlsplit">silently removes tabs and line breaks</a>.</li>
+<li>Refuse a backslash. Browsers read it as <code>/</code> in web addresses and Python does not, so the two disagree about the host.</li>
+<li>Refuse a link back to the shortener&#39;s own host. Such links can redirect in a loop.</li>
+</ul>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step2Targets</code></pre></figure>
+<p><strong>Expected behaviour:</strong> restart the server. <code>python client.py inject</code> now gets 400.</p>
+<h3 id="step-3-redirect-expire-disable">Step 3: redirect, expire, disable</h3>
+<p>Edit <code>follow</code>, <code>disable</code> and <code>Handler.reply</code>.</p>
+<ul>
+<li>Answer <strong>302</strong>, not 301. A browser may <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.2">store a 301</a> and never ask again, so you could not count the visit or disable the link.</li>
+<li>Send <code>Cache-Control: no-store</code> on every answer. It matters for <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5">404</a> and <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.11">410</a> too: a cache may keep those even when the answer says nothing about caching.</li>
+<li>An unknown code is 404. An expired or disabled link is <strong>410 Gone</strong>.</li>
+<li>Disable by setting a column, not by deleting the row. A deleted row frees the code, and then old printed links lead somewhere new.</li>
+</ul>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step3Redirects</code></pre></figure>
+<p><strong>Expected behaviour:</strong> create a link, visit it (302), disable it with <code>python client.py disable CODE</code>, and visit again (410). Put your code in place of <code>CODE</code>.</p>
+<h3 id="step-4-a-cache-also-for-what-does-not-exist">Step 4: a cache, also for what does not exist</h3>
+<p>Most requests are redirects, often for the same few links. Write <code>Cache</code> and <code>Service.find</code>.</p>
+<ul>
+<li>Keep a found row for <code>CACHE_TTL</code> (5 seconds).</li>
+<li>Remember &quot;no such code&quot; too, so that someone trying random codes does not reach the database every time. This is a <strong>negative entry</strong>. Keep it for only <code>MISSING_TTL</code> (1 second).</li>
+<li>When you create or disable a link, remove its entry.</li>
+<li>Count an entry&#39;s age from <strong>before</strong> the database read. If you count from after it, a row that changes during a slow read is kept longer than you promised.</li>
+</ul>
+<p>One process can remove its own entry, but not the entry in another process. So say what you promise: <strong>a disabled link may still redirect for up to 5 seconds</strong> after the DELETE is answered. That also covers a lookup that was reading the old row at that moment.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step4Cache</code></pre></figure>
+<p><strong>Expected behaviour:</strong> nothing visible changes with one process. Failure scenario 4 shows the delay with two.</p>
+<h3 id="step-5-count-visits-in-batches">Step 5: count visits in batches</h3>
+<p>A redirect should not wait for a database write. Add visits up in memory by code and day (UTC), and write the totals every few seconds in one transaction. Write <code>Visits.add</code>, <code>Visits.flush</code> and <code>Store.save_batch</code>.</p>
+<p>The difficult case: the write succeeds but the answer is lost. SQLite in a file rarely does that, but a database across a network does, and one of the tests acts it out. The process cannot know whether the counts were added.</p>
+<ul>
+<li>Give each batch an id. Store the id <strong>in the same transaction</strong> as the counts. A second attempt finds the id and adds nothing.</li>
+<li>If a flush fails, keep that batch unchanged, with the same id. New visits go into a new batch. If you mixed them into the old one, they would be thrown away with it when its id is found.</li>
+<li>Limit what can wait in memory. Here the limit is 10,000 pairs of code and day. Beyond it, visits are dropped and counted as dropped.</li>
+<li><code>add</code> must not wait while a flush writes.</li>
+</ul>
+<p><strong>What this design loses:</strong> if the process is killed, the visits that are not yet stored are gone. That is normally up to about 5 seconds of visits, and more if the database has been refusing writes. This is a choice, made to keep redirects fast. Scenario 1 shows it.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step5Counting</code></pre></figure>
+<p><strong>Expected behaviour:</strong> visit a link, ask for statistics at once (usually 0), and ask again after 6 seconds. The visits are there.</p>
+<h3 id="step-6-create-once-even-when-asked-twice">Step 6: create once, even when asked twice</h3>
+<p>A caller sends a POST, and the connection drops before the answer arrives. It cannot know whether the link was made. So it sends the same request with the same <code>Idempotency-Key</code>.</p>
+<p>In <code>create</code>:</p>
+<ul>
+<li>A new key: make the link, and store the key, the body and the code <strong>in the same transaction</strong>.</li>
+<li>A known key with the same body: return the first code.</li>
+<li>A known key with another body: raise <code>KeyReused</code>, which becomes <strong>422</strong>. The IETF draft for this header <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">suggests that status</a>. It is a draft, not yet a standard.</li>
+</ul>
+<p>Looking for the key and then inserting is safe here only because both happen inside <code>store.writing()</code>. Two requests with one key cannot both be between the look and the insert. On a database with many writers at once, you would insert the key first and let its unique constraint decide.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_shortener.py Step6Idempotency</code></pre></figure>
+<p><strong>Expected behaviour:</strong></p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py create https://example.com/a --key order-1
+python client.py create https://example.com/a --key order-1
+python client.py create https://example.com/b --key order-1</code></pre></figure>
+<p>The first two answers show the same code. The third is 422.</p>
+<h2 id="test-cases">Test cases</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>It checks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step1Codes</td>
+<td>Code shape, collisions, the limit on tries, 20 creates at once</td>
+</tr>
+<tr>
+<td>Step2Targets</td>
+<td>Schemes, hosts, control characters, length, loops, 400 from the API</td>
+</tr>
+<tr>
+<td>Step3Redirects</td>
+<td>302, 404 and 410 with their headers, the exact expiry time, codes never reused</td>
+</tr>
+<tr>
+<td>Step4Cache</td>
+<td>Reads saved, negative entries, the 5 second promise, age, size limit</td>
+</tr>
+<tr>
+<td>Step5Counting</td>
+<td>Days, a lost answer, a failed write, a crash, a slow flush, the memory limit</td>
+</tr>
+<tr>
+<td>Step6Idempotency</td>
+<td>Same key, another body, a restart, two at once</td>
+</tr>
+</tbody></table></div>
+<p>The tests use their own databases in temporary folders and their own free ports. Some call <code>Service</code>, <code>Cache</code> and <code>Visits</code> directly and replace <code>visits.send</code> or <code>store.find</code>, so keep those names.</p>
+<h2 id="failure-scenarios-to-try">Failure scenarios to try</h2>
+<p>Use the finished shortener. Say what you expect first. When it starts, the server prints its <strong>pid</strong>, the number the system gives the process.</p>
+<h3 id="1-kill-the-process">1. Kill the process</h3>
+<p>Start it with a slow flush, so that you have time:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python shortener.py --flush-every 20</code></pre></figure>
+<p>In another terminal, create a link and visit it: <code>python client.py visit CODE --times 3</code>. Run <code>python client.py stats CODE</code> until it says 3, which takes up to 20 seconds. Now visit twice more, and at once kill the server from your second terminal, with the pid it printed:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>kill -9 PID</code></pre></figure>
+<p>That is for macOS, Linux and Git Bash. In Windows PowerShell it is <code>Stop-Process -Id PID -Force</code>. Start the server again and ask for the statistics. They say 3. The last two visits were only in memory. The link itself is still there, because its row was committed before you got the 201.</p>
+<p>Now repeat it, but stop the server with Ctrl+C. All visits are kept, because a clean stop flushes first. A kill, a crash or a power cut gives no such chance.</p>
+<h3 id="2-the-database-refuses-writes">2. The database refuses writes</h3>
+<p>Start the server normally. Create a link. Then lock the database for 30 seconds:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py lock links.db 30</code></pre></figure>
+<p>While it is locked, use a third terminal. Visits still get 302, and at once. A create waits about 5 seconds and gets 503. The statistics do not move, and the server prints <code>flush failed: database is locked</code>. After the lock is released, wait a few seconds: the statistics include every visit, each once.</p>
+<h3 id="3-an-attack-on-the-header">3. An attack on the header</h3>
+<p>Run <code>python client.py inject</code> against the starter and against the solution. Then comment out the character check in your <code>check_target</code> and run it again. Does any other check stop the line break? Why not?</p>
+<h3 id="4-two-copies-one-disabled-link">4. Two copies, one disabled link</h3>
+<p>Start two servers on the same database, in two terminals:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python shortener.py
+python shortener.py --port 8411</code></pre></figure>
+<p>Create a link. Visit it on the second server with <code>--port 8411</code>, then disable it on the first. Visit both within 5 seconds: the first answers 410, the second still 302. Wait 5 seconds and visit the second again. Type quickly, or raise <code>CACHE_TTL</code> to 30 first.</p>
+<h3 id="5-a-retry-after-a-kill">5. A retry after a kill</h3>
+<p>Create a link with <code>--key k1</code>. Kill the server, start it again and repeat the same command. You get the same code. Why would a list of keys in memory not be enough?</p>
+<h2 id="independent-challenges">Independent challenges</h2>
+<p>No steps and no solution. Write a test for each before you write the code.</p>
+<ol>
+<li><strong>Custom aliases.</strong> Let the caller ask for <code>/summer-sale</code>. A taken alias gets 409, never another code. Keep a list of reserved words such as <code>api</code> and <code>health</code>. Decide whether case matters.</li>
+<li><strong>Unique visitors.</strong> Count different visitors per day as well as visits. What do you store, and what does it cost in memory? Do not keep raw IP addresses.</li>
+<li><strong>Two copies behind a balancer.</strong> Run two shorteners on one database behind your balancer from the <a href="../../lab/load-balancer/">load balancer lab</a>. Both need <code>--base http://127.0.0.1:8080</code>, so that short URLs point at the balancer. Kill one while you send visits and creates. Which requests does the balancer retry, and what does the <code>Idempotency-Key</code> change about what it could safely retry?</li>
+<li><strong>Owners.</strong> Now anyone who knows a code can disable it and read its statistics. Add a secret, returned at creation, that both actions require.</li>
+<li><strong>Clean up.</strong> The <code>requests</code> and <code>batches</code> tables grow for ever. When is it safe to delete a row from each?</li>
+</ol>
+<h2 id="what-you-learned">What you learned</h2>
+<ul>
+<li>A random code needs a rule for collisions, and the database is the place to enforce it.</li>
+<li>A redirect target is input from a stranger. Check the characters before you parse them.</li>
+<li>The status code and <code>Cache-Control</code> decide whether you will ever hear from that browser again.</li>
+<li>A cache makes a promise about lateness. State the number, and measure an entry&#39;s age so that the number is true.</li>
+<li>Counting in memory is fast and loses data in a crash. A batch id stored with the counts makes a repeated flush harmless.</li>
+<li>An idempotency key is only as good as the transaction that stores it with the work.</li>
+</ul>
+<p>This shortener is a teaching tool. It uses Python&#39;s <code>http.server</code>, which <a href="https://docs.python.org/3/library/http.server.html">is not recommended for production</a>. It has no TLS, no accounts, no rate limit and no check for dangerous sites. Its own-host check compares names only: another name or another way of writing the same address gets past it.</p>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

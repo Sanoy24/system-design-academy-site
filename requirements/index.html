@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requirements and Constraints · System Design Academy</title>
+<meta name="description" content="Functional and non-functional requirements, Quality attributes and architectural constraints. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Requirements and Constraints">
+<meta property="og:description" content="Functional and non-functional requirements, Quality attributes and architectural constraints. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/requirements/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/requirements/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Requirements and Constraints","learningResourceType":"Chapter","teaches":["Functional and non-functional requirements","Quality attributes and architectural constraints"],"url":"https://sanoy24.github.io/system-design-academy-site/requirements/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="requirements"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.3</span> Requirements and Constraints</h1><p class="ch-meta"><span>Builds on <a href="../what-is-system-design/">What Is System Design?</a></span></p></header>
+<div class="prose"><p>A school district asks you for a website where students can see their exam results. &quot;It&#39;s simple,&quot; they say. &quot;Log in, see your grades.&quot; You could build that in an afternoon.</p>
+<p>On results morning, tens of thousands of students press the button in the same few minutes. Some of them are refreshing again and again. One parent finds that changing a number in the address bar shows another child&#39;s grades. The head of the district wants to know why the site &quot;doesn&#39;t work&quot;, although it does exactly what was asked: you can log in, and you can see grades.</p>
+<p>What went wrong was not in the code. It was in the question. Nobody wrote down how many students, how fast, how private, or how important it is that the page is up at nine o&#39;clock. Those unwritten sentences decide the design far more than &quot;see your grades&quot; does.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Separate what a system must do from how well it must do it, and from what you are not free to choose.</li>
+<li>Turn a wish such as &quot;it should be fast&quot; into a statement that can be tested.</li>
+<li>Name the common quality attributes and say which ones pull against each other.</li>
+<li>Ask the questions that uncover requirements nobody mentioned.</li>
+<li>Explain how changing one requirement or constraint changes the design.</li>
+</ul>
+<p>You need <a href="../what-is-system-design/">chapter 1.1</a>. Chapter 1.2 is useful for the worked example.</p>
+<h2 id="ordering-a-house">Ordering a house</h2>
+<p>Suppose you ask a builder for a house.</p>
+<p>Some of what you say is about <strong>what is in it</strong>: three bedrooms, a kitchen, a room to work in. Some is about <strong>how good it must be</strong>: warm in winter without a huge bill, quiet although the road is busy, safe for a child. And some things are not yours to decide at all: the plot is 8 metres wide, the local rules allow two floors, you have a fixed sum of money, and you want to move in by September.</p>
+<p>A builder who hears only the first list can deliver three bedrooms and a kitchen in a freezing, noisy house that costs double. Every room you asked for would be there.</p>
+<p>The comparison has two limits. A house cannot be copied to a thousand families overnight, but software can go from ten users to a million, so numbers that did not matter suddenly do. And you can walk through a half-built house and feel that it is cold. Nothing about a half-built website tells you it will fail under load on results morning. Somebody has to write that down and test it.</p>
+<h2 id="three-kinds-of-sentence">Three kinds of sentence</h2>
+<p>A <strong>requirement</strong> is a statement of something the system must satisfy. It helps to sort what you hear into three kinds.</p>
+<h3 id="functional-requirements">Functional requirements</h3>
+<p>A <strong>functional requirement</strong> says what the system does: a behaviour you can see, usually an action by someone and its result. For the results site:</p>
+<ul>
+<li>A student can sign in and see their own results.</li>
+<li>A teacher can correct a grade before results are published.</li>
+<li>The district can publish all results at a chosen time.</li>
+</ul>
+<p>You test a functional requirement by doing the thing and checking the outcome. It is either there or not.</p>
+<p>Good functional requirements also say what must <strong>not</strong> happen and what happens at the edges. &quot;A student sees their own results and nobody else&#39;s.&quot; &quot;Before 09:00 the page says results are not yet out.&quot; The missing edge cases are where most surprises live.</p>
+<h3 id="non-functional-requirements">Non-functional requirements</h3>
+<p>A <strong>non-functional requirement</strong> says how well the system must do its job: how fast, for how many, how reliably, how securely. The name is unhelpful, since a system that fails them does not function. Think of it as &quot;quality requirement&quot;.</p>
+<p>&quot;The site should be fast&quot; is not yet a requirement. Two people can disagree for ever about whether it has been met. A non-functional requirement should be <strong>measurable</strong>, which takes three parts:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Question it answers</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A number</td>
+<td>How much is enough?</td>
+<td>within 2 seconds, for 95 of every 100 requests</td>
+</tr>
+<tr>
+<td>The conditions</td>
+<td>Under what circumstances?</td>
+<td>on results day, at up to 720 requests per second</td>
+</tr>
+<tr>
+<td>How it is measured</td>
+<td>Who observes, and where?</td>
+<td>from the request leaving a test client to the last byte of the page arriving</td>
+</tr>
+</tbody></table></div>
+<p>Put together: <em>&quot;On results day, at up to 720 requests per second, 95 of every 100 result pages arrive within 2 seconds, measured by a load-testing client outside our network.&quot;</em></p>
+<p>Each part matters. Drop the number and there is nothing to check. Drop the conditions and you can &quot;pass&quot; by testing with one user at midnight. Drop the measurement and the server team may report 40 ms, timed inside the server, while students wait 9 seconds in a queue before their request is even read.</p>
+<p>Why &quot;95 of every 100&quot; and not an average? Because an average can look healthy while some users have a dreadful time. Chapter 1.4 shows exactly how, and calls this figure the <strong>95th percentile</strong>.</p>
+<h3 id="constraints">Constraints</h3>
+<p>A <strong>constraint</strong> is a limit on the design that you are given and not free to trade away. It is not something the system does, and not a quality you can have more or less of. Examples:</p>
+<ul>
+<li><strong>Money:</strong> the district can spend a fixed amount a year on running the site.</li>
+<li><strong>Time:</strong> results are published on a date that is already printed in every school&#39;s calendar.</li>
+<li><strong>People:</strong> one part-time developer will look after it, and nobody is on call at night.</li>
+<li><strong>Existing systems:</strong> grades come from an old records system that can only export a file, once a night.</li>
+<li><strong>Law and policy:</strong> pupils&#39; data may be restricted in where it can be stored and who can see it. Ask; do not guess.</li>
+</ul>
+<p>An <strong>architectural constraint</strong> is one that limits the shape of the system itself, such as &quot;it must run on the district&#39;s own servers&quot; or &quot;it must use the existing sign-in service&quot;. Constraints feel like bad news, but they are useful: each one removes options you would otherwise have had to compare. &quot;Grades arrive as a file the night before&quot; tells you that nothing needs to be calculated on results morning, which, as you will see, is a gift.</p>
+<p>Distinguish a real constraint from a habit. &quot;We have always used this database&quot; may be a preference. Ask what happens if it is broken. If someone can simply agree to it, it is negotiable.</p>
+<ol>
+<li>The three kinds of sentence all feed the design.</li>
+<li>Functional requirements mostly decide which parts must exist: a sign-in, a results page, a publishing step.</li>
+<li>Non-functional requirements mostly decide how those parts are built and how many there are.</li>
+<li>Constraints rule some designs out before they are considered.</li>
+<li>The design is tested against the numbers. When a test fails, you change the design, or go back and ask whether the number or the constraint was right.</li>
+</ol>
+<p>That last arrow is important. Requirements are not handed down once. They are proposals that meet costs and get adjusted, openly.</p>
+<h2 id="quality-attributes">Quality attributes</h2>
+<p>A <strong>quality attribute</strong> is a property that says how good a system is, as opposed to what it does: speed, availability, security and so on. A non-functional requirement is a quality attribute made measurable.</p>
+<p>There is a standard list, so you need not invent one. The product quality model in <a href="https://iso25000.com/index.php/en/iso-25000-standards/iso-25010">ISO/IEC 25010</a> names nine characteristics, among them performance efficiency, reliability, security, maintainability and safety, each split into smaller ones. These are the ones you will meet most in this course:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>The question</th>
+<th>A measurable form</th>
+<th>Studied in</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Performance</td>
+<td>How quickly, and how much?</td>
+<td>95 of 100 pages within 2 s at 720 requests/s</td>
+<td>1.4</td>
+</tr>
+<tr>
+<td>Scalability</td>
+<td>Can it cope with growth?</td>
+<td>handles 3 times this year&#39;s students by adding machines</td>
+<td>1.5</td>
+</tr>
+<tr>
+<td>Availability</td>
+<td>Is it working when wanted?</td>
+<td>up from 09:00 to 17:00 on results day, with at most 5 minutes of interruption</td>
+<td>1.6</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Is saved data still there?</td>
+<td>a saved grade correction survives the loss of any one machine</td>
+<td>later parts</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Who can see and change what?</td>
+<td>no request returns another student&#39;s results</td>
+<td>Part 9</td>
+</tr>
+<tr>
+<td>Maintainability</td>
+<td>How hard is change?</td>
+<td>a new subject is added by changing data, not code</td>
+<td>1.7</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>What does it spend?</td>
+<td>under the agreed yearly budget</td>
+<td>1.5 and later</td>
+</tr>
+</tbody></table></div>
+<p>Note the security row. It has no &quot;95 of 100&quot;. Some requirements are <strong>absolute</strong>: showing a child&#39;s grades to a stranger once is once too often. You cannot measure that by sampling, so you make it testable another way: for every path that returns results, an automated test asks for someone else&#39;s and must be refused.</p>
+<h3 id="attributes-pull-against-each-other">Attributes pull against each other</h3>
+<p>You cannot have the most of everything, because getting more of one often costs another.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Wanting more...</th>
+<th>Tends to cost</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Speed, by keeping copies of data nearby</td>
+<td>Freshness</td>
+<td>A copy may be out of date after a correction</td>
+</tr>
+<tr>
+<td>Security, by checking more on every request</td>
+<td>Speed and ease of use</td>
+<td>Each check takes time or asks the user for something</td>
+</tr>
+<tr>
+<td>Availability, by running spare machines</td>
+<td>Money and complexity</td>
+<td>Spares must be paid for, updated and kept in step</td>
+</tr>
+<tr>
+<td>Flexibility for future features</td>
+<td>Simplicity today</td>
+<td>Code for cases that may never come must still be read and tested</td>
+</tr>
+</tbody></table></div>
+<p>So the honest question is never &quot;do you want it secure and fast and cheap?&quot; Everyone says yes. It is &quot;which would you give up first?&quot; For the results site, privacy is absolute, being up on the morning matters a lot, and a correction taking a few minutes to appear is probably acceptable. Those three answers already rule designs in and out. Chapter 1.7 is about making such choices and recording why.</p>
+<h2 id="finding-the-requirements-nobody-said">Finding the requirements nobody said</h2>
+<p>People describe the normal day. You have to ask about the others. These questions work on almost any system:</p>
+<ol>
+<li><strong>Who uses it, and how many at once?</strong> At the busiest moment, not on average.</li>
+<li><strong>What grows?</strong> Users, data, or both, and how fast?</li>
+<li><strong>What is the worst thing that could happen?</strong> Lost data, wrong data, leaked data, or being unavailable? Put them in order.</li>
+<li><strong>When must it work?</strong> Is there a day or an hour when failure is far worse than usual?</li>
+<li><strong>What happens if it is slow or down?</strong> Do people wait, phone someone, or lose money?</li>
+<li><strong>How fresh must data be?</strong> Instantly, within a minute, by tomorrow?</li>
+<li><strong>What is already fixed?</strong> Budget, date, people, systems it must work with, rules it must obey.</li>
+<li><strong>What is out of scope?</strong> Saying &quot;not this year&quot; is a decision worth writing down.</li>
+</ol>
+<p>When nobody knows a number, do not leave a blank. Propose one, label it as an <strong>assumption</strong>, and say what would change if it were wrong. &quot;I am assuming 80% of students check in the first ten minutes&quot; is something a head teacher can correct. &quot;The site will scale&quot; is not.</p>
+<h2 id="a-requirement-you-can-run">A requirement you can run</h2>
+<p>A measurable requirement can be turned into a program that answers PASS or FAIL. Here is a small one. The requirement is: <em>with every result loaded, 95 of 100 lookups finish within 1 millisecond</em>. It tries two ways of finding a student. Save it as <code>check_requirement.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+import time
+
+# Requirement: with every result loaded, 95 of 100 lookups
+# finish within 1 millisecond.
+LIMIT_MS = 1.0
+NEEDED = 95
+
+def by_scan(results, index, student):
+    for number, grade in results:   # look at one after another
+        if number == student:
+            return grade
+
+def by_index(results, index, student):
+    return index[student]           # jump straight to the right one
+
+for students in (2_000, 200_000):
+    results = [(number, &quot;B&quot;) for number in range(students)]
+    index = dict(results)
+    random.seed(1)                  # same students every run
+    wanted = [random.randrange(students) for _ in range(100)]
+
+    for find in (by_scan, by_index):
+        times = []
+        for student in wanted:
+            start = time.perf_counter()
+            find(results, index, student)
+            times.append((time.perf_counter() - start) * 1000)
+        within = sum(t &lt;= LIMIT_MS for t in times)
+        verdict = &quot;PASS&quot; if within &gt;= NEEDED else &quot;FAIL&quot;
+        print(f&quot;{students:7,} results, {find.__name__:8}: &quot;
+              f&quot;{within:3} of 100 in {LIMIT_MS} ms, &quot;
+              f&quot;slowest {max(times):.3f} ms  {verdict}&quot;)</code></pre></figure>
+<p><code>results</code> is a list of pairs. <code>index</code> is a Python dictionary, which finds an entry by its key without looking through the others, much like a database index. One run on a Windows 11 laptop with Python 3.13:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>  2,000 results, by_scan : 100 of 100 in 1.0 ms, slowest 0.102 ms  PASS
+  2,000 results, by_index: 100 of 100 in 1.0 ms, slowest 0.002 ms  PASS
+200,000 results, by_scan :  11 of 100 in 1.0 ms, slowest 9.837 ms  FAIL
+200,000 results, by_index: 100 of 100 in 1.0 ms, slowest 0.004 ms  PASS</code></pre></figure>
+<p>Your times will differ, and on a much faster or slower machine even the counts may.</p>
+<p>The third line is the lesson. The scan is not a bug. It is correct, and with 2,000 results it passes easily. With 200,000 it fails, although not one line changed. <strong>A requirement without its conditions would have been passed by code that cannot meet it.</strong> A developer testing with a few rows would never know.</p>
+<p>This check is deliberately narrow. It times one function, alone, on one machine. It says nothing about the network, a database, or thousands of users arriving together. A real test of the 2-second requirement uses a load-testing tool that sends requests to the whole running system at the stated rate.</p>
+<h2 id="worked-example-results-morning">Worked example: results morning</h2>
+<p>Now write the requirements properly and let them shape the design. Every number below is an assumption to confirm with the district.</p>
+<p><strong>Facts and assumptions.</strong> 60,000 students. Results are published at 09:00. Assume 80% check within the first ten minutes, and that checking takes 3 requests each (open the page, sign in, view). Assume the busiest second is 3 times the average.</p>
+<p><strong>The load.</strong> 60,000 × 0.8 = 48,000 students, × 3 = 144,000 requests. Over 600 seconds that is <strong>240 requests a second</strong> on average, and <strong>720</strong> at the peak.</p>
+<p><strong>The requirements.</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Statement</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Functional</td>
+<td>A signed-in student sees their own results, from 09:00 on results day</td>
+</tr>
+<tr>
+<td>Functional</td>
+<td>Before 09:00 no request returns any result</td>
+</tr>
+<tr>
+<td>Non-functional, performance</td>
+<td>At up to 720 requests/s, 95 of 100 pages arrive within 2 s, measured by a test client outside the network</td>
+</tr>
+<tr>
+<td>Non-functional, security</td>
+<td>No request returns another student&#39;s results, checked by automated tests on every release</td>
+</tr>
+<tr>
+<td>Non-functional, correctness</td>
+<td>Every published grade matches the records export, checked by comparing all of them before 09:00</td>
+</tr>
+<tr>
+<td>Constraint</td>
+<td>Grades arrive as a file at 22:00 the night before</td>
+</tr>
+<tr>
+<td>Constraint</td>
+<td>One part-time developer, and a small fixed budget</td>
+</tr>
+</tbody></table></div>
+<p><strong>Let them design it.</strong> Suppose building a page from the database costs 50 ms of computing. From chapter 1.2, 720 requests × 0.05 s = <strong>36 cores</strong> busy at the peak. That is a lot of machinery for one part-time developer to run for one morning a year.</p>
+<p>Now use the constraint. The grades are known at 22:00, so every student&#39;s page can be prepared overnight. Serving a ready page after checking who is asking might cost 5 ms: 720 × 0.005 = <strong>3.6 cores</strong>. One 8-core server would be about 45% busy.</p>
+<p>A second idea uses negotiation. If the district publishes to four year groups, 15 minutes apart, each wave is a quarter of the load: <strong>60 a second</strong> on average and 180 at the peak. That is a change to a requirement that costs no money at all. The district may well say no, since students talk to each other across year groups. That is their decision, made knowing the price.</p>
+<p>The result: pages prepared the night before, one server doing sign-in and serving them (with a second ready if the district cannot accept a failure that morning, see chapter 1.6), and a load test at 720 requests a second the week before. A different set of sentences, such as &quot;teachers correct grades live and students must see it within a second&quot;, would have ruled out preparing pages overnight and produced a different system.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p>Amazon&#39;s 2007 paper on <strong>Dynamo</strong>, a storage system it built for services such as the shopping cart, <a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">begins with its requirements</a>, and they are a good model:</p>
+<ul>
+<li>A <strong>functional</strong> one: read and write a small item found by its key, with no operations spanning several items.</li>
+<li>A <strong>measurable quality</strong> one: the paper&#39;s example of an agreement between services is a response within 300 ms for 99.9% of requests at a peak of 500 requests a second. It has a number, a share of requests and a load.</li>
+<li>A <strong>trade-off</strong>, stated openly: the shopping cart must accept changes even while servers and networks are failing, so the designers chose to sort out conflicting versions later, when data is read.</li>
+<li>A <strong>constraint</strong>: run on ordinary, inexpensive hardware.</li>
+<li>An <strong>assumption</strong> written down: it serves only Amazon&#39;s internal services in a trusted environment, so it had no requirement to check who was asking.</li>
+</ul>
+<p>That last line matters. Copying Dynamo&#39;s design into a public service would copy a system built on the assumption that nobody is hostile.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Adjectives as requirements.</strong> &quot;Fast&quot;, &quot;secure&quot;, &quot;user friendly&quot; and &quot;scalable&quot; cannot be tested. Ask what measurement would settle an argument about them.</p>
+<p><strong>Numbers without conditions.</strong> &quot;Responds in 200 ms&quot; for how many users, with how much data?</p>
+<p><strong>Inventing precision.</strong> &quot;99.999%&quot; sounds serious. Each extra demand costs money, so ask what goes wrong at a lower number before writing a higher one.</p>
+<p><strong>Smuggling in the solution.</strong> &quot;The system must use a cache&quot; is a design choice. The requirement is the speed the cache was meant to deliver. Keep it as a constraint only if it truly is fixed.</p>
+<p><strong>Listing only the happy path.</strong> Ask what happens before publication, after a correction, with a forgotten password, when the export file is broken.</p>
+<p><strong>Writing them once.</strong> Requirements change. Keep them where the team reads them, and mark which numbers are still assumptions.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-sort-the-sentences">1. Sort the sentences</h3>
+<p>For an online pharmacy, classify each as functional, non-functional or constraint: (a) Customers can upload a prescription. (b) The search page appears within 1 second for 95 of 100 searches at 50 searches a second. (c) Payments must go through the payment company the business already has a contract with. (d) A pharmacist can reject a prescription with a reason.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) Functional.</strong> A behaviour you can try.</li>
+<li><strong>(b) Non-functional.</strong> It says how well, with a number, a share and a load. To be complete it should also say where the second is measured.</li>
+<li><strong>(c) Constraint.</strong> It is fixed, and it limits the design.</li>
+<li><strong>(d) Functional.</strong> An action and its result, including what happens on the unhappy path.</li>
+</ul>
+</details><h3 id="2-repair-the-wish">2. Repair the wish</h3>
+<p>Rewrite &quot;the chat should deliver messages quickly and never lose them&quot; as measurable requirements.</p>
+<details><summary>Solution</summary><p>One possible answer:</p>
+<ul>
+<li><em>Speed:</em> &quot;With 10,000 users connected and 500 messages sent per second, 99 of 100 messages reach an online recipient within 1 second, measured from the sender&#39;s device sending to the recipient&#39;s device receiving.&quot;</li>
+<li><em>Not losing:</em> &quot;Once the sender is shown &#39;sent&#39;, the message reaches the recipient even if any one server fails. Tested by stopping servers during a load test and comparing what was acknowledged with what arrived.&quot;</li>
+</ul>
+<p>&quot;Never&quot; needed a boundary. What if the whole data centre burns, or the message is still on the sender&#39;s phone? Saying at which moment the promise starts (&quot;once shown as sent&quot;) and which failures it covers is what makes it testable. Your numbers may differ; having all three parts is the point.</p>
+</details><h3 id="3-compute-the-load">3. Compute the load</h3>
+<p>A city&#39;s bus company lets riders renew yearly passes online. 90,000 passes expire on 31 December. Assume 30% of holders renew on that last day, each renewal takes 5 requests, and the busiest hour has 20% of the day&#39;s traffic. What are the average request rate over the busiest hour and over the whole day? Which would you write in the requirement?</p>
+<details><summary>Solution</summary><p>Renewals that day: 90,000 × 0.3 = 27,000. Requests: × 5 = 135,000.</p>
+<p>Over the whole day: 135,000 ÷ 86,400 s = <strong>about 1.6 a second</strong>. In the busiest hour: 20% of 135,000 = 27,000 requests ÷ 3,600 s = <strong>7.5 a second</strong>.</p>
+<p>Use the busy hour, and add a margin for bursts within it, since a system sized for the daily average fails exactly when it is needed. Even so this is a small load. The harder requirements here are probably that money is never taken twice and that a paid pass is never lost.</p>
+</details><h3 id="4-change-a-constraint">4. Change a constraint</h3>
+<p>In the results example, suppose the records system could only deliver the grades at 08:55, five minutes before publication. What breaks, and what are two ways out?</p>
+<details><summary>Solution</summary><p>Preparing pages overnight is impossible. You have 300 seconds to prepare 60,000 pages. At 50 ms each that is 3,000 seconds of computing, so one core is far too slow: you need at least 3,000 ÷ 300 = <strong>10 cores</strong> working on it, with no room for a mistake or a rerun.</p>
+<p>Ways out: (1) <strong>Renegotiate the constraint:</strong> ask for the file earlier, or ask to publish at 10:00. Often the cheapest fix is a conversation. (2) <strong>Change the design:</strong> make preparation faster or spread it over more machines, or prepare the unchanging parts of each page in advance and fill in only the grades when asked. That costs more work and more risk on the worst possible morning.</p>
+</details><h3 id="5-interview-the-client">5. Interview the client</h3>
+<p>A friend says: &quot;Build me an app where my gym members book classes.&quot; Write five questions you would ask, and for each say what design decision the answer could change.</p>
+<details><summary>Solution</summary><p>Examples:</p>
+<ol>
+<li><em>How many members, and when do bookings open?</em> If everyone books at the moment a week opens, the peak is far above the average and decides the size of the system.</li>
+<li><em>Can a class be overbooked, even once?</em> If not, checking and booking must be one step in one place.</li>
+<li><em>Must it work at the gym when the internet is down?</em> That would mean something running on the premises, or a paper fallback.</li>
+<li><em>Do you already use membership or payment software?</em> That is a constraint and decides where member data lives.</li>
+<li><em>Who fixes it, and what may it cost a month?</em> With no technical person, fewer parts beat a cleverer design, and a bought product may beat building.</li>
+</ol>
+<p>A good question is one whose answer would make you design something different. If every answer leads to the same design, you did not need to ask.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>functional requirement</strong> says what the system does. A <strong>non-functional requirement</strong> says how well, and is only useful with a number, its conditions and a way to measure it. A <strong>constraint</strong> is a limit you are given.</li>
+<li><strong>Quality attributes</strong> such as performance, availability and security compete with each other and with cost. Ask what to give up first.</li>
+<li>People describe the normal day. Ask about the peak, the worst failure, the fixed limits and what is out of scope, and label every guess as an assumption.</li>
+<li>Requirements drive the design and can be renegotiated. Sometimes moving a deadline or a publishing time is better than any engineering.</li>
+</ul>
+<p>Next, chapter 1.4 gives you the words and the arithmetic for the performance numbers: latency, throughput, concurrency and percentiles.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can sort a list of statements into functional requirements, non-functional requirements and constraints</li><li>I can rewrite &quot;it must be fast&quot; with a number, its conditions and a way of measuring it</li><li>I can name five quality attributes and give a pair that pull against each other</li><li>I can ask questions that uncover peak load, worst failure and fixed limits</li><li>I can turn user counts into requests per second, stating each assumption</li><li>I can show how one changed constraint changes a design</li><li>I ran check_requirement.py and can explain why the same code passed and then failed</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#ordering-a-house">Ordering a house</a></li><li><a href="#three-kinds-of-sentence">Three kinds of sentence</a></li><li><a href="#quality-attributes">Quality attributes</a></li><li><a href="#finding-the-requirements-nobody-said">Finding the requirements nobody said</a></li><li><a href="#a-requirement-you-can-run">A requirement you can run</a></li><li><a href="#worked-example-results-morning">Worked example: results morning</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

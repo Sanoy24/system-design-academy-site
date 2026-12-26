@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipping Safely: Containers and Deployments · System Design Academy</title>
+<meta name="description" content="Containers and orchestration, rolling, blue-green and canary releases, feature flags, schema compatibility. A free chapter with examples, exercises and a...">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Shipping Safely: Containers and Deployments">
+<meta property="og:description" content="Containers and orchestration, rolling, blue-green and canary releases, feature flags, schema compatibility. A free chapter with examples, exercises and a...">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/safe-delivery/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/safe-delivery/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Shipping Safely: Containers and Deployments","learningResourceType":"Chapter","teaches":["containers and orchestration","rolling, blue-green and canary releases","feature flags","schema compatibility"],"url":"https://sanoy24.github.io/system-design-academy-site/safe-delivery/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="safe-delivery"><article class="page"><header class="ch-head"><p class="ch-part">Part 9: Reliability, Security and Observability</p><h1><span class="num">9.6</span> Shipping Safely: Containers and Deployments</h1><p class="ch-meta"><span>Builds on <a href="../slos-incidents/">SLOs and Incident Management</a>, <a href="../microservices/">Microservices and When Not to Use Them</a></span></p></header>
+<div class="prose"><p>A team deploys a small fix at 11:00. For about a minute, some customers see errors, as they do on every deploy, so the team deploys late at night and rarely. Changes pile up. Then one night a large release goes out to every server at once, contains one bad line, and takes the whole shop down. Rolling back fails, because the database has already been changed.</p>
+<p>Nothing here is about writing better code. Every part of it is about <strong>how new code reaches users</strong>: how one copy is replaced by another, how many users meet it first, how the decision to go on is made, and how to get back.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what a container is, what it is not, and why an image reference should be a digest.</li>
+<li>Explain how an orchestrator keeps the right copies running, and what requests and limits do.</li>
+<li>Replace a running copy without dropping requests, including the shutdown race.</li>
+<li>Choose between rolling, blue-green and canary releases by capacity cost and rollback time.</li>
+<li>Judge a canary with enough traffic to mean something.</li>
+<li>Use feature flags to separate deploying from releasing, and clean them up.</li>
+<li>Change a schema or message format while two versions run, and know when rollback stops working.</li>
+</ul>
+<p>You need <a href="../slos-incidents/">SLOs and incidents</a> and <a href="../microservices/">microservices</a>. <a href="../proxies-load-balancers/#draining">Proxies and load balancers</a> introduced draining, and <a href="../service-communication/">service communication</a> introduced readiness and liveness.</p>
+<h2 id="repaving-a-road">Repaving a road</h2>
+<p>A city does not close a whole road to repave it. It closes one lane, moves the traffic, repaves, reopens, and goes on. Drivers in the closing lane are allowed to leave it before the barrier drops. If the new surface cracks under the first few cars, the work stops with most of the road still good.</p>
+<p>Replacing software copies is like this: take one out of traffic, let the requests on it finish, replace it, check it, move on.</p>
+<p>The comparison is weak in one important way. Old and new lanes do not affect each other. Old and new software <strong>run at the same time and share data</strong>, so each must cope with what the other writes.</p>
+<h2 id="containers">Containers</h2>
+<p>A program needs more than its own code: a language runtime, libraries, system files, settings. A server set up by hand drifts from the others, and a program that runs on one fails on another. A <strong>container</strong> packages the program with those files and runs it in isolation.</p>
+<h3 id="images-layers-and-registries">Images, layers and registries</h3>
+<p>An <strong>image</strong> is the read-only package a container starts from. It is built from a file of instructions, a <code>Dockerfile</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>FROM python:3.13-slim
+COPY requirements.txt /app/
+RUN pip install -r /app/requirements.txt
+COPY . /app
+ENTRYPOINT [&quot;python&quot;, &quot;/app/server.py&quot;]</code></pre></figure>
+<p>Instructions that change files add a <strong>layer</strong>, a set of file changes on top of the one before. Layers are <a href="https://docs.docker.com/get-started/docker-concepts/building-images/understanding-image-layers/">reused from an earlier build when nothing they depend on has changed</a>, which is why the dependencies are copied and installed before the code: editing code does not reinstall everything. A running container gets one thin writable layer of its own, and it is thrown away with the container. Anything worth keeping must live outside, in a database or a mounted volume. This is why containers suit <a href="../stateless-scaling/">stateless services</a>.</p>
+<p>A <strong>registry</strong> stores images. An image is named by a <strong>tag</strong>, such as <code>shop/checkout:2.18</code>, or by a <strong>digest</strong>, a hash of its content, such as <code>shop/checkout@sha256:8ecf…</code>. The difference matters: <a href="https://kubernetes.io/docs/concepts/containers/images/">tags can be moved to point to different images, but digests are fixed</a>. If you deploy by tag, two machines that pulled at different times may run different code under one name, and a rollback to &quot;2.17&quot; may not give you yesterday&#39;s 2.17. Build once, then deploy the same digest to test and to production.</p>
+<h3 id="what-isolates-a-container">What isolates a container</h3>
+<p>A container is an ordinary process (or a few) on a Linux host, with two kernel features around it.</p>
+<ul>
+<li><strong>Namespaces</strong> limit what it can <strong>see</strong>: its own process list, network interfaces, mounted files and hostname.</li>
+<li><strong>Control groups</strong> (<strong>cgroups</strong>) limit what it can <strong>use</strong>: processor time and memory.</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Container</th>
+<th>Virtual machine</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kernel</td>
+<td>Shares the host&#39;s</td>
+<td>Runs its own</td>
+</tr>
+<tr>
+<td>Starts in</td>
+<td>About as long as a process</td>
+<td>As long as a boot</td>
+</tr>
+<tr>
+<td>Size</td>
+<td>The program and its files</td>
+<td>A whole operating system</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>One shared kernel</td>
+<td>Separate kernels</td>
+</tr>
+</tbody></table></div>
+<p>On Windows and macOS, Linux containers run inside a hidden Linux virtual machine.</p>
+<p>A container is <strong>not a virtual machine</strong>, and not by itself a strong security wall. All containers on a host <a href="https://docs.docker.com/get-started/docker-overview/">share its kernel</a>, so a kernel flaw can let one escape. Projects such as <a href="https://gvisor.dev/docs/">gVisor</a> put another kernel-like layer in between for untrusted code, and some platforms use a small virtual machine per tenant. Run the program as an ordinary user and not as root, and give the container no rights it does not need. That is <a href="../security-basics/#four-design-principles">least privilege</a>.</p>
+<h3 id="a-first-trap-the-program-never-hears-stop">A first trap: the program never hears &quot;stop&quot;</h3>
+<p>To stop a container, <a href="https://docs.docker.com/reference/cli/docker/container/stop/"><code>docker stop</code> sends SIGTERM to the main process, waits, then sends SIGKILL</a>. <strong>SIGTERM</strong> is a request to shut down, which a program can handle. <strong>SIGKILL</strong> ends it at once. The main process is number 1 inside the container.</p>
+<p>A <code>Dockerfile</code> can name that process in two ways. The <strong>exec form</strong>, <code>[&quot;python&quot;, &quot;/server.py&quot;]</code>, runs Python directly. The <strong>shell form</strong>, <code>ENTRYPOINT python /server.py</code>, runs a shell that runs Python, and the documentation warns that the shell <a href="https://docs.docker.com/reference/dockerfile/">does not pass signals</a> on.</p>
+<p>A server that exits when it receives SIGTERM was built both ways and stopped with <code>docker stop</code>, using Docker 28.3.2. One run of each:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Entry point</th>
+<th>Time to stop</th>
+<th>Exit code</th>
+<th>Handler ran</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exec form</td>
+<td>0.5 s</td>
+<td>0</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Shell form</td>
+<td>10.9 s</td>
+<td>137</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Exec form, no handler</td>
+<td>11.0 s</td>
+<td>137</td>
+<td>None</td>
+</tr>
+</tbody></table></div>
+<p>137 means killed by SIGKILL. The shell form waited out the whole timeout and then cut off whatever was in flight. The last row is a second trap: Linux does not apply a signal&#39;s default action to process 1, so a program with no handler ignores SIGTERM there. Use the exec form <strong>and</strong> handle the signal.</p>
+<h2 id="orchestration">Orchestration</h2>
+<p>One container on one machine is easy. A hundred services with several copies each, on dozens of machines that fail, need software to place and watch them. An <strong>orchestrator</strong> does this. <a href="../service-communication/#kubernetes-as-a-real-example">Kubernetes</a> is the common one.</p>
+<h3 id="the-control-loop">The control loop</h3>
+<p>You do not tell it &quot;start a container&quot;. You declare a <strong>desired state</strong>, such as three copies of checkout running a given image. A <a href="https://kubernetes.io/docs/concepts/architecture/controller/">controller</a> is a loop that compares that with the <strong>actual state</strong> and acts on the difference, again and again.</p>
+<ol>
+<li>A machine dies, and a copy goes with it. Nobody sends a command.</li>
+<li>The loop sees two running where three are wanted.</li>
+<li>It creates a replacement, which the <strong>scheduler</strong> places on a machine.</li>
+<li>The loop runs again and finds no difference.</li>
+</ol>
+<p>The unit it places is a <strong>Pod</strong>, one or more containers that share an address. The benefit of a loop over a script is that it recovers from anything that leaves the state wrong, including failures of its own earlier steps. The limit: it only knows what you declared. If you declare a broken image, it keeps starting the broken image.</p>
+<h3 id="requests-and-limits">Requests and limits</h3>
+<p>The <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/">scheduler first filters out machines that cannot run the Pod, then scores the rest</a>. It decides using each container&#39;s <strong>request</strong>, the amount of processor and memory set aside for it. A <strong>limit</strong> is the most it may use. The two resources fail very differently:</p>
+<ul>
+<li>Over the <strong>CPU limit</strong>, the container is <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">throttled</a>: the kernel makes it wait. Nothing crashes and nothing is logged by your program. Latency rises, often in the tail, while average processor use looks modest.</li>
+<li>Over the <strong>memory limit</strong>, the kernel may <a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">kill it</a> for being out of memory (OOM). The enforcement is reactive, so it may not happen at once.</li>
+</ul>
+<p>Requests set too low pack too many Pods onto a machine. Requests set too high leave machines idle. Set them from measurements.</p>
+<p>Two probes, met <a href="../service-communication/">earlier</a>, matter here. A failing <strong>readiness</strong> probe takes a Pod out of traffic. A failing <strong>liveness</strong> probe restarts its container. A liveness probe that checks a shared database will restart every copy when the database is slow, which makes things worse.</p>
+<h2 id="replacing-one-copy-without-dropping-requests">Replacing one copy without dropping requests</h2>
+<p>A replacement has two risks: sending traffic to a new copy too early, and taking it from an old one badly.</p>
+<p><strong>Too early.</strong> A process that has started may still be loading data or opening pools. Add it to traffic only when its readiness check passes, and give a cold copy a gentle <a href="../proxies-load-balancers/">slow start</a> if it needs one.</p>
+<p><strong>Badly.</strong> <strong>Graceful shutdown</strong> means: stop taking new work, finish what is in progress, then exit. On SIGTERM a server should close its listening socket, let requests finish up to a deadline, close its connections to the database and queue, and exit. Kubernetes gives a Pod a grace period, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">30 seconds by default</a> (<code>terminationGracePeriodSeconds</code>), and then kills it.</p>
+<h3 id="the-race">The race</h3>
+<p>There is a catch. When a Pod is deleted, two things begin <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/">at the same time</a>: the machine starts shutting the Pod down, and the control plane removes it from the list of addresses that receive traffic.</p>
+<ol>
+<li>SIGTERM arrives, often within milliseconds.</li>
+<li>The address list is updated, and every load balancer and proxy that uses it must hear of the change.</li>
+<li>Until they do, they <strong>keep sending new requests</strong> to a Pod that is shutting down.</li>
+<li>If the server closed its socket at once, those requests are refused.</li>
+</ol>
+<p>The usual remedy is to <strong>wait before closing</strong>: keep serving for a few seconds after being told to stop, then drain. In Kubernetes this is often a <code>preStop</code> hook that sleeps, which runs before SIGTERM is sent. The hook&#39;s time counts inside the grace period, so the period must cover the delay plus the longest request. This is the <a href="../high-availability/">lame duck</a> idea: still working, asking not to be chosen.</p>
+<p>Long-lived connections need more. A WebSocket or a stream can outlast any grace period, so the server must <a href="../realtime/">tell clients to reconnect</a> in batches, and clients must handle it. A worker reading a queue should stop taking messages, finish or return the ones it holds, and rely on <a href="../delivery-idempotency/">idempotent processing</a> for whatever is cut off.</p>
+<h2 id="release-methods">Release methods</h2>
+<p>With one copy replaceable, how do you replace twelve?</p>
+<p><strong>Recreate</strong>: stop all the old, start all the new. Simple, and there is an outage between them. It suits a batch job, or a change where two versions must never coexist.</p>
+<p><strong>Rolling</strong>: replace a few at a time. Two settings control it. <strong>maxSurge</strong> is how many extra copies may exist, and <strong>maxUnavailable</strong> how many may be missing. A Kubernetes Deployment <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">defaults to 25% for each</a>. For 12 copies that is up to 15 existing and at least 9 available.</p>
+<p><strong>Blue-green</strong>: run a complete second set (green) beside the live one (blue), test it, then switch traffic. Going back is switching again, as long as blue still runs. It needs double capacity for a while, and the switch moves every user at once.</p>
+<p><strong>Canary</strong>: send a small share of traffic to the new version, compare it with the old, and enlarge the share in steps. The name comes from the birds that warned miners of gas.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Extra capacity (12 copies)</th>
+<th>First bad release reaches</th>
+<th>Way back</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Recreate</td>
+<td>None</td>
+<td>Everyone</td>
+<td>Redeploy, with a gap</td>
+</tr>
+<tr>
+<td>Rolling</td>
+<td>Up to 3</td>
+<td>A growing share</td>
+<td>Roll again, gradual</td>
+</tr>
+<tr>
+<td>Blue-green</td>
+<td>12</td>
+<td>Everyone, at the switch</td>
+<td>Switch back, fast</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>1 or so</td>
+<td>A few percent</td>
+<td>Remove the canary, fast</td>
+</tr>
+</tbody></table></div>
+<p>Two facts about Kubernetes surprise people. A rolling update only checks that new Pods become ready, so a version that starts well and returns wrong answers rolls out completely. And a rollout that gets stuck is <strong>not undone</strong>: after <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"><code>progressDeadlineSeconds</code></a>, 600 by default, the Deployment reports <code>ProgressDeadlineExceeded</code> in its status, and a person or another tool must act.</p>
+<h2 id="judging-a-canary">Judging a canary</h2>
+<p>A canary is only as good as the decision made about it.</p>
+<p><strong>Compare with a control, at the same time.</strong> The <a href="https://sre.google/workbook/canarying-releases/">canary</a> is the part that gets the change, and the <strong>control</strong> is the rest. Comparing the new version at 14:00 with the old one at 13:00 blames the release for whatever else changed, such as lunch traffic. Better still, restart the same number of old-version copies as a control, so that both sets are equally cold.</p>
+<p><strong>Choose a few measures that show user harm</strong>: error share, latency percentiles, and one business number such as completed payments. A canary can return 200 for everything and sell nothing.</p>
+<p><strong>Get enough traffic.</strong> Suppose errors normally affect 0.5% of requests. To notice a rise to 1.5% with a reasonable chance, each group needs about 1,500 requests, as the second program below computes. At 2 canary requests a second that is 13 minutes. A rise to 0.7% would need over 3 hours. Errors from a rare path, or from one customer type, may not appear at all.</p>
+<p><strong>Share by request is not share by user.</strong> &quot;5% canary&quot; can mean 5% of requests or 5% of users. With 5% of requests routed at random, a user who makes 20 requests meets the new version with probability 1 − 0.95²⁰ = 64%, and bounces between versions. Route by a stable key, such as the user ID, when a user must see one version. The <a href="../api-gateways/">API gateway</a> or the service mesh is where this routing is usually done.</p>
+<p>A canary does not catch what grows slowly, such as a memory leak that takes a day, or what only appears at full load.</p>
+<h2 id="deploy-is-not-release">Deploy is not release</h2>
+<p><strong>Deploying</strong> puts new code on servers. <strong>Releasing</strong> lets users use it. A <strong>feature flag</strong> is a condition checked while the program runs that separates the two:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>if flags.enabled(&quot;new-checkout&quot;, user_id):
+    return new_checkout(order)
+return old_checkout(order)</code></pre></figure>
+<p>The code ships switched off. It is turned on for staff, then 1% of users, then more, by changing data and not code. Turning it off takes seconds, far faster than a rollback.</p>
+<p>Pete Hodgson&#39;s <a href="https://martinfowler.com/articles/feature-toggles.html">article on feature toggles</a> names four kinds, which live for different times:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Purpose</th>
+<th>Lives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Release</td>
+<td>Hide unfinished work</td>
+<td>Days or weeks</td>
+</tr>
+<tr>
+<td>Experiment</td>
+<td>Compare two variants</td>
+<td>Until the result is clear</td>
+</tr>
+<tr>
+<td>Ops</td>
+<td>Switch off costly features</td>
+<td>Often short, some long</td>
+</tr>
+<tr>
+<td>Permissioning</td>
+<td>Features for certain users</td>
+<td>Long</td>
+</tr>
+</tbody></table></div>
+<p>Choose who is on by <strong>hashing</strong> the flag name with the user ID into a fixed range. The same user gets the same answer on every server, and raising 5% to 20% only adds users. Put the flag name in the hash, or the same unlucky users are first for every feature.</p>
+<p>Flags cost something. Each one doubles the number of paths through that code, and combinations are rarely tested. A flag that is left behind is dead code that someone may one day switch on. This is <strong>flag debt</strong>. Give every release flag an owner and a removal date, and delete the old path once the new one is fully on. Make sure the program has a sensible default if the flag service is unreachable.</p>
+<p>A flag does not undo what has already happened. Turning off new checkout stops new orders going that way. Orders it already wrote are still there, in whatever form it wrote them.</p>
+<h2 id="two-versions-at-once">Two versions at once</h2>
+<p>During any rolling or canary release, <strong>old and new code run together</strong>, and after a rollback, old code reads what new code wrote. So compatibility must hold in both directions:</p>
+<ul>
+<li>new code reads old data, and old code reads new data;</li>
+<li>new clients call old servers, and old clients call new servers;</li>
+<li>new consumers read old messages, and old consumers read new ones.</li>
+</ul>
+<p>Suppose a release renames the column <code>name</code> to <code>full_name</code> in one step. The moment the database changes, every old copy fails. Change it in steps with <a href="../database-scaling/#expand-and-contract">expand and contract</a>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Schema</th>
+<th>Code</th>
+<th>Safe to go back?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Expand</td>
+<td>Add <code>full_name</code></td>
+<td>Old, unaffected</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>2. Write both</td>
+<td>Both columns</td>
+<td>Writes both, reads old</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>3. Backfill, switch reads</td>
+<td>Both</td>
+<td>Writes both, reads new</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>4. Stop writing old</td>
+<td>Both</td>
+<td>Uses only new</td>
+<td>Only to step 3</td>
+</tr>
+<tr>
+<td>5. Contract</td>
+<td>Drop <code>name</code></td>
+<td>Uses only new</td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<p>Each step is its own release, and you wait between them. The last column is the point. After step 4 the old column goes stale, so step 2&#39;s code would read missing names. After step 5 the data is gone: a &quot;rollback&quot; means restoring a backup and losing later writes. Contract only when you are sure you will not go back, and often days later.</p>
+<p>The same rule covers APIs and events: <a href="../microservices/#expand-and-contract">add fields, ignore unknown ones, and remove only when nobody reads them</a>.</p>
+<h2 id="configuration-is-a-release-too">Configuration is a release too</h2>
+<p>A changed setting, rule file or flag can break a system as thoroughly as changed code, and it often travels faster, to every machine at once, with no canary.</p>
+<p>In its <a href="https://blog.cloudflare.com/18-november-2025-outage/">report on 18 November 2025</a>, Cloudflare describes a database permission change that made a generated configuration file double in size. The file was published to all machines every few minutes, and the software reading it had a size limit below the new size, so it failed. Among the follow-up steps the company lists are treating its own configuration files with the same care as user input, and more global kill switches.</p>
+<p>CrowdStrike&#39;s <a href="https://www.crowdstrike.com/en-us/blog/falcon-content-update-preliminary-post-incident-report/">preliminary review of July 2024</a> describes a content update, configuration data and not a new program, that crashed Windows machines. The fixes it lists include a staggered deployment for such updates, starting with a canary.</p>
+<p>So give configuration the same treatment as code: validate it, keep it under version control, roll it out in steps, watch the same signals, and keep the last good version ready.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="rolling-replacement-under-load">Rolling replacement under load</h3>
+<p>This program runs three copies of a service as separate processes, sends them requests from twelve threads through a list that plays the load balancer, and replaces each copy with a new version. It does so three ways. The balancer learns of a removal half a second late, as in the race above.</p>
+<p>Windows has no real SIGTERM to send to a child process: <a href="https://docs.python.org/3/library/subprocess.html"><code>Popen.terminate()</code> calls <code>TerminateProcess()</code></a>, which the child cannot handle. So the program asks its children to stop by writing a line to their standard input, which works everywhere. In a container you would call the same code from a SIGTERM handler. Save it as <code>rolling.py</code>. It takes about half a minute and uses ports from 18130 up:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import ProxyHandler, build_opener
+
+
+def serve(port, version):
+    &quot;&quot;&quot;One copy of the service. It runs in its own process.&quot;&quot;&quot;
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            time.sleep(0.1)                 # the work
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(version.encode())
+
+        def log_message(self, *args):
+            pass
+
+    time.sleep(0.5)                         # warm-up before listening
+    server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), Handler)
+    server.daemon_threads = False           # close waits for requests
+    threading.Thread(target=server.serve_forever).start()
+    print(&quot;ready&quot;, flush=True)
+    command = sys.stdin.readline().split()  # &quot;stop 1.0&quot; or &quot;crash&quot;
+    if not command or command[0] == &quot;crash&quot;:
+        os._exit(1)                         # dies with work in flight
+    time.sleep(float(command[1]))           # keep serving for a while
+    server.shutdown()                       # stop accepting
+    server.server_close()                   # finish what is running
+
+
+class Copy:
+    next_port = 18130
+
+    def __init__(self, version):
+        self.port, Copy.next_port = Copy.next_port, Copy.next_port + 1
+        self.process = subprocess.Popen(
+            [sys.executable, __file__, str(self.port), version],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def wait_ready(self):
+        assert self.process.stdout.readline().strip() == &quot;ready&quot;
+
+    def tell(self, command):
+        self.process.stdin.write(command + &quot;\n&quot;)
+        self.process.stdin.flush()
+
+
+def run(method):
+    copies = [Copy(&quot;v1&quot;) for _ in range(3)]
+    for copy in copies:
+        copy.wait_ready()
+    balancer = list(copies)                 # who receives traffic
+    lock, running = threading.Lock(), [True]
+    counts = {&quot;v1&quot;: 0, &quot;v2&quot;: 0, &quot;failed&quot;: 0}
+    http = build_opener(ProxyHandler({}))
+    turn = [0]
+
+    def client():
+        while running[0]:
+            with lock:
+                turn[0] += 1
+                copy = balancer[turn[0] % len(balancer)]
+            try:
+                url = f&quot;http://127.0.0.1:{copy.port}/&quot;
+                with http.open(url, timeout=5) as reply:
+                    result = reply.read().decode()
+            except OSError:
+                result = &quot;failed&quot;
+            with lock:
+                counts[result] += 1
+            time.sleep(0.02)
+
+    def change(action, copy):
+        with lock:
+            action(copy)
+
+    clients = [threading.Thread(target=client) for _ in range(12)]
+    for thread in clients:
+        thread.start()
+    time.sleep(1)
+
+    for old in list(copies):
+        new = Copy(&quot;v2&quot;)
+        if method == &quot;kill first&quot;:
+            old.tell(&quot;crash&quot;)
+        else:
+            new.wait_ready()                # readiness check
+        change(balancer.append, new)
+        # The balancer hears about the old copy leaving only later.
+        threading.Timer(0.5, change, (balancer.remove, old)).start()
+        if method == &quot;stop at once&quot;:
+            old.tell(&quot;stop 0&quot;)
+        elif method == &quot;stop after a delay&quot;:
+            old.tell(&quot;stop 1.0&quot;)
+        old.process.wait(timeout=10)
+        time.sleep(1)
+        copies.append(new)
+
+    running[0] = False
+    for thread in clients:
+        thread.join()
+    for copy in copies[3:]:
+        copy.tell(&quot;stop 0&quot;)
+        copy.process.wait(timeout=10)
+    total = sum(counts.values())
+    print(f&quot;{method:&lt;20}{total:&gt;6} requests  v1 {counts['v1']:&gt;4}&quot;
+          f&quot;  v2 {counts['v2']:&gt;4}  failed {counts['failed']:&gt;3}&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) &gt; 1:
+        serve(int(sys.argv[1]), sys.argv[2])
+    else:
+        methods = &quot;kill first&quot;, &quot;stop at once&quot;, &quot;stop after a delay&quot;
+        for method in methods:
+            run(method)
+            Copy.next_port += 10</code></pre></figure>
+<p>One run on Windows. Counts vary from run to run and between systems:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>kill first             153 requests  v1  107  v2   30  failed  16
+stop at once           429 requests  v1  263  v2  146  failed  20
+stop after a delay     954 requests  v1  494  v2  460  failed   0</code></pre></figure>
+<p>The same three lines in a Linux container showed 159, 45 and 0 failures. The totals and failure counts differ because Windows takes about two seconds to report a refused connection on the loopback address, so each thread makes fewer attempts.</p>
+<p><strong>Kill first</strong> fails in two ways: requests in flight die, and new ones go to a copy that is not listening yet. <strong>Stop at once</strong> has a readiness check and a graceful server, and still fails, only because of the half second in which the balancer does not know. <strong>Stop after a delay</strong> loses nothing: the old copy serves until the balancer has moved on. The delay of 1 s is longer than the 0.5 s lag. That inequality is the whole fix, and in a real system you must measure the lag or allow a generous margin.</p>
+<h3 id="judging-canaries">Judging canaries</h3>
+<p><code>canary.py</code> computes how much traffic a comparison needs, then tries two decision rules on 2,000 pairs of groups, both for a new version that is no worse and for one with three times the errors. The <strong>z score</strong> is the difference between two error shares divided by the size of difference that chance alone would typically produce:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math, random
+
+
+def needed(base, worse):
+    &quot;&quot;&quot;Requests per group to tell two error rates apart
+    (two-sided 5% significance, 80% power).&quot;&quot;&quot;
+    mean = (base + worse) / 2
+    a = 1.96 * math.sqrt(2 * mean * (1 - mean))
+    b = 0.8416 * math.sqrt(base * (1 - base) + worse * (1 - worse))
+    return math.ceil((a + b) ** 2 / (worse - base) ** 2)
+
+
+def z_score(bad_canary, bad_control, n):
+    pooled = (bad_canary + bad_control) / (2 * n)
+    if pooled == 0:
+        return 0.0
+    spread = math.sqrt(2 * pooled * (1 - pooled) / n)
+    return (bad_canary - bad_control) / n / spread
+
+
+def errors(rng, n, rate):
+    return sum(rng.random() &lt; rate for _ in range(n))
+
+
+print(&quot;errors rise from   requests per group   time at 2 req/s&quot;)
+for base, worse in [(0.005, 0.10), (0.005, 0.015), (0.005, 0.007)]:
+    n = needed(base, worse)
+    minutes = n / 2 / 60
+    print(f&quot;{base:.1%} to {worse:&lt;5.1%}{n:&gt;22,}{minutes:&gt;14.1f} min&quot;)
+
+rng = random.Random(1)
+print(&quot;\nshare of 2,000 trials judged 'roll back'&quot;)
+print(f&quot;{'requests':&gt;8}  {'rule':&lt;16}&quot;
+      f&quot;{'same version':&gt;13}{'3x errors':&gt;11}&quot;)
+for n in (100, 1553):
+    results = {}
+    for name, rate in ((&quot;same&quot;, 0.005), (&quot;bad&quot;, 0.015)):
+        higher = significant = 0
+        for _ in range(2000):
+            canary = errors(rng, n, rate)
+            control = errors(rng, n, 0.005)
+            higher += canary &gt; control
+            significant += z_score(canary, control, n) &gt; 1.96
+        results[name] = higher / 2000, significant / 2000
+    for i, rule in enumerate((&quot;canary is higher&quot;, &quot;z above 1.96&quot;)):
+        print(f&quot;{n:&gt;8}  {rule:&lt;16}{results['same'][i]:&gt;13.1%}&quot;
+              f&quot;{results['bad'][i]:&gt;11.1%}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>errors rise from   requests per group   time at 2 req/s
+0.5% to 10.0%                    86           0.7 min
+0.5% to 1.5%                  1,553          12.9 min
+0.5% to 0.7%                 23,405         195.0 min
+
+share of 2,000 trials judged 'roll back'
+requests  rule             same version  3x errors
+     100  canary is higher        27.3%      62.5%
+     100  z above 1.96             0.0%       3.4%
+    1553  canary is higher        45.4%      99.6%
+    1553  z above 1.96             2.1%      82.6%</code></pre></figure>
+<p>&quot;Roll back if the canary is higher&quot; sounds careful. It rejects a <strong>good</strong> version 27% to 45% of the time, so people learn to override it. The statistical rule rarely rejects a good version, but with 100 requests it catches a tripled error rate only 3% of the time: a green result there means nothing. With about 1,500 it catches 83%, still not all. A canary lowers risk; it does not remove it. Real tools add a fixed ceiling (&quot;stop at once above 5% errors&quot;) for disasters, which needs far less traffic.</p>
+<h3 id="a-stable-percentage-rollout">A stable percentage rollout</h3>
+<p>Save this as <code>flags.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib, random
+
+
+def bucket(flag, user):
+    &quot;&quot;&quot;A stable number from 0 to 9,999 for this flag and user.&quot;&quot;&quot;
+    digest = hashlib.sha256(f&quot;{flag}:{user}&quot;.encode()).digest()
+    return int.from_bytes(digest[:8], &quot;big&quot;) % 10_000
+
+
+def enabled(flag, user, percent):
+    return bucket(flag, user) &lt; percent * 100
+
+
+users = [f&quot;user{i}&quot; for i in range(100_000)]
+at5 = {u for u in users if enabled(&quot;new-checkout&quot;, u, 5)}
+at20 = {u for u in users if enabled(&quot;new-checkout&quot;, u, 20)}
+other = {u for u in users if enabled(&quot;new-search&quot;, u, 5)}
+print(f&quot;on at 5%:               {len(at5):&gt;6}&quot;)
+print(f&quot;on at 20%:              {len(at20):&gt;6}&quot;)
+print(f&quot;on at 5% but not at 20%:{len(at5 - at20):&gt;6}&quot;)
+print(f&quot;in both 5% rollouts:    {len(at5 &amp; other):&gt;6}&quot;)
+
+# A coin toss on every request: each user makes 20 requests.
+rng = random.Random(3)
+touched = mixed = 0
+for _ in users:
+    seen = [rng.random() &lt; 0.05 for _ in range(20)]
+    touched += any(seen)
+    mixed += any(seen) and not all(seen)
+print(&quot;\n5% of requests, 20 requests per user&quot;)
+print(f&quot;users who met the new code:  {touched / len(users):.1%}&quot;)
+print(f&quot;users who saw both versions: {mixed / len(users):.1%}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>on at 5%:                 4944
+on at 20%:               20059
+on at 5% but not at 20%:     0
+in both 5% rollouts:       263
+
+5% of requests, 20 requests per user
+users who met the new code:  64.1%
+users who saw both versions: 64.1%</code></pre></figure>
+<p>Nobody who had the feature at 5% lost it at 20%. The two flags overlap in 263 users, close to 5% of 5% (250), so different people go first. With a coin toss per request, nearly two users in three met the new code, and practically all of them also saw the old.</p>
+<h2 id="worked-example-a-new-delivery-price-rule">Worked example: a new delivery-price rule</h2>
+<p>Checkout runs 12 copies at 200 requests a second, with a 99.9% SLO. A release changes how delivery is priced, and needs a new column. All figures are invented.</p>
+<p><strong>1. Schema first, on its own.</strong> Add the column, nullable, with no code change. Old code ignores it.</p>
+<p><strong>2. Canary the code, still dark.</strong> New code writes both the old and new fields and keeps using the old price. A flag <code>new-delivery-price</code> is off. One new copy starts first, run as a small separate deployment beside the 12, so it takes about 1/13 of the traffic, 15 requests a second. In 2 minutes it sees 1,800 requests, enough to notice errors rising from 0.5% to 1.5% against the other copies as control.</p>
+<p><strong>3. Roll out the code.</strong> A rolling update with <code>maxSurge: 3</code> and <code>maxUnavailable: 0</code> keeps all 12 available, with up to 15 existing. Each copy waits 5 s before closing, inside a 30 s grace period. The longest request takes 10 s, and 5 + 10 is less than 30.</p>
+<p><strong>4. Release with the flag.</strong> Staff first, then 1% of users, then 10%, 50%, 100%, with at least an hour and one quiet-and-busy cycle where it matters. The measures are errors, latency and <strong>completed orders</strong>, comparing flag-on with flag-off users.</p>
+<p><strong>5. At 10%, orders drop for one region.</strong> Turn the flag off. Within seconds everyone gets the old price. No deploy, no rollback. Orders placed with the new price stay, so someone decides whether to refund the difference.</p>
+<p><strong>6. Contract much later.</strong> After weeks at 100%, remove the flag and the old code, and only then the old column.</p>
+<p>What is the worst case in budget terms? At 1% of users with every request failing, 2 requests a second fail. The month&#39;s budget at 200 requests a second is 518,400 failures, so it would take 72 hours to spend it all. That is burn rate 10, so the 6-hour page rule fires after about 3.6 hours. At 100% with no canary, the same bug spends it in 43 minutes.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You pay</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Containers</td>
+<td>Same package everywhere</td>
+<td>A build and registry to run</td>
+</tr>
+<tr>
+<td>Orchestrator</td>
+<td>Self-repair, rollouts</td>
+<td>A complex system to operate</td>
+</tr>
+<tr>
+<td>Blue-green</td>
+<td>Instant switch back</td>
+<td>Double capacity</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Small blast radius</td>
+<td>Time, traffic, measurement</td>
+</tr>
+<tr>
+<td>Feature flags</td>
+<td>Release without deploy</td>
+<td>Branches, debt, testing</td>
+</tr>
+<tr>
+<td>Small frequent releases</td>
+<td>Easy to find the culprit</td>
+<td>Needs automation first</td>
+</tr>
+</tbody></table></div>
+<p>A single server with a few users does not need Kubernetes: a process manager, a health check and a tested rollback script are enough. A canary is of little use without traffic; a short stay in a test environment plus a flag may protect more.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Kubernetes</strong> defines rolling updates through <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"><code>maxSurge</code> and <code>maxUnavailable</code></a>, keeps old revisions for manual rollback, and does not judge your application&#39;s behaviour. Automatic canary analysis has to come from something else.</p>
+<p><strong>Google&#39;s SRE Workbook</strong> frames a canary as a <a href="https://sre.google/workbook/canarying-releases/">comparison of canary and control</a>, and shows that a bug failing 20% of requests, seen by a 5% canary, costs a 1% overall error rate. It strongly advises running one canary at a time, so that signals do not mix.</p>
+<p><strong>Cloudflare</strong> and <strong>CrowdStrike</strong>, described above, both turned to staged or switchable configuration changes after outages.</p>
+<p><strong>Knight Capital</strong> is the older warning. The <a href="https://www.sec.gov/files/litigation/admin/2013/34-70694.pdf">SEC&#39;s order</a> says that a technician did not copy new code to one of eight servers, that no second person reviewed the deployment, and that the new code reused a flag which on the eighth server still activated old, unused code. The firm lost more than $460 million in about 45 minutes. Three lessons: automate deployment and verify every target, never reuse a flag, and delete dead code.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Shell-form entry point.</strong> SIGTERM never arrives and every deploy kills requests.</p>
+<p><strong>Closing the socket the instant SIGTERM arrives.</strong> Requests still being routed there are refused.</p>
+<p><strong>A grace period shorter than the longest request</strong> plus the delay. Work is cut off.</p>
+<p><strong>Trusting &quot;rollout complete&quot;.</strong> It means the Pods were ready, not that the answers are right.</p>
+<p><strong>A canary with too little traffic.</strong> It always passes.</p>
+<p><strong>Deploying by mutable tag.</strong> You cannot say what is running or return to it.</p>
+<p><strong>Schema change and code change in one step.</strong> Old copies fail at once, and rollback is impossible.</p>
+<p><strong>Flags that never die.</strong> Dead paths wait to be switched on.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-capacity-and-speed">1. Capacity and speed</h3>
+<p>A service has 20 copies with <code>maxSurge: 25%</code> and <code>maxUnavailable: 0</code>. How many copies can exist, and why might you choose 0?</p>
+<details><summary>Solution</summary><p>Up to 25 exist and at least 20 are available. With <code>maxUnavailable: 0</code>, capacity never drops below normal, which matters if 20 copies are only just enough. The price is room on the machines for 5 more.</p>
+</details><h3 id="2-change-the-lag">2. Change the lag</h3>
+<p>In <code>rolling.py</code>, change the balancer&#39;s lag from 0.5 to 2.0 seconds, leaving the delay at 1.0. Predict the third line.</p>
+<details><summary>Solution</summary><p>The third method now fails requests: the old copy stops accepting after 1 s, and the balancer keeps choosing it for another second. Set the delay above the lag, for example <code>stop 2.5</code>, and the failures go to zero again. In production the lag varies, so leave a margin.</p>
+</details><h3 id="3-plan-a-rename">3. Plan a rename</h3>
+<p>An event field <code>amount</code> (in euros, decimal) must become <code>amount_cents</code> (integer). Producers and consumers deploy separately. Give the order of releases.</p>
+<details><summary>Solution</summary><p>Producers add <code>amount_cents</code> and keep <code>amount</code>. Consumers switch to reading <code>amount_cents</code>, falling back to <code>amount</code> for old events still in the log. Once every consumer is updated and old events have expired or are handled, producers stop sending <code>amount</code>. The fallback is removed last. Each step can be rolled back on its own until the old field stops being sent.</p>
+</details><h3 id="4-judge-the-result">4. Judge the result</h3>
+<p>A canary served 200 requests with 3 errors. The control served 3,800 with 19 errors. Should you roll back?</p>
+<details><summary>Solution</summary><p>The canary&#39;s share is 1.5% and the control&#39;s 0.5%. It looks three times worse, but 200 requests normally give about 1 error, and 3 or more happen by chance about 8% of the time. This is far below the 1,500 or so needed to detect that difference. Do not decide yet: keep the canary longer or give it more traffic. If the errors are of a new kind, such as an exception that never appeared before, investigate at once whatever the statistics say.</p>
+</details><h3 id="5-design-it">5. Design it</h3>
+<p>A video-call service holds connections for an hour. Design its deploy.</p>
+<details><summary>Solution</summary><p>A grace period of 30 s cannot cover an hour. Stop sending new calls to old copies, and leave them running until their calls end, up to a limit of, say, two hours, so old and new run side by side for that long (compatibility must hold that long). For urgent fixes, support moving a call: tell the client to reconnect to a new copy and restore the session. Canary by new calls, and compare dropped-call rate and audio quality.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>container</strong> is a process with its own view (<strong>namespaces</strong>) and limits (<strong>cgroups</strong>), started from a layered <strong>image</strong>. It shares the host&#39;s kernel.</li>
+<li>An <strong>orchestrator</strong> runs a <strong>control loop</strong> from actual to desired state. <strong>Requests</strong> place a Pod; CPU <strong>limits</strong> throttle and memory limits kill.</li>
+<li><strong>Graceful shutdown</strong> needs the exec form, a signal handler, a wait while routing catches up, and a grace period that covers it all.</li>
+<li><strong>Rolling</strong>, <strong>blue-green</strong> and <strong>canary</strong> trade capacity, reach and speed of return. Judge canaries against a control, with enough traffic.</li>
+<li><strong>Feature flags</strong> separate deploy from release. Hash users for a stable share, and delete old flags.</li>
+<li>Two versions always share data. Change schemas by <strong>expand and contract</strong>, and know where rollback ends.</li>
+<li><strong>Configuration</strong> changes need the same staged rollout.</li>
+</ul>
+<p>A system that is deployed safely can still be attacked. Protecting it begins with <a href="../security-basics/">security fundamentals</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain image, layer, registry, tag and digest, and what namespaces and cgroups do</li><li>I can predict what happens when a container exceeds its CPU or memory limit</li><li>I can write a shutdown sequence that drops no requests and explain each wait</li><li>I can pick a release method from its capacity cost and way back</li><li>I can estimate the traffic a canary needs and say what it cannot catch</li><li>I can roll a feature out by percentage with a stable hash and remove it afterwards</li><li>I can plan a schema change and name the step after which rollback fails</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#repaving-a-road">Repaving a road</a></li><li><a href="#containers">Containers</a></li><li><a href="#orchestration">Orchestration</a></li><li><a href="#replacing-one-copy-without-dropping-requests">Replacing one copy without dropping requests</a></li><li><a href="#release-methods">Release methods</a></li><li><a href="#judging-a-canary">Judging a canary</a></li><li><a href="#deploy-is-not-release">Deploy is not release</a></li><li><a href="#two-versions-at-once">Two versions at once</a></li><li><a href="#configuration-is-a-release-too">Configuration is a release too</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-new-delivery-price-rule">Worked example: a new delivery-price rule</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

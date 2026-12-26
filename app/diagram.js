@@ -3,7 +3,7 @@ import { h } from './dom.js';
 
 let ready, n = 0;
 const load = () => (ready ??= new Promise((ok, fail) => {
-  const s = h('script', { src: 'vendor/mermaid.min.js', onload: () => ok(globalThis.mermaid), onerror: () => { ready = null; s.remove(); fail(new Error('mermaid did not load')); } });
+  const s = h('script', { src: new URL('../vendor/mermaid.min.js', import.meta.url).href, onload: () => ok(globalThis.mermaid), onerror: () => { ready = null; s.remove(); fail(new Error('mermaid did not load')); } });
   document.head.append(s);
 }));
 

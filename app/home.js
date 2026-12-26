@@ -43,7 +43,7 @@ export function buildTour({ written, resume }) {
   const end = h('div', { class: 'ride-end' },
     h('h2', {}, 'Now do that all day'),
     h('p', {}, 'New requests never stop coming, and parts fail while they do. ' + (still ? '' : 'Go on, click a server to break it. ') + 'By the end of this course you will be able to design systems that keep working anyway.'),
-    h('p', { class: 'actions' }, start(), h('a', { class: 'btn', href: '#/map' }, 'See the whole course')));
+    h('p', { class: 'actions' }, start(), h('a', { class: 'btn', href: href('map') }, 'See the whole course')));
   const ms = h('b', {}, '0');
   const clock = h('div', { class: 'ride-clock' }, h('p', {}, ms, ' ms'), h('p', { class: 'aside' }, 'on the request’s clock (example times)'),
     h('button', { type: 'button', class: 'btn quiet', onclick: () => goTo('end') }, 'Skip the story'));

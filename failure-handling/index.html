@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retries, Dead Letters and Backpressure · System Design Academy</title>
+<meta name="description" content="Retry strategies, Dead-letter queues, Backpressure. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Retries, Dead Letters and Backpressure">
+<meta property="og:description" content="Retry strategies, Dead-letter queues, Backpressure. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/failure-handling/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/failure-handling/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Retries, Dead Letters and Backpressure","learningResourceType":"Chapter","teaches":["Retry strategies","Dead-letter queues","Backpressure"],"url":"https://sanoy24.github.io/system-design-academy-site/failure-handling/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="failure-handling"><article class="page"><header class="ch-head"><p class="ch-part">Part 6: Messaging and Event-Driven Architecture</p><h1><span class="num">6.5</span> Retries, Dead Letters and Backpressure</h1><p class="ch-meta"><span>Builds on <a href="../ordering-delivery/">Message Ordering and Delivery in Practice</a>, <a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a></span></p></header>
+<div class="prose"><p>A shop sends a confirmation email for every order. The workers take jobs from a queue, and all is well until the mail provider goes down for half a minute. Each job fails, goes straight back to the queue, fails again, and after five tries is given up. When the provider returns, hundreds of customers never hear from the shop. Nobody notices, because no user was waiting for an answer.</p>
+<p>The code did exactly what it was told: &quot;retry up to five times&quot;. The retries were over in a second.</p>
+<p>In a direct call, an error returns to someone who can react. A consumer&#39;s error returns to <strong>nobody</strong>. You must decide in advance what happens to a message that fails, and what happens when messages arrive faster than you can handle them.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Sort failures into transient, permanent and unknown, and treat each properly.</li>
+<li>Choose where to retry, and say what that does to order and to the messages behind.</li>
+<li>Set up dead-letter queues in RabbitMQ and by hand in Kafka, and know SQS&#39;s rules.</li>
+<li>Redrive dead letters safely.</li>
+<li>Bound a queue, decide what a full one does, and compute how long a backlog takes to drain.</li>
+</ul>
+<p>You should already know <a href="../connections-timeouts/">timeouts, retries, backoff and jitter</a>, <a href="../message-queues/">message queues</a> and <a href="../ordering-delivery/">ordering and delivery</a>.</p>
+<h2 id="a-post-office">A post office</h2>
+<p>A postman cannot deliver a parcel. If nobody is home, he tries again tomorrow. If the address does not exist, trying again is pointless, so the parcel goes to an office for undeliverable mail, with a note saying why. Someone looks at that shelf, finds the right address and sends the parcel again. And if parcels arrive faster than they can be delivered, the depot must refuse some or store them, and storage is not endless.</p>
+<p>The comparison is weak in one way. A postman notices that the whole street is closed and stops trying. A program retries every parcel, one by one, unless you teach it to notice.</p>
+<h2 id="three-kinds-of-failure">Three kinds of failure</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Example</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Transient</strong>: may work later</td>
+<td>Timeout, <code>503</code>, broken connection</td>
+<td>Retry, later</td>
+</tr>
+<tr>
+<td><strong>Permanent</strong>: will never work</td>
+<td>Malformed data, <code>404</code> for the customer</td>
+<td>Set aside at once</td>
+</tr>
+<tr>
+<td><strong>Unknown</strong>: you cannot tell</td>
+<td>A bug, an unexpected exception</td>
+<td>Retry a few times, then set aside</td>
+</tr>
+</tbody></table></div>
+<p>Classify at the place that knows: the code that called the service. A validation error is permanent. A full disk is transient. Treating a permanent failure as transient wastes attempts. Treating a transient one as permanent throws away good work.</p>
+<p>A timeout is the awkward case: <a href="../connections-timeouts/">the action may have happened</a>. Retry only if repeating is safe, which the consumer makes true with <a href="../delivery-idempotency/">idempotency</a>.</p>
+<p>A message that fails <strong>every</strong> time is a <a href="../message-queues/">poison message</a>. One kind also crashes the process. It never reaches your error handling, and only a count kept by the queue can stop it.</p>
+<h2 id="where-to-retry">Where to retry</h2>
+<p>A consumer has four places to put a retry.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>Messages behind it</th>
+<th>Order</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>In place</strong>: wait and call again</td>
+<td>Blocked</td>
+<td>Kept</td>
+</tr>
+<tr>
+<td><strong>Requeue</strong> to the same queue</td>
+<td>Wait, or fail in turn</td>
+<td>Can change</td>
+</tr>
+<tr>
+<td><strong>Delay queue</strong> or retry topic</td>
+<td>Continue</td>
+<td>Changed</td>
+</tr>
+<tr>
+<td><strong>Pause</strong> the consumer</td>
+<td>Blocked, on purpose</td>
+<td>Kept</td>
+</tr>
+</tbody></table></div>
+<p><strong>In place</strong> is right for a short wait. A long one stops all the work behind, and a broker may decide that the consumer is dead. In Kafka, sleeping past <a href="../kafka/"><code>max.poll.interval.ms</code></a> removes the consumer from the group. In RabbitMQ a quorum queue has a <a href="../message-queues/">delivery acknowledgement timeout</a>.</p>
+<p><strong>Requeue</strong> with no delay is the loop from the opening. RabbitMQ puts the message back <a href="../message-queues/">near the head</a>, so it is tried again before the messages behind it, and burns all its attempts in moments.</p>
+<p><strong>Delay</strong> the retry instead. The message leaves the main flow and returns later, with <a href="../connections-timeouts/">backoff and jitter</a> so that a thousand failed messages do not return together. <a href="../failure-handling/#how-a-delay-is-built">How a delay is built</a> shows what each broker offers.</p>
+<p><strong>Pause</strong> when the failure is not about the message. If the mail service is down, every message will fail. Stop taking messages, test now and then with one, and resume when it works. No attempt is spent, and nothing is dead-lettered. This is a small form of a <strong>circuit breaker</strong>, which <a href="../containing-failure/">Part 9</a> treats properly.</p>
+<ol>
+<li>A permanent failure goes to the dead letters at once.</li>
+<li>If many messages fail in the same way, the dependency is the problem: pause.</li>
+<li>Otherwise this one message was unlucky: retry it later, a limited number of times.</li>
+</ol>
+<h3 id="how-a-delay-is-built">How a delay is built</h3>
+<p>A queue hands out its oldest message. &quot;Not before 10:05&quot; is a different question, and each system answers it in its own way.</p>
+<p><strong>RabbitMQ 4.3 and later</strong> has <a href="https://www.rabbitmq.com/docs/quorum-queues">delayed retry</a> in quorum queues: a returned message is held back for a time that grows with each attempt. The program <code>dlq.py</code> below uses it.</p>
+<p><strong>Older RabbitMQ</strong> needs a <strong>waiting queue</strong> that nobody consumes. Its messages have a time to live, and its dead letter exchange points back to the work queue, so a message that expires returns to work. There is a trap: an expired message is dead-lettered only <a href="https://www.rabbitmq.com/docs/ttl">when it reaches the head of the queue</a>. Put a message with a delay of 4 seconds in first and one of 1 second behind it, and <strong>both</strong> return after 4 seconds. Use one waiting queue for each delay.</p>
+<p><strong>Amazon SQS</strong> hides a received message for the visibility timeout. When the handler fails, set that timeout to the delay you want, with <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"><code>ChangeMessageVisibility</code></a>. The limit is 12 hours from the moment the message was received.</p>
+<p><strong>Kafka</strong> cannot hold one record back, so you build the delay from <strong>retry topics</strong>, one for each delay, for example 5 seconds, 1 minute and 10 minutes.</p>
+<ol>
+<li>The main consumer fails on a record. It writes a copy to the first retry topic, with the attempt number and the time when it is due in the headers. It waits for the confirmation, and only then commits the original.</li>
+<li>The retry consumer looks at the oldest record. If it is not due yet, it <strong>pauses</strong> the partition and keeps calling <code>poll</code>, so that it stays in the group.</li>
+<li>When the record is due, it is handled. A new failure moves it to the next topic, and the last failure to the dead letters.</li>
+</ol>
+<p>One topic has one delay, so its records become due in the order in which they were written, and looking at the first one is enough. With mixed delays in one topic, a record that is due would wait behind one that is not, as in the RabbitMQ trap.</p>
+<p>A crash between the copy and the commit in step 1 leaves two copies, so the handler still has to be idempotent. And the record has left its partition: later records with the same key are handled before it.</p>
+<h2 id="how-many-times-and-for-how-long">How many times, and for how long</h2>
+<p>Retries multiply. Suppose the client library tries a call 3 times, your handler tries the library 3 times, and the broker delivers the message 5 times. One message can cause 3 × 3 × 5 = <strong>45</strong> calls, all aimed at a service that is already struggling. This is <a href="../connections-timeouts/">retry amplification</a>. Retry at one layer, and switch the others off or keep them very small. <strong>Retry budgets</strong> limit retries as a share of traffic, and are covered in <a href="../containing-failure/">Part 9</a>.</p>
+<p>Three kinds of limit, best used together:</p>
+<ul>
+<li><strong>Attempts.</strong> Count them when the message is <strong>delivered</strong>, not when your code reports failure. A crash reports nothing.</li>
+<li><strong>Total time.</strong> The attempts and delays must outlast the outages you want to survive. Five attempts with waits of 1, 2, 4 and 5 seconds cover only 12 seconds.</li>
+<li><strong>Age.</strong> Some work expires. A login code that is 10 minutes old is useless, however few times it was tried.</li>
+</ul>
+<h2 id="dead-letters">Dead letters</h2>
+<p>A <strong>dead-letter queue</strong> (DLQ) holds messages the system has given up on. It keeps them out of the way without losing them. It does not fix anything, and it is only useful if someone <strong>watches</strong> it.</p>
+<h3 id="rabbitmq">RabbitMQ</h3>
+<p>RabbitMQ republishes a dead message to a <strong>dead letter exchange</strong>. A message is <a href="https://www.rabbitmq.com/docs/dlx">dead-lettered when</a> it is rejected without requeue, expires, is dropped because the queue is over its length limit, or passes a quorum queue&#39;s <strong>delivery limit</strong>.</p>
+<ol>
+<li>A consumer rejects with <code>requeue=False</code>, or a limit is reached.</li>
+<li>The queue publishes the message to its configured exchange. Without one, the message is simply dropped.</li>
+<li>The exchange routes it to the dead-letter queue. It carries an <a href="https://www.rabbitmq.com/docs/dlx"><code>x-death</code> header</a> with the source queue, the reason and a count.</li>
+</ol>
+<p>Set this with queue arguments, or with a <strong>policy</strong>: a rule stored in the broker that applies settings to every queue whose name matches a pattern. RabbitMQ&#39;s documentation <a href="https://www.rabbitmq.com/docs/dlx">prefers policies</a>, which can be changed without redeploying or declaring the queue again. The program below uses arguments so that everything is in one file.</p>
+<p>Two warnings. First, plain dead-lettering is <a href="https://www.rabbitmq.com/docs/dlx">not guaranteed to be safe</a>: a message can be lost if the target cannot accept it. Quorum queues default to <strong>at-most-once</strong> dead-lettering. The <a href="https://www.rabbitmq.com/docs/quorum-queues"><strong>at-least-once</strong> strategy</a> needs <code>dead-letter-strategy=at-least-once</code>, <code>overflow=reject-publish</code> (the default <code>drop-head</code> makes it fall back) and a dead letter exchange. It keeps the message in the source queue until the target has it, at some cost in memory.</p>
+<p>Second, since RabbitMQ 4.0 a quorum queue has a <a href="https://www.rabbitmq.com/docs/quorum-queues">delivery limit of 20 by default</a>. With no dead letter exchange, a message over the limit is <strong>dropped</strong>. From 4.3, a <code>basic.nack</code> requeue <a href="https://www.rabbitmq.com/docs/quorum-queues">no longer counts towards it, while <code>basic.reject</code> does</a>.</p>
+<h3 id="amazon-sqs">Amazon SQS</h3>
+<p>An SQS queue has a redrive policy that names a DLQ and a <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html"><code>maxReceiveCount</code></a>: after that many receives, the message moves. It counts receives, so a crashed worker uses one up.</p>
+<p>Retention has a trap. In a <strong>standard</strong> queue, <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">expiry is counted from the message&#39;s original enqueue time</a>, even after the move. A message that spent 3 days in the source queue has 1 day left in a DLQ with 4 days of retention. Give the DLQ a longer retention than the source. (FIFO queues reset the time on the move.)</p>
+<p>Amazon also advises <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">against a DLQ on a FIFO queue when the exact order must not break</a>.</p>
+<h3 id="kafka">Kafka</h3>
+<p>An ordinary consumer group has <strong>no dead-letter queue in the broker</strong>. A record is not removed or moved. Your application writes a copy to a <strong>dead-letter topic</strong> and commits past the original. Frameworks do this for you: Kafka Connect can <a href="https://kafka.apache.org/44/kafka-connect/user-guide/">send records that fail conversion, transformation or delivery to a DLQ topic</a> (<code>errors.tolerance=all</code>), and Kafka Streams <a href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">added dead-letter support in 4.2</a>. <a href="../kafka/">Share groups</a>, in Kafka 4.4, <a href="https://kafka.apache.org/44/getting-started/upgrade/">can have a broker-side dead-letter topic</a> if the feature level and group settings enable it.</p>
+<p>Write the copy, wait until it is confirmed, <strong>then</strong> commit. The other order loses the record in a crash. This order can write it twice, which is harmless if whoever reads the dead letters ignores a second copy with the same original topic, partition and offset.</p>
+<h2 id="working-the-dead-letter-queue">Working the dead-letter queue</h2>
+<p>A dead letter is a task for a person. Store with it what that person needs:</p>
+<ul>
+<li>the original message, unchanged,</li>
+<li>where it came from (queue or topic, partition, offset),</li>
+<li>the error, the number of attempts and the times,</li>
+<li>the code version, so that a fixed bug can be told from a live one.</li>
+</ul>
+<p>Alert on <strong>new arrivals</strong> and on the age of the oldest dead letter, not only on a large count. One dead payment matters.</p>
+<p>Then: find the cause, repair it, and <strong>redrive</strong>, which means sending the message back to be processed.</p>
+<ul>
+<li>Repair first. Redriving into a broken dependency fills the DLQ again.</li>
+<li>Redrive slowly. Ten thousand messages at once are a new overload. SQS lets you <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html">set the redrive rate</a>.</li>
+<li>Expect old data. The message may be days old and another may have replaced it. Use <a href="../ordering-delivery/">version checks</a>.</li>
+<li>Expect repeats. Deduplication records must <a href="../delivery-idempotency/#how-long-to-remember">outlive the dead-letter queue</a>, or a redrive performs the effect again.</li>
+</ul>
+<p>In RabbitMQ, redriving is publishing and then acknowledging. In SQS, redriven messages are <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html">new messages, mixed with fresh traffic</a>.</p>
+<h2 id="when-order-matters">When order matters</h2>
+<p>Setting a message aside lets later ones pass it. If &quot;create order 7&quot; is dead-lettered, &quot;ship order 7&quot; now runs on an order that does not exist. You have three choices.</p>
+<ol>
+<li><strong>Block.</strong> Keep retrying and do not move on. Order holds, and one bad message stops its partition. Alert loudly.</li>
+<li><strong>Block the key.</strong> Set aside the failed message <strong>and every later message with that key</strong> until it is resolved. Other keys continue. You must store which keys are blocked.</li>
+<li><strong>Skip.</strong> Accept the gap, because the handler can cope: full-state messages with versions, for example.</li>
+</ol>
+<p>For a ledger, block. For a search index that will be rebuilt anyway, skip.</p>
+<p><strong>Blocking a key</strong> needs two tables in the consumer&#39;s own database: <code>blocked</code>, with the blocked keys, and <code>parked</code>, with the records set aside.</p>
+<ol>
+<li>A record of order 7 fails for good. In one transaction, add order 7 to <code>blocked</code> and the record to <code>parked</code>. Then commit the offset.</li>
+<li>Before handling any record, look for its key in <code>blocked</code>. If it is there, add the record to <code>parked</code> and move on.</li>
+<li>After the repair, handle the parked records of order 7 in their original order.</li>
+<li>Remove order 7 from <code>blocked</code> only in a transaction that finds none of its records left in <code>parked</code>. That transaction and step 2 must lock the same row of <code>blocked</code>.</li>
+</ol>
+<p>Without the lock in step 4, a record can be parked just after the check found nothing. The key is then open again, that record stays parked for ever, and later ones overtake it. A crash after the transaction in step 1 and before the offset commit brings the record a second time, so make topic, partition and offset the unique key of <code>parked</code>.</p>
+<h2 id="backpressure">Backpressure</h2>
+<p>Now suppose nothing fails, but messages arrive faster than they are handled. A queue <a href="../message-queues/">does not add capacity</a>. The backlog grows by arrivals minus capacity, and the oldest message waits longer and longer, until what you finally do is no longer useful.</p>
+<p><strong>Backpressure</strong> is a slow part telling the part before it to slow down. Its tools work at two places.</p>
+<p><strong>At the consumer</strong>, limit what is in hand. With push delivery, <a href="../message-queues/">prefetch</a> caps unacknowledged messages. With pull, as in Kafka, you simply do not ask for more, and <a href="../ordering-delivery/"><code>pause</code></a> a partition while workers are busy. Either way the backlog stays in the broker, where you can see it, rather than in process memory.</p>
+<p><strong>At the producer</strong>, the queue needs a limit and a plan for reaching it:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Plan</th>
+<th>Suits</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Refuse</strong> the new message</td>
+<td>Work the caller can retry or report</td>
+<td>The caller must handle it</td>
+</tr>
+<tr>
+<td><strong>Block</strong> the producer</td>
+<td>Internal batch pipelines</td>
+<td>The stall travels upstream</td>
+</tr>
+<tr>
+<td><strong>Drop</strong> the oldest</td>
+<td>Latest value wins, telemetry</td>
+<td>Data is lost</td>
+</tr>
+</tbody></table></div>
+<p>What a full buffer does differs:</p>
+<ul>
+<li>A <strong>RabbitMQ</strong> queue with a length limit <a href="https://www.rabbitmq.com/docs/maxlength">drops or dead-letters the oldest by default</a>. With <code>overflow=reject-publish</code> it refuses, and a publisher with confirms gets a <code>basic.nack</code>. When memory or disk runs low, RabbitMQ <a href="https://www.rabbitmq.com/docs/alarms">blocks publishing connections</a>.</li>
+<li>A <strong>Kafka</strong> topic does not push back on a slow consumer. The log grows until <a href="../kafka/">retention</a> deletes it, so consumer <strong>lag</strong> is your signal. The producer&#39;s own buffer can fill: the Java producer then <a href="https://kafka.apache.org/44/configuration/producer-configs/">blocks <code>send</code> for up to <code>max.block.ms</code> and fails</a>, and librdkafka <a href="https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md">holds at most <code>queue.buffering.max.messages</code></a>, 100,000 by default.</li>
+</ul>
+<p>A refusal must reach someone. If an API stores a job in a full queue, answer <code>429</code> or <code>503</code> and say when to try again. Applying this across a whole system, and refusing work on purpose (<strong>load shedding</strong>), is <a href="../async-overload/">asynchronous processing and overload</a>.</p>
+<h3 id="how-long-should-the-queue-be">How long should the queue be?</h3>
+<p>A queue limit is a decision about <strong>waiting time</strong>. A new message waits for everything in front of it, so:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>limit = capacity × longest wait that is still useful</code></pre></figure>
+<p>With a capacity of 50 a second and results that are useless after 10 seconds, the limit is 50 × 10 = <strong>500</strong>. A larger queue holds only work that will be finished too late. Setting the limit by free disk space answers a different question.</p>
+<p><code>full_queue.py</code> compares four plans under an overload: 80 jobs arrive each second for a minute, then 20 a second for another minute. It is a simulation in whole seconds, so the numbers are the same every time.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque
+
+CAPACITY = 50                      # jobs finished per second
+USEFUL = 10                        # seconds until nobody wants it
+
+
+def run(plan, limit=None):
+    queue, upstream = deque(), deque()   # arrival time of each job
+    useful = late = lost = longest = 0
+    second = 0
+    while second &lt; 120 or queue or upstream:
+        arriving = (80 if second &lt; 60 else 20) if second &lt; 120 else 0
+        upstream.extend([second] * arriving)
+        while upstream:
+            if limit and len(queue) &gt;= limit:
+                if plan == &quot;block&quot;:
+                    break                # the rest waits upstream
+                lost += 1
+                if plan == &quot;refuse&quot;:
+                    upstream.popleft()   # the caller hears &quot;no&quot;
+                    continue
+                queue.popleft()          # drop the oldest
+            queue.append(upstream.popleft())
+        longest = max(longest, len(queue))
+        second += 1
+        for _ in range(min(CAPACITY, len(queue))):
+            waited = second - queue.popleft()
+            if waited &lt;= USEFUL:
+                useful += 1
+            else:
+                late += 1
+    print(f&quot;{plan:12} useful={useful:4} late={late:4} &quot;
+          f&quot;lost={lost:4} longest queue={longest:4}&quot;)
+
+
+run(&quot;no limit&quot;)
+run(&quot;block&quot;, limit=500)
+run(&quot;refuse&quot;, limit=500)
+run(&quot;drop oldest&quot;, limit=500)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>no limit     useful=1590 late=4410 lost=   0 longest queue=1850
+block        useful=1590 late=4410 lost=   0 longest queue= 500
+refuse       useful=4650 late=   0 lost=1350 longest queue= 500
+drop oldest  useful=4650 late=   0 lost=1350 longest queue= 500</code></pre></figure>
+<ol>
+<li><strong>No limit</strong> loses nothing, and finishes 4,410 of the 6,000 jobs too late. The workers are busy all the time, and most of what they produce is waste.</li>
+<li><strong>Block</strong> has a short queue and exactly the same result. The jobs now wait in front of the queue instead of inside it. Blocking helps only when the producer can really create less work, as a batch job that reads a file can. Customers do not arrive more slowly because a server is busy.</li>
+<li><strong>Refuse</strong> gives up 1,350 jobs, and every job it accepts is useful. The callers of the others hear &quot;no&quot; at once.</li>
+<li><strong>Drop oldest</strong> has the same totals, and different losers: jobs that had already waited in the queue disappear, and nobody is told unless you tell them.</li>
+</ol>
+<p>So a limit does not reduce the useful work here. It almost triples it.</p>
+<h3 id="after-an-outage">After an outage</h3>
+<p><a href="../message-queues/">Drain time</a> is backlog divided by spare capacity. A limit bounds the backlog, and so the time to recover.</p>
+<p>Amazon points out how much spare capacity a full recovery takes: after an hour of outage, recovering within another hour needs <a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">double the system&#39;s capacity</a>. With capacity just above the arrival rate, recovery takes days.</p>
+<h3 id="when-dropping-is-right">When dropping is right</h3>
+<p>Dropping is right when the value dies with time or is replaced: a position update, a metric sample, a &quot;user is typing&quot; signal. Amazon describes <a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">dropping very old messages with a time-to-live, and moving old traffic aside</a> so that fresh work goes first. It is wrong for money, orders and anything a user was told you accepted.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="three-strategies-against-an-outage">Three strategies against an outage</h3>
+<p>Save this as <code>outage.py</code>. It needs only the standard library. Jobs arrive for 60 seconds, the service is down from second 10 to 40, and a job may be tried 5 times.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>ARRIVALS, CAPACITY = 10, 20        # jobs and calls per second
+DOWN = range(10, 40)               # seconds the service is down
+
+
+def run(strategy, attempts):
+    jobs, calls, dead, done = [], 0, 0, 0   # job: [ready_at, tries]
+    pause_until, second, peak = 0, 0, 0
+    while second &lt; 60 or jobs:
+        if second &lt; 60:
+            jobs += [[second, 0] for _ in range(ARRIVALS)]
+        budget = CAPACITY
+        while budget and second &gt;= pause_until:
+            job = next((j for j in jobs if j[0] &lt;= second), None)
+            if job is None:
+                break
+            budget -= 1
+            calls += 1
+            if second not in DOWN:
+                jobs.remove(job)
+                done += 1
+                continue
+            if strategy == &quot;pause&quot;:          # not the job's fault
+                pause_until = second + 5     # probe again later
+                break
+            job[1] += 1
+            if job[1] == attempts:
+                jobs.remove(job)
+                dead += 1
+            elif strategy == &quot;backoff&quot;:
+                job[0] = second + min(5, 2 ** (job[1] - 1))
+        peak = max(peak, len(jobs))
+        second += 1
+    print(f&quot;{strategy:8} calls={calls:4} done={done:3} &quot;
+          f&quot;dead={dead:3} peak backlog={peak:3} &quot;
+          f&quot;empty at t={second}&quot;)
+
+
+run(&quot;at once&quot;, attempts=5)
+run(&quot;backoff&quot;, attempts=5)
+run(&quot;pause&quot;, attempts=5)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>at once  calls=1080 done=480 dead=120 peak backlog=180 empty at t=60
+backoff  calls=1100 done=510 dead= 90 peak backlog=210 empty at t=61
+pause    calls= 606 done=600 dead=  0 peak backlog=300 empty at t=65</code></pre></figure>
+<p>Backoff helps a little, but its five attempts do not cover 30 seconds. Pausing loses nothing and makes about half the calls. Its price is the largest backlog. It is gone 25 seconds after the service returns, helped by arrivals stopping at second 60.</p>
+<h3 id="dead-letters-in-rabbitmq">Dead letters in RabbitMQ</h3>
+<p>Start a broker on a free port (8811 here):</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name rabbit-dlq \
+  -p 127.0.0.1:8811:5672 rabbitmq:4-management</code></pre></figure>
+<p>Install <code>pika</code> 1.5 as in <a href="../message-queues/">message queues</a>, and save this as <code>dlq.py</code>. It needs RabbitMQ 4.3 or later for the delayed retry.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import queue
+import time
+import pika
+
+connection = pika.Connection(
+    pika.ConnectionParameters(&quot;127.0.0.1&quot;, 8811))
+ch = connection.channel()
+answers = queue.Queue()
+ch.confirm_delivery(answers.put)    # the broker answers a publish
+
+for name in (&quot;orders&quot;, &quot;orders.dead&quot;, &quot;small&quot;):
+    ch.queue_delete(name)
+ch.queue_declare(&quot;orders.dead&quot;, durable=True,
+                 arguments={&quot;x-queue-type&quot;: &quot;quorum&quot;})
+ch.queue_declare(&quot;orders&quot;, durable=True, arguments={
+    &quot;x-queue-type&quot;: &quot;quorum&quot;,
+    &quot;x-dead-letter-exchange&quot;: &quot;&quot;,          # the default exchange
+    &quot;x-dead-letter-routing-key&quot;: &quot;orders.dead&quot;,
+    &quot;x-dead-letter-strategy&quot;: &quot;at-least-once&quot;,
+    &quot;x-overflow&quot;: &quot;reject-publish&quot;,        # needed for the above
+    &quot;x-delivery-limit&quot;: 2,
+    &quot;x-delayed-retry-type&quot;: &quot;all&quot;,         # RabbitMQ 4.3 or later
+    &quot;x-delayed-retry-min&quot;: 1000,
+    &quot;x-delayed-retry-max&quot;: 10000,
+})
+
+
+def publish(name, body):
+    &quot;&quot;&quot;True if the broker took the message, False if it refused.&quot;&quot;&quot;
+    ch.basic_publish(&quot;&quot;, name, body)
+    answer = answers.get(timeout=10).method
+    return isinstance(answer, pika.spec.Basic.Ack)
+
+
+def deliveries(name, seconds):
+    &quot;&quot;&quot;Yield what arrives from a queue during the next seconds.&quot;&quot;&quot;
+    channel, inbox = connection.channel(), queue.Queue()
+    channel.basic_qos(prefetch_count=10)
+    channel.basic_consume(name, lambda *message: inbox.put(message))
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) &gt; 0:
+        try:
+            yield inbox.get(timeout=left)
+        except queue.Empty:
+            break
+    channel.close()          # anything not acked goes back
+
+
+def handle(body):
+    if body == b&quot;malformed&quot;:
+        return &quot;reject&quot;              # permanent: never retry
+    if body == b&quot;service-down&quot; and not fixed:
+        return &quot;requeue&quot;             # transient: try later
+    return &quot;ack&quot;
+
+
+def work(seconds):
+    start = time.monotonic()
+    for channel, method, props, body in deliveries(&quot;orders&quot;, seconds):
+        verdict = handle(body)
+        after = time.monotonic() - start
+        print(f&quot;  {after:3.0f} s  {body.decode():12} {verdict}&quot;)
+        tag = method.delivery_tag
+        if verdict == &quot;ack&quot;:
+            channel.basic_ack(tag)
+        else:
+            channel.basic_reject(tag, requeue=verdict == &quot;requeue&quot;)
+
+
+fixed = False
+for body in (&quot;good&quot;, &quot;malformed&quot;, &quot;service-down&quot;):
+    publish(&quot;orders&quot;, body)
+print(&quot;first run&quot;)
+work(6)
+
+print(&quot;the dead-letter queue, repaired and redriven&quot;)
+fixed = True
+for channel, method, props, body in deliveries(&quot;orders.dead&quot;, 2):
+    why = props.headers[&quot;x-death&quot;][0]
+    print(f&quot;  {body.decode():12} reason={why['reason']} &quot;
+          f&quot;queue={why['queue']}&quot;)
+    if body == b&quot;service-down&quot; and publish(&quot;orders&quot;, body):
+        channel.basic_ack(method.delivery_tag)  # only once it is safe
+work(2)
+left = ch.queue_declare(&quot;orders.dead&quot;, passive=True)
+print(&quot;still dead:&quot;, left.method.message_count)
+
+print(&quot;a full queue&quot;)
+ch.queue_declare(&quot;small&quot;, durable=True, arguments={
+    &quot;x-max-length&quot;: 2, &quot;x-overflow&quot;: &quot;reject-publish&quot;})
+for i in range(1, 5):
+    taken = publish(&quot;small&quot;, f&quot;job {i}&quot;)
+    print(f&quot;  job {i}: {'accepted' if taken else 'refused'}&quot;)
+
+for name in (&quot;orders&quot;, &quot;orders.dead&quot;, &quot;small&quot;):
+    ch.queue_delete(name)
+connection.close()</code></pre></figure>
+<p>The program takes about ten seconds. The times are rounded and can vary slightly:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>first run
+    0 s  good         ack
+    0 s  malformed    reject
+    0 s  service-down requeue
+    1 s  service-down requeue
+    3 s  service-down requeue
+the dead-letter queue, repaired and redriven
+  malformed    reason=rejected queue=orders
+  service-down reason=delivery_limit queue=orders
+    0 s  service-down ack
+still dead: 1
+a full queue
+  job 1: accepted
+  job 2: accepted
+  job 3: refused
+  job 4: refused</code></pre></figure>
+<p>The poison message went to the DLQ on its first delivery. The unlucky one was tried three times (the first delivery and 2 more), with delays of 1 and 2 seconds, then dead-lettered with a different reason. Once repaired, it was redriven: published again, and removed from the dead letters only after the broker had confirmed the new copy. A crash between the two leaves a duplicate and loses nothing. The malformed order is still there for a person to look at. And the full queue told the publisher which jobs it did not take.</p>
+<p>Set <code>x-delayed-retry-max</code> too. In a run without it, every delay stayed at 1 second.</p>
+<h3 id="dead-letters-and-retries-in-kafka">Dead letters and retries in Kafka</h3>
+<p>Save this as <code>kafka_dlq.py</code>. It needs <code>confluent-kafka</code> and the broker from <a href="../kafka/#build-it">the Kafka chapter</a>. All four records share a key, so their order matters.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import time
+import uuid
+from confluent_kafka import Consumer, Producer, TopicPartition
+from confluent_kafka.admin import AdminClient, NewTopic
+
+SERVER = {&quot;bootstrap.servers&quot;: &quot;localhost:9092&quot;,
+          &quot;broker.address.family&quot;: &quot;v4&quot;}   # the port is IPv4 only
+tag = uuid.uuid4().hex[:6]
+JOBS, DEAD = f&quot;jobs-{tag}&quot;, f&quot;jobs-{tag}.dlq&quot;
+admin = AdminClient(SERVER)
+for f in admin.create_topics([NewTopic(JOBS, 1, 1),
+                              NewTopic(DEAD, 1, 1)]).values():
+    f.result()
+
+producer = Producer(SERVER)
+for value in (&quot;a&quot;, &quot;malformed&quot;, &quot;flaky&quot;, &quot;b&quot;):
+    producer.produce(JOBS, key=&quot;order-7&quot;, value=value)
+producer.flush()
+
+consumer = Consumer({**SERVER, &quot;group.id&quot;: f&quot;worker-{tag}&quot;,
+                     &quot;auto.offset.reset&quot;: &quot;earliest&quot;,
+                     &quot;enable.auto.commit&quot;: False})
+consumer.subscribe([JOBS])
+failures = {&quot;flaky&quot;: 2}        # fails twice, then works
+
+
+class Permanent(Exception):
+    pass
+
+
+class Transient(Exception):
+    pass
+
+
+def handle(value):
+    if value == &quot;malformed&quot;:
+        raise Permanent(&quot;cannot parse&quot;)
+    if failures.get(value, 0) &gt; 0:
+        failures[value] -= 1
+        raise Transient(&quot;service unavailable&quot;)
+
+
+def wait(seconds):
+    &quot;&quot;&quot;Wait without leaving the group: pause, but keep polling.&quot;&quot;&quot;
+    consumer.pause(consumer.assignment())
+    until = time.monotonic() + seconds
+    while time.monotonic() &lt; until:
+        assert consumer.poll(0.05) is None  # nothing while paused
+    consumer.resume(consumer.assignment())
+
+
+attempts, handled = {}, 0
+while handled &lt; 4:
+    msg = consumer.poll(1)
+    if msg is None or msg.error():
+        continue
+    value, at = msg.value().decode(), msg.offset()
+    attempts[at] = attempts.get(at, 0) + 1
+    try:
+        handle(value)
+        print(f&quot;offset {at} {value}: done&quot;)
+    except Transient as e:
+        if attempts[at] &lt; 5:
+            print(f&quot;offset {at} {value}: {e}, wait and retry&quot;)
+            consumer.seek(TopicPartition(JOBS, 0, at))  # read again
+            wait(0.2 * 2 ** (attempts[at] - 1))
+            continue
+        raise                  # stop: a person has to look
+    except Permanent as e:
+        producer.produce(DEAD, key=msg.key(), value=msg.value(),
+                         headers={&quot;error&quot;: str(e), &quot;topic&quot;: &quot;jobs&quot;,
+                                  &quot;partition&quot;: str(msg.partition()),
+                                  &quot;offset&quot;: str(at)})
+        producer.flush()       # stored before we commit past it
+        print(f&quot;offset {at} {value}: {e}, sent to dead letters&quot;)
+    consumer.commit(message=msg, asynchronous=False)
+    handled += 1
+consumer.close()
+
+reader = Consumer({**SERVER, &quot;group.id&quot;: f&quot;reader-{tag}&quot;})
+reader.assign([TopicPartition(DEAD, 0, 0)])
+msg = None
+while msg is None:
+    msg = reader.poll(1)
+print(&quot;dead letter:&quot;, msg.value().decode())
+for name, data in msg.headers():
+    print(f&quot;  {name}: {data.decode()}&quot;)
+reader.close()
+admin.delete_topics([JOBS, DEAD])</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>offset 0 a: done
+offset 1 malformed: cannot parse, sent to dead letters
+offset 2 flaky: service unavailable, wait and retry
+offset 2 flaky: service unavailable, wait and retry
+offset 2 flaky: done
+offset 3 b: done
+dead letter: malformed
+  error: cannot parse
+  topic: jobs
+  partition: 0
+  offset: 1</code></pre></figure>
+<p>The two policies are visible. The permanent failure was set aside and the partition moved on. The transient one was retried <strong>in place</strong>: <code>b</code> waited, and order was kept. The attempt count lives in memory, so a restart forgets it. A real service stores it, or uses retry topics that carry it in a header. In production, also check the delivery result of the dead-letter write before committing.</p>
+<p>When you finish, remove the RabbitMQ container with <code>docker rm -f rabbit-dlq</code>.</p>
+<h3 id="a-job-queue-of-your-own">A job queue of your own</h3>
+<p>The lab builds the worker side of a queue in SQLite: claims with leases and tokens, delayed retries with full jitter, a dead-letter state, idempotency keys and a bounded queue. It needs Python 3.12 or newer. In it, a claim counts as an attempt, a lease lasts 5 seconds, a job gets 5 attempts, at most 10 jobs may be waiting or running, and at most 3 running.</p>
+<p><lab-job-worker></lab-job-worker></p>
+<h2 id="worked-example">Worked example</h2>
+<p><strong>Task.</strong> An order service queues three jobs per order: charge a card, send an email, update a search index. Choose the failure policy for each.</p>
+<p><strong>Charge a card.</strong> A charge is not safe to repeat without an <a href="../delivery-idempotency/">idempotency key</a>, so send one. A declined card is permanent: tell the customer. A timeout is unknown: retry with the same key, or ask the provider for the status. Retry after about 1, 4, 16 and 64 seconds (example figures). Then dead-letter and alert a person, because money is involved.</p>
+<p><strong>Send an email.</strong> A refused address is permanent. A provider outage should pause the consumer. A receipt is still useful an hour later, so keep the message. Allow a long total time, for example delays up to 15 minutes over 6 hours.</p>
+<p><strong>Update the search index.</strong> The index can be rebuilt. Use full-state messages with versions, skip a failed one after a few attempts, and run a nightly repair job. If lag grows, only the newest version of each product matters.</p>
+<p><strong>Limits.</strong> 200 orders a second at peak, and each email consumer sends 40 a second (examples). Five consumers only break even. Ten give 400, so after a 10 minute provider outage the 120,000 waiting emails drain in 120,000 / (400 − 200) = 600 seconds. Bound the queue at, say, one hour of peak traffic (720,000), with <code>reject-publish</code>, so that a day-long outage shows up as errors at the producer rather than a full disk.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You pay with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Retry at once</td>
+<td>Fast recovery from blips</td>
+<td>Burned attempts, more load</td>
+</tr>
+<tr>
+<td>Delayed retry</td>
+<td>Survives short outages</td>
+<td>Order, more queues</td>
+</tr>
+<tr>
+<td>Pause</td>
+<td>No wasted attempts</td>
+<td>Growing backlog</td>
+</tr>
+<tr>
+<td>Dead-letter queue</td>
+<td>Nothing lost, flow continues</td>
+<td>Manual work</td>
+</tr>
+<tr>
+<td>Bounded queue</td>
+<td>Memory and delay stay limited</td>
+<td>Refusals to handle</td>
+</tr>
+</tbody></table></div>
+<p><strong>When you need none of this.</strong> If the work can be recomputed later by a periodic job, a failed message can simply be dropped and counted. A reconciliation job that fixes whatever is missing is often more reliable than an elaborate retry chain.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Uber</strong> described <a href="https://www.uber.com/us/en/blog/reliable-reprocessing/">retry topics in Kafka</a> with rising delays and a dead-letter topic at the end, so that a failing message does not block its batch. The article notes that order across topics is not kept.</p>
+<p><strong>Slack</strong>, whose full job queue stopped accepting work in <a href="../async-communication/">the outage described earlier</a>, answered by <a href="https://slack.engineering/scaling-slacks-job-queue/">adding Kafka in front of Redis</a>: a durable buffer on disk that absorbs a backlog which memory cannot.</p>
+<p><strong>Amazon</strong> advises <a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/">separate queues per customer or workload, and setting aside old or excess traffic</a>, so that one customer&#39;s flood does not delay everyone.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Requeueing with no delay.</strong> All attempts are spent during one blink of an outage.</p>
+<p><strong>Retrying permanent errors.</strong> They waste capacity and delay the alert.</p>
+<p><strong>Retrying in every layer.</strong> The counts multiply.</p>
+<p><strong>A dead-letter queue nobody reads.</strong> It is a slower way to lose data.</p>
+<p><strong>Redriving everything at once, before the fix.</strong> A new overload, and the same failures.</p>
+<p><strong>Sleeping for minutes inside a Kafka handler.</strong> The consumer is removed from the group and the record is given to another.</p>
+<p><strong>No limit on a queue.</strong> The failure moves to memory or disk, later and larger.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-classify">1. Classify</h3>
+<p>For a payment handler, classify: a connection reset, <code>400 invalid currency</code>, <code>429 too many requests</code>, a <code>KeyError</code> in your code, a read timeout.</p>
+<details><summary>Solution</summary><p>Connection reset: transient, but the request may have been received, so use an idempotency key. <code>400</code>: permanent. <code>429</code>: transient, and slow down, honouring any <code>Retry-After</code>. <code>KeyError</code>: unknown, retry a few times, then dead-letter. A read timeout: unknown outcome, retry only with the same idempotency key or check the status first.</p>
+</details><h3 id="2-outlast-the-outage">2. Outlast the outage</h3>
+<p>In <code>outage.py</code>, the backoff waits are 1, 2, 4, then 5 seconds. How many attempts are needed to lose nothing in the 30 second outage? Change the number and check.</p>
+<details><summary>Solution</summary><p>A job that starts to fail at second 10 must still have an attempt at second 40 or later. The waits are 1 + 2 + 4 + 5 + 5 + 5 + 5 + 5 = 32 seconds after eight waits, so 9 attempts. With <code>run(&quot;backoff&quot;, attempts=8)</code> the waits total 27 seconds and 30 jobs die. With <code>attempts=10</code>, <code>dead</code> is 0.</p>
+</details><h3 id="3-block-or-skip">3. Block or skip</h3>
+<p>A topic keyed by account carries &quot;deposit&quot; and &quot;withdraw&quot; records. One record cannot be parsed. What do you do?</p>
+<details><summary>Solution</summary><p>Do not skip it and continue: a later withdrawal could be judged against a wrong balance. Block at least that account: record it as blocked, set its later records aside in order, and continue with other accounts. Alert at once. If the consumer cannot keep per-key state, stop the partition.</p>
+</details><h3 id="4-design-a-limit">4. Design a limit</h3>
+<p>A thumbnail service gets 50 jobs a second on average and 500 in bursts of 2 minutes. Capacity is 120 a second. Choose the queue limit and what happens beyond it.</p>
+<details><summary>Solution</summary><p>A burst adds (500 − 120) × 120 = 45,600 jobs. Afterwards spare capacity is 120 − 50 = 70 a second, so it drains in about 651 seconds, 11 minutes. A limit of about 60,000 holds one burst with some room. Beyond it, refuse new uploads&#39; jobs with a clear answer, or accept the upload and create the thumbnail on first view. Alert on the age of the oldest job, for example above 15 minutes.</p>
+</details><h3 id="5-a-more-generous-queue">5. A more generous queue</h3>
+<p>In <code>full_queue.py</code>, someone raises the limit for <code>refuse</code> from 500 to 1,500, &quot;to lose fewer jobs&quot;. Predict what happens to <code>useful</code>, <code>late</code> and <code>lost</code>. Then run it.</p>
+<details><summary>Solution</summary><p><code>useful</code> falls from 4,650 to 1,820, <code>late</code> rises from 0 to 3,830, and <code>lost</code> falls from 1,350 to 350.</p>
+<p>Fewer jobs are refused, and far fewer are useful. A full queue of 1,500 means a wait of 1,500 / 50 = 30 seconds, three times what anybody accepts. The extra places were filled with work that was too late.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Sort failures: <strong>transient</strong> retry later, <strong>permanent</strong> set aside, <strong>unknown</strong> retry a little.</li>
+<li><strong>Delay</strong> retries, <strong>pause</strong> when the dependency is down, and retry at <strong>one</strong> layer.</li>
+<li>Limit by <strong>attempts</strong>, <strong>time</strong> and <strong>age</strong>. Count attempts at delivery.</li>
+<li>A <strong>dead-letter queue</strong> saves messages only if it is watched and redriven with care. Kafka consumer groups need you to build it.</li>
+<li>Where order matters, <strong>block</strong> the key rather than skip.</li>
+<li><strong>Backpressure</strong> needs a bounded queue and a chosen behaviour when full. The limit is capacity times the longest useful wait.</li>
+</ul>
+<p>Queues, logs, retries and dead letters are the parts. What does a system look like when services mostly react to each other&#39;s events instead of calling each other? <a href="../event-driven/">Event-driven architecture</a> takes that up.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can classify a failure and choose retry, set aside or pause</li><li>I can say what each place to retry does to order and to waiting messages</li><li>I can compute how many calls stacked retries produce</li><li>I can build a delayed retry and say why each delay needs its own queue or topic</li><li>I can set up a dead letter exchange and read why a message died</li><li>I can build a dead-letter topic in Kafka with a safe commit order</li><li>I can redrive dead letters without overload, repeats or stale writes</li><li>I can compute a queue limit from capacity and useful waiting time, and choose what a full queue does</li><li>I can say when dropping a message is the right choice</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-post-office">A post office</a></li><li><a href="#three-kinds-of-failure">Three kinds of failure</a></li><li><a href="#where-to-retry">Where to retry</a></li><li><a href="#how-many-times-and-for-how-long">How many times, and for how long</a></li><li><a href="#dead-letters">Dead letters</a></li><li><a href="#working-the-dead-letter-queue">Working the dead-letter queue</a></li><li><a href="#when-order-matters">When order matters</a></li><li><a href="#backpressure">Backpressure</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

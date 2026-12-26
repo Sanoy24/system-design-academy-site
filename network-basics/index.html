@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Networks, IP Addresses and Ports · System Design Academy</title>
+<meta name="description" content="Networking fundamentals, IP addresses and ports, packets, NAT and private networks. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Networks, IP Addresses and Ports">
+<meta property="og:description" content="Networking fundamentals, IP addresses and ports, packets, NAT and private networks. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/network-basics/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/network-basics/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Networks, IP Addresses and Ports","learningResourceType":"Chapter","teaches":["Networking fundamentals","IP addresses and ports","packets, NAT and private networks"],"url":"https://sanoy24.github.io/system-design-academy-site/network-basics/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="network-basics"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.1</span> Networks, IP Addresses and Ports</h1><p class="ch-meta"><span>Builds on <a href="../inside-a-server/">Inside a Server: CPU, Memory, Disk and Threads</a></span></p></header>
+<div class="prose"><p>In the first chapter your client sent a request to <code>127.0.0.1</code>, port 8001, and a server on the same computer answered. Change one thing: put the server in a building 5,000 km away. The code hardly changes. You swap one address for another and run it again.</p>
+<p>Behind that small edit, a lot now has to happen. Your computer is not connected to that server by any wire of its own. The message has to cross your Wi-Fi, a box in your hallway, your internet provider, several machines owned by companies you have never heard of, and a data centre&#39;s defences, and then it has to find one particular program among hundreds running on the machine at the far end. Nothing along the way has a map of the whole route.</p>
+<p>This chapter shows how that works.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>Every system with more than one machine stands on what is here. When a later chapter says &quot;the service cannot reach the database&quot;, the reason is usually something on this page: an address, a route, a port, a translation table or a firewall rule.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Say what a <strong>packet</strong> is, and why messages are cut into them.</li>
+<li>Describe the four <strong>layers</strong>, and what each one adds to a message.</li>
+<li>Read IPv4 and IPv6 addresses, and work out which addresses a block such as <code>10.1.4.0/22</code> contains.</li>
+<li>Explain how a packet gets from one network to another, one <strong>router</strong> at a time.</li>
+<li>Say what a <strong>private network</strong> and <strong>NAT</strong> are, and why a server behind NAT cannot simply be called from outside.</li>
+<li>Explain what <strong>ports</strong> and <strong>sockets</strong> do, and why &quot;address already in use&quot; happens.</li>
+<li>Recognise problems caused by <strong>MTU</strong>, by listening on <strong>loopback</strong>, and by a <strong>firewall</strong>.</li>
+<li>Work through &quot;I cannot connect&quot; in order instead of guessing.</li>
+</ul>
+<p>You need <a href="../inside-a-server/">Inside a Server</a>: processes, the operating system, and I/O. A <strong>byte</strong> is eight <strong>bits</strong>, and a bit is a single 0 or 1.</p>
+<h2 id="start-with-the-post">Start with the post</h2>
+<p>Suppose you want to send a long report to a colleague in another city, but the post office only carries small envelopes. You number the pages, put a few in each envelope, and write on every envelope where it is going and where it came from. You drop them in a postbox.</p>
+<p>No postal worker knows the whole journey. The first office only needs to know &quot;letters for that city go on the northbound lorry&quot;. The next one knows which van serves which street. Each makes one local decision and passes the envelope on. Some envelopes may take a different road from the others, arrive out of order, or get lost.</p>
+<p>That is very close to how the internet works:</p>
+<ul>
+<li>Each envelope is a <strong>packet</strong>: a small block of bytes with a <strong>header</strong> in front, carrying the addresses, and a <strong>payload</strong> behind it, the part you actually wanted to send.</li>
+<li>Each sorting office is a <strong>router</strong>.</li>
+<li>The street address is an <strong>IP address</strong>.</li>
+<li>The name of the person inside the building, the one who should open it, is the <strong>port</strong>.</li>
+</ul>
+<p>The comparison breaks in two places. A post office rarely loses letters, but routers throw packets away as a matter of routine when they are busy. And nobody at a post office rewrites the return address on your envelope, while a very common device called a NAT does exactly that.</p>
+<h2 id="why-packets-at-all">Why packets at all?</h2>
+<p>You could imagine a different design: reserve a path between two computers and keep it for the whole conversation, the way old telephone exchanges joined two lines. The path would be yours, with a steady speed.</p>
+<p>It would also be idle most of the time. A person reading a web page sends nothing for long stretches, and the reserved capacity cannot be used by anyone else. Packets fix that. A link carries one packet, then whichever packet is waiting next, from anyone. Thousands of conversations share one cable, each taking capacity only while it has something to send.</p>
+<p>Small pieces help in two more ways. If one is damaged, only that piece must be sent again, not the whole file. And a short urgent message does not have to wait for somebody else&#39;s 2 GB download to finish, only for the packet currently on the wire.</p>
+<p>The price is that the network makes no promises. When too many packets arrive at a router at once, they wait in a queue, and when the queue is full, new ones are thrown away. The sender is normally not told. This is called <strong>best-effort delivery</strong>: the network tries, and that is all. Making something reliable out of it is the job of the next chapter.</p>
+<h2 id="the-layers">The layers</h2>
+<p>A web browser should not need to know whether you are on Wi-Fi or a cable. A network card should not need to know what a web page is. So the work is split into layers, each using the one below and serving the one above.</p>
+<p>The internet&#39;s own description (RFC 1122; an <strong>RFC</strong> is one of the numbered documents that define internet standards) uses four:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Its job</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Application</td>
+<td>What the two programs say to each other</td>
+<td>HTTP, DNS</td>
+</tr>
+<tr>
+<td>Transport</td>
+<td>Get data from one program to another</td>
+<td>TCP, UDP</td>
+</tr>
+<tr>
+<td>Internet</td>
+<td>Get a packet from one machine to another, across networks</td>
+<td>IP</td>
+</tr>
+<tr>
+<td>Link</td>
+<td>Get bytes across one local network, one hop</td>
+<td>Ethernet, Wi-Fi</td>
+</tr>
+</tbody></table></div>
+<p>Each layer has its own word for one unit of data: a <strong>message</strong> (application), a <strong>segment</strong> or <strong>datagram</strong> (transport), a <strong>packet</strong> (internet) and a <strong>frame</strong> (link).</p>
+<p>On the way out, each layer puts its own header in front of what it was given. This is called <strong>encapsulation</strong>, and it is envelopes inside envelopes:</p>
+<ol>
+<li>Your program hands its request to the operating system.</li>
+<li>The transport layer adds a header naming the source and destination <strong>ports</strong>.</li>
+<li>The internet layer adds a header naming the source and destination <strong>IP addresses</strong>.</li>
+<li>The link layer adds a header for the next hop only, and a check value at the end to detect damage.</li>
+<li>The network card sends the bits.</li>
+</ol>
+<p>The receiver does the reverse, removing one header at each layer until your request reappears.</p>
+<p>You will also hear layers called by number. The numbers come from an older seven-layer model called OSI. Only four are in common use: <strong>layer 2</strong> is the link, <strong>layer 3</strong> is IP, <strong>layer 4</strong> is TCP and UDP, and <strong>layer 7</strong> is the application. So a &quot;layer 4 load balancer&quot; decides using addresses and ports, and a &quot;layer 7&quot; one reads the request itself.</p>
+<h2 id="ip-addresses">IP addresses</h2>
+<p>An <strong>IP address</strong> identifies a network interface, which is one connection to a network. A laptop with Wi-Fi and a cable plugged in has two interfaces and two addresses. A server usually has several. &quot;The address of a machine&quot; is a convenient shorthand.</p>
+<p>There are two versions of IP in use, side by side.</p>
+<h3 id="ipv4">IPv4</h3>
+<p>An IPv4 address is 32 bits, written as four numbers from 0 to 255 separated by dots. Each number is one byte:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>   192    .    0     .    2     .    44
+11000000    00000000   00000010   00101100</code></pre></figure>
+<p>Thirty-two bits allow 2³² addresses, about 4.3 billion. That sounded enormous in 1981 (RFC 791) and is far too few now. The central pool of unused IPv4 addresses ran out in <a href="https://www.nro.net/ipv4-free-pool-depleted">February 2011</a>. New blocks are scarce, existing ones are bought and sold, and much of the rest of this section (private ranges, NAT) exists to stretch what is left.</p>
+<h3 id="ipv6">IPv6</h3>
+<p>IPv6 addresses are 128 bits, written as eight groups of four hexadecimal digits:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>2001:0db8:0000:0000:0000:0000:0000:002c
+2001:db8::2c</code></pre></figure>
+<p>Both lines are the same address. Leading zeros in a group may be dropped, and one run of all-zero groups may be replaced by <code>::</code> (RFC 5952 gives the standard form). Only once, or you could not tell how many groups each <code>::</code> stood for.</p>
+<p>The number of addresses, 2¹²⁸, is so large that running out is not a design concern. A single local network normally gets 64 bits of addresses to itself, four billion times the size of the whole IPv4 internet. This removes the main reason for NAT.</p>
+<p>IPv6 is not backwards compatible: an IPv4-only machine cannot talk to an IPv6-only one without a translator in between. So many machines run both, called <strong>dual stack</strong>, and your program may be given both kinds of address for one name. Code that stores an address in 15 characters, or splits &quot;address:port&quot; at the first colon, breaks on IPv6. In a URL the address goes in square brackets: <code>http://[2001:db8::2c]:8080/</code>.</p>
+<h2 id="subnets-and-cidr">Subnets and CIDR</h2>
+<p>Addresses are not handed out one at a time. They come in blocks that share their leading bits, so that routers can deal with a whole block with one rule.</p>
+<p>A <strong>subnet</strong> is such a block. <strong>CIDR notation</strong> (Classless Inter-Domain Routing, RFC 4632) writes it as an address, a slash, and the number of leading bits that are fixed. That number is the <strong>prefix length</strong>.</p>
+<p>In <code>192.168.1.0/24</code>, the first 24 bits (<code>192.168.1</code>) name the network and the remaining 8 bits name a host within it. So the block holds 2⁸ = 256 addresses, <code>192.168.1.0</code> to <code>192.168.1.255</code>.</p>
+<p>The rule in general: a <code>/n</code> block of IPv4 holds 2^(32 − n) addresses.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Prefix</th>
+<th>Addresses</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/32</code></td>
+<td>1</td>
+<td>One exact machine, often in a firewall rule</td>
+</tr>
+<tr>
+<td><code>/28</code></td>
+<td>16</td>
+<td>A very small subnet</td>
+</tr>
+<tr>
+<td><code>/24</code></td>
+<td>256</td>
+<td>An ordinary local network</td>
+</tr>
+<tr>
+<td><code>/20</code></td>
+<td>4,096</td>
+<td>A large subnet in a cloud network</td>
+</tr>
+<tr>
+<td><code>/16</code></td>
+<td>65,536</td>
+<td>A whole private cloud network</td>
+</tr>
+<tr>
+<td><code>/0</code></td>
+<td>all</td>
+<td>&quot;Anywhere&quot;</td>
+</tr>
+</tbody></table></div>
+<p><strong>A longer prefix means a smaller block.</strong> This trips people up: <code>/28</code> is smaller than <code>/24</code>.</p>
+<p>In an ordinary IPv4 subnet two addresses cannot be given to a machine. The first is the name of the network itself, and the last is the <strong>broadcast address</strong>, which means &quot;everyone on this network&quot;. So a <code>/24</code> has 254 usable addresses. Cloud providers reserve more: <a href="https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html">AWS keeps five in each subnet</a>, leaving 251 in a <code>/24</code>.</p>
+<h3 id="a-block-that-does-not-end-on-a-dot">A block that does not end on a dot</h3>
+<p>What does <code>10.1.4.0/22</code> contain? Twenty-two bits are fixed, so 10 bits are free: 2¹⁰ = 1,024 addresses, which is four runs of 256. The third number can therefore be 4, 5, 6 or 7. The block is <code>10.1.4.0</code> to <code>10.1.7.255</code>.</p>
+<p>To see why, write the third byte in binary. The first 16 bits are <code>10.1</code>, so 6 bits of the third byte are fixed:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>4 = 000001|00      5 = 000001|01
+6 = 000001|10      7 = 000001|11      8 = 000010|00  (outside)</code></pre></figure>
+<p>Python&#39;s standard library does this arithmetic for you. Save as <code>addresses.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import ipaddress
+
+net = ipaddress.ip_network(&quot;10.1.4.0/22&quot;)
+print(net.num_addresses, &quot;addresses,&quot;, net[0], &quot;to&quot;, net[-1])
+
+for text in (&quot;10.1.6.200&quot;, &quot;10.1.8.1&quot;):
+    print(text, &quot;inside&quot; if ipaddress.ip_address(text) in net
+          else &quot;outside&quot;)
+
+print(&quot;A /24 cut into four /26 subnets:&quot;)
+home = ipaddress.ip_network(&quot;192.168.1.0/24&quot;)
+for part in home.subnets(new_prefix=26):
+    print(&quot; &quot;, part, &quot;usable:&quot;, part[1], &quot;to&quot;, part[-2])
+
+PRIVATE = [ipaddress.ip_network(n) for n in
+           (&quot;10.0.0.0/8&quot;, &quot;172.16.0.0/12&quot;, &quot;192.168.0.0/16&quot;)]
+
+def kind(text):
+    address = ipaddress.ip_address(text)
+    if address.is_loopback:
+        return &quot;loopback&quot;
+    if address.is_link_local:
+        return &quot;link-local&quot;
+    if any(address in n for n in PRIVATE):
+        return &quot;private&quot;
+    return &quot;other&quot;
+
+for text in (&quot;172.31.0.9&quot;, &quot;172.32.0.9&quot;, &quot;127.0.0.1&quot;,
+             &quot;169.254.7.7&quot;, &quot;203.0.113.10&quot;, &quot;::1&quot;):
+    print(f&quot;{text:14} {kind(text)}&quot;)
+
+long = &quot;2001:0db8:0000:0000:0000:0000:0000:002c&quot;
+print(ipaddress.ip_address(long))</code></pre></figure>
+<p>It prints:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1024 addresses, 10.1.4.0 to 10.1.7.255
+10.1.6.200 inside
+10.1.8.1 outside
+A /24 cut into four /26 subnets:
+  192.168.1.0/26 usable: 192.168.1.1 to 192.168.1.62
+  192.168.1.64/26 usable: 192.168.1.65 to 192.168.1.126
+  192.168.1.128/26 usable: 192.168.1.129 to 192.168.1.190
+  192.168.1.192/26 usable: 192.168.1.193 to 192.168.1.254
+172.31.0.9     private
+172.32.0.9     other
+127.0.0.1      loopback
+169.254.7.7    link-local
+203.0.113.10   other
+::1            loopback
+2001:db8::2c</code></pre></figure>
+<p>Why does the program list the private ranges itself when the module has <code>is_private</code>? Because <code>is_private</code> answers a wider question, &quot;is this not for use on the public internet?&quot;, and so it is also true for reserved ranges such as <code>203.0.113.0/24</code>, which is set aside for documentation. This course uses that range, along with <code>192.0.2.0/24</code>, <code>198.51.100.0/24</code> and <code>2001:db8::/32</code>, wherever a public address is needed, so that no example points at a real machine.</p>
+<h2 id="private-networks">Private networks</h2>
+<p>Three IPv4 ranges are reserved for use inside an organisation (RFC 1918):</p>
+<ul>
+<li><code>10.0.0.0/8</code>: about 16.8 million addresses.</li>
+<li><code>172.16.0.0/12</code>: <code>172.16</code> to <code>172.31</code>, about 1 million.</li>
+<li><code>192.168.0.0/16</code>: 65,536, the usual choice of home routers.</li>
+</ul>
+<p>Anyone may use them without asking. Routers on the public internet do not carry traffic to them, so your <code>192.168.1.23</code> and your neighbour&#39;s <code>192.168.1.23</code> never clash. A network using these addresses is a <strong>private network</strong>. An office is one. So is the <strong>virtual private cloud</strong> (VPC) you create at a cloud provider, which is a private network defined in software. IPv6 has its own private range, <code>fc00::/7</code> (RFC 4193).</p>
+<p>Two other special ranges are worth recognising:</p>
+<ul>
+<li><code>169.254.0.0/16</code> (and <code>fe80::/10</code> in IPv6) is <strong>link-local</strong>: valid only on one local network, never routed. If your computer shows such an IPv4 address, it usually failed to get a real one.</li>
+<li><code>100.64.0.0/10</code> is reserved for internet providers who must put many customers behind a shared address (RFC 6598).</li>
+</ul>
+<p>Putting databases and internal services on private addresses is a basic protection: there is no route to them from the internet at all. It is not the only protection you need, since anything already inside the network can still reach them.</p>
+<h2 id="getting-across-one-network">Getting across one network</h2>
+<p>Take a laptop with the address <code>192.168.1.23/24</code>. It wants to send a packet. Its first question is always: <strong>is the destination on my own subnet?</strong> It compares the first 24 bits.</p>
+<p><strong>If yes</strong>, say <code>192.168.1.40</code>, the laptop can deliver it directly. But the link layer does not use IP addresses. Ethernet and Wi-Fi interfaces have their own <strong>MAC addresses</strong>, such as <code>00:00:5e:00:53:2a</code>. So the laptop shouts to the local network, &quot;who has 192.168.1.40?&quot;, the owner replies with its MAC address, and the laptop remembers the answer for a while. This is <strong>ARP</strong>, the Address Resolution Protocol (RFC 826). IPv6 does the same job with <em>Neighbor Discovery</em> (RFC 4861).</p>
+<p><strong>If no</strong>, say <code>203.0.113.10</code>, the laptop sends the packet to its <strong>default gateway</strong>, the router on its subnet, typically <code>192.168.1.1</code>. Note what goes where: the frame is addressed to the router&#39;s MAC address, while the IP header still names <code>203.0.113.10</code> as the destination. The router is the next hop, not the destination.</p>
+<p>A machine normally learns its address, prefix length, gateway and DNS server automatically when it joins, using <strong>DHCP</strong> (the Dynamic Host Configuration Protocol). That is why joining a café&#39;s Wi-Fi needs no typing.</p>
+<h2 id="routers-and-routing">Routers and routing</h2>
+<p>A <strong>router</strong> is a machine with interfaces on two or more networks that passes packets between them. For each packet it looks at the destination IP address, consults its <strong>routing table</strong>, and sends the packet out towards the <strong>next hop</strong>. Then it forgets about it.</p>
+<p>A routing table is a list of blocks, each with where to send matching packets:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Destination</th>
+<th>Next hop</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>10.20.0.0/16</code></td>
+<td>router A</td>
+</tr>
+<tr>
+<td><code>10.20.30.0/24</code></td>
+<td>router B</td>
+</tr>
+<tr>
+<td><code>0.0.0.0/0</code></td>
+<td>the internet provider</td>
+</tr>
+</tbody></table></div>
+<p>A packet for <code>10.20.30.9</code> matches all three lines. Routers use the <strong>longest prefix match</strong>: the most specific block wins, so it goes to router B. <code>0.0.0.0/0</code> matches everything and so wins only when nothing else does. It is called the <strong>default route</strong>.</p>
+<p>Here is that rule as a program, <code>route.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import ipaddress
+
+TABLE = [
+    (&quot;10.20.0.0/16&quot;, &quot;router A&quot;),
+    (&quot;10.20.30.0/24&quot;, &quot;router B&quot;),
+    (&quot;0.0.0.0/0&quot;, &quot;internet provider&quot;),
+]
+
+def next_hop(destination):
+    address = ipaddress.ip_address(destination)
+    matches = [(ipaddress.ip_network(block), hop)
+               for block, hop in TABLE
+               if address in ipaddress.ip_network(block)]
+    network, hop = max(matches, key=lambda m: m[0].prefixlen)
+    return f&quot;{hop:18} (rule {network}, {len(matches)} matched)&quot;
+
+for destination in (&quot;10.20.30.9&quot;, &quot;10.20.99.1&quot;, &quot;192.0.2.44&quot;):
+    print(f&quot;{destination:11} -&gt; {next_hop(destination)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>10.20.30.9  -&gt; router B           (rule 10.20.30.0/24, 3 matched)
+10.20.99.1  -&gt; router A           (rule 10.20.0.0/16, 2 matched)
+192.0.2.44  -&gt; internet provider  (rule 0.0.0.0/0, 1 matched)</code></pre></figure>
+<p>Real routers do this in special hardware, because their tables are very large, but the rule is the same.</p>
+<h3 id="who-fills-the-tables">Who fills the tables?</h3>
+<p>Inside one organisation, routers can be configured by hand or can tell each other what they reach. Between organisations, the internet is made of large independently run networks called <strong>autonomous systems</strong> (an internet provider, a cloud company, a university). They announce to their neighbours which blocks they can deliver to, using <strong>BGP</strong>, the Border Gateway Protocol (RFC 4271). Each decides which announcements to believe and prefer, based as much on business agreements as on distance.</p>
+<p>So there is no central map, and no guarantee that the way there and the way back are the same. It also means a mistake in an announcement can make a healthy service unreachable. The DNS chapter shows a famous case.</p>
+<h3 id="the-hop-limit">The hop limit</h3>
+<p>If two routers each believe the other is closer to a destination, a packet could circle for ever. To prevent that, every IP header carries a number, called <strong>TTL</strong> (&quot;time to live&quot;) in IPv4 and <strong>hop limit</strong> in IPv6. Each router subtracts one, and the router that brings it to zero throws the packet away and sends a short error message back to the source. Those error and control messages are a protocol called <strong>ICMP</strong>.</p>
+<p>The <code>traceroute</code> command (<code>tracert</code> on Windows) uses this cleverly. It sends a packet with TTL 1, then 2, then 3, and each router in turn reports back, listing the path. Try it from your own machine. Some routers do not reply, which appears as <code>*</code> and is not by itself a fault.</p>
+<p>(DNS also has something called TTL. It is a time in seconds and unrelated to this one.)</p>
+<h2 id="nat-one-address-many-machines">NAT: one address, many machines</h2>
+<p>Your home may have a dozen devices but your provider gives you one public IPv4 address. How do they all use it, when a private address cannot appear on the internet?</p>
+<p>The router performs <strong>NAT</strong>, Network Address Translation. As a packet leaves, it replaces the private source address with its own public one. It usually replaces the source port too, so that two devices cannot collide, and writes the pair down in a <strong>translation table</strong>. When a reply arrives for that port, it looks up the table, puts the private address and port back, and forwards it inside. (Strictly this is NAPT, translating ports as well, which is what people almost always mean by NAT.)</p>
+<ol>
+<li>The laptop sends a packet from its private address and a port it chose, 50000.</li>
+<li>The router rewrites the source to its public address and port 61000, and records the pair.</li>
+<li>The server sees a request from <code>198.51.100.7:61000</code>. It never learns the private address.</li>
+<li>The server replies to what it saw.</li>
+<li>The router finds 61000 in its table and restores the private destination.</li>
+</ol>
+<p>This <code>nat.py</code> models that table:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>class Nat:
+    def __init__(self, public_ip):
+        self.public_ip = public_ip
+        self.next_port = 61000
+        self.out = {}   # (private, server) -&gt; public port
+        self.back = {}  # (public port, server) -&gt; private
+
+    def outbound(self, private, server):
+        if (private, server) not in self.out:
+            self.out[private, server] = self.next_port
+            self.back[self.next_port, server] = private
+            self.next_port += 1
+        return f&quot;{self.public_ip}:{self.out[private, server]}&quot;
+
+    def inbound(self, server, public_port):
+        key = (public_port, server)
+        return self.back.get(key, &quot;dropped: no entry&quot;)
+
+nat = Nat(&quot;198.51.100.7&quot;)
+web = &quot;203.0.113.10:443&quot;
+
+# Two devices happen to choose the same source port.
+print(&quot;laptop leaves as&quot;, nat.outbound(&quot;192.168.1.23:50000&quot;, web))
+print(&quot;phone leaves as &quot;, nat.outbound(&quot;192.168.1.31:50000&quot;, web))
+print(&quot;reply to 61000 -&gt;&quot;, nat.inbound(web, 61000))
+print(&quot;reply to 61001 -&gt;&quot;, nat.inbound(web, 61001))
+print(&quot;a stranger     -&gt;&quot;, nat.inbound(&quot;192.0.2.99:5555&quot;, 61000))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>laptop leaves as 198.51.100.7:61000
+phone leaves as  198.51.100.7:61001
+reply to 61000 -&gt; 192.168.1.23:50000
+reply to 61001 -&gt; 192.168.1.31:50000
+a stranger     -&gt; dropped: no entry</code></pre></figure>
+<p>This model is one kind of NAT, the strict kind, which only lets in the server you contacted. Real devices differ in how they assign ports and whom they let back in (RFC 4787 names the behaviours).</p>
+<h3 id="what-nat-breaks">What NAT breaks</h3>
+<p><strong>Connections can only start from inside.</strong> Until an inside machine sends something, there is no table entry, so a packet from outside has nowhere to go. To run a server at home you must add a fixed entry by hand, called <strong>port forwarding</strong>. This is also why two people on a video call often cannot send to each other directly, and use a relay server that both can call out to.</p>
+<p><strong>Entries expire.</strong> A NAT cannot keep every entry for ever, so it forgets quiet ones. If your connection sits idle longer than that, the next packet finds no entry. The standards ask NATs to keep an established TCP connection for at least 2 hours 4 minutes (RFC 5382) and a UDP mapping for at least 2 minutes (RFC 4787), but many real devices are less patient. An AWS NAT gateway, for instance, drops a TCP connection idle for <a href="https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html">350 seconds</a>. The symptom is a long-idle database connection that fails on first use.</p>
+<p><strong>Entries run out.</strong> Each public address has about 65,000 ports, and the NAT needs a distinct one for each simultaneous connection to the same destination. An AWS NAT gateway supports <a href="https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html">up to 55,000 simultaneous connections to each unique destination</a> per public address. A fleet of servers that all open fresh connections to one external API can hit that limit. Reusing connections is the usual cure, and it has <a href="../connections-timeouts/">its own chapter</a>.</p>
+<p><strong>The server sees the NAT&#39;s address.</strong> Thousands of users may share one address, so &quot;block this IP&quot; or &quot;ten requests per IP&quot; can punish many innocent people.</p>
+<p>NAT is often thought of as security. It does block unrequested inbound packets as a side effect, but a firewall states that intention openly, and you should not rely on the side effect.</p>
+<h2 id="ports">Ports</h2>
+<p>An IP address gets a packet to a machine. That machine may be running a web server, a database and an SSH server. A <strong>port</strong> is a 16-bit number, 0 to 65535, in the transport header, that says which of them the data is for. TCP and UDP each have their own set of ports.</p>
+<p>The number space is divided into three ranges by convention (RFC 6335):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Name</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0 to 1023</td>
+<td>System (well-known) ports</td>
+<td>Standard services. On Unix-like systems, listening here normally needs extra privilege</td>
+</tr>
+<tr>
+<td>1024 to 49151</td>
+<td>User (registered) ports</td>
+<td>Applications that registered a number, and most of your own</td>
+</tr>
+<tr>
+<td>49152 to 65535</td>
+<td>Dynamic ports</td>
+<td>Never assigned to a service</td>
+</tr>
+</tbody></table></div>
+<p>Some you will meet constantly: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 5432 PostgreSQL, 6379 Redis. They are conventions, not laws. A web server can listen on 8001, as yours did.</p>
+<p>The server&#39;s port must be known in advance. The client&#39;s does not matter to anyone, so the operating system picks a free one for each new connection, called an <strong>ephemeral port</strong>. The range it picks from depends on the system. On Linux the default is <a href="https://docs.kernel.org/networking/ip-sysctl.html">32768 to 60999</a>, which is not quite the range in the table.</p>
+<h2 id="sockets">Sockets</h2>
+<p>A program does not build packets. It asks the operating system for a <strong>socket</strong>, which is the program&#39;s handle on one end of a network conversation, and reads and writes through it much as with a file.</p>
+<p>A server does three things with a socket:</p>
+<ol>
+<li><strong>bind</strong> it to an address and port: &quot;traffic for this address and port is mine&quot;.</li>
+<li><strong>listen</strong> on it: &quot;I will accept callers&quot;.</li>
+<li><strong>accept</strong> callers one at a time. Each accept returns a <em>new</em> socket for that one caller, while the first keeps listening.</li>
+</ol>
+<p>A client just <strong>connects</strong>, naming the server&#39;s address and port.</p>
+<p>A TCP connection is identified by five values together, the <strong>five-tuple</strong>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>(protocol, source address, source port, destination address,
+ destination port)</code></pre></figure>
+<p>This is why one server port can hold thousands of connections. They all share the destination address and port 443, and differ in the source address or source port. The server does not need a port per client.</p>
+<p>See it on your own machine. <code>ends.py</code> runs both ends in one program, over TCP, the subject of the next chapter:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+
+listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+listener.bind((&quot;127.0.0.1&quot;, 0))        # 0: any free port
+listener.listen()
+server = listener.getsockname()
+print(&quot;listening on      &quot;, server)
+
+for name in (&quot;first&quot;, &quot;second&quot;):
+    client = socket.create_connection(server)
+    conn, peer = listener.accept()
+    print(f&quot;{name:6} client end &quot;, client.getsockname())
+    print(f&quot;       server sees&quot;, peer, &quot;-&gt; local&quot;, conn.getsockname())
+
+other = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+try:
+    other.bind(server)
+except OSError as error:
+    print(&quot;second bind failed:&quot;, type(error).__name__)</code></pre></figure>
+<p>One run printed this. Your port numbers will differ:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>listening on       ('127.0.0.1', 54920)
+first  client end  ('127.0.0.1', 54921)
+       server sees ('127.0.0.1', 54921) -&gt; local ('127.0.0.1', 54920)
+second client end  ('127.0.0.1', 54922)
+       server sees ('127.0.0.1', 54922) -&gt; local ('127.0.0.1', 54920)
+second bind failed: OSError</code></pre></figure>
+<p>Three things to read from it:</p>
+<ul>
+<li>What the server calls the peer is exactly the client&#39;s own address and port. With a NAT in between, it would not be.</li>
+<li>Both accepted connections have the same local port as the listener. Only the client&#39;s port tells them apart.</li>
+<li>A second socket cannot bind the same address and port. That is the &quot;address already in use&quot; error you get when an old copy of your server is still running. The wording of the message differs between operating systems.</li>
+</ul>
+<h3 id="which-address-to-listen-on">Which address to listen on</h3>
+<p>The address you pass to <code>bind</code> decides who can reach you:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Bind to</th>
+<th>Who can connect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>127.0.0.1</code></td>
+<td>Only programs on the same machine</td>
+</tr>
+<tr>
+<td>A specific address, such as <code>10.0.1.5</code></td>
+<td>Whoever can reach that interface&#39;s address</td>
+</tr>
+<tr>
+<td><code>0.0.0.0</code> (or <code>::</code> for IPv6)</td>
+<td>Anyone who can reach any interface</td>
+</tr>
+</tbody></table></div>
+<p><code>127.0.0.1</code> is <strong>loopback</strong>. The whole block <code>127.0.0.0/8</code> (and <code>::1</code> in IPv6) means &quot;this same machine&quot;. Packets sent there never reach a network card. The name <code>localhost</code> usually stands for it, and may mean <code>127.0.0.1</code> or <code>::1</code>, so a server listening on one and a client trying the other can fail to meet.</p>
+<p>Loopback causes a classic surprise with containers. A container has its own network, so its <code>127.0.0.1</code> is the container itself. A server inside it that binds to loopback cannot be reached from outside, and code inside it that connects to <code>localhost</code> to find a database will not find one running on the host.</p>
+<h2 id="mtu-the-largest-packet">MTU: the largest packet</h2>
+<p>Each link has a <strong>maximum transmission unit</strong> (MTU): the largest IP packet it can carry in one frame. On ordinary Ethernet it is 1,500 bytes. Subtract 20 bytes of IPv4 header and 20 of TCP header, and 1,460 bytes remain for your data in each packet. So a 1 MiB file (1,048,576 bytes) needs at least 719 packets.</p>
+<p>A route crosses many links, and the smallest MTU among them is the <strong>path MTU</strong>. Tunnels, such as VPNs, wrap each packet in another one, which uses up some of the 1,500 bytes and lowers it.</p>
+<p>What happens to a packet that is too big? IPv4 routers may cut it into <strong>fragments</strong> to be reassembled at the destination, unless the packet says &quot;do not fragment&quot;. IPv6 routers never fragment. Fragments are fragile, since losing one loses the whole packet, so modern systems instead set &quot;do not fragment&quot; and discover the path MTU: a router that cannot forward a packet drops it and sends back an ICMP message saying how big it may be (RFC 1191 and RFC 8201). The sender then uses smaller packets.</p>
+<p>Now suppose a firewall on the way blocks all ICMP. The big packet is dropped, and the message that would explain why is dropped too. The sender keeps resending the same oversized packet. The symptom is strange and worth memorising: <strong>small requests work, large ones hang</strong>. You can connect and log in, and then a big query or file upload freezes.</p>
+<p>Every IPv6 link must carry at least 1,280 bytes (RFC 8200), so a sender that stays at or below that need not discover anything.</p>
+<h2 id="firewalls">Firewalls</h2>
+<p>A <strong>firewall</strong> decides which packets to let through, using rules about source and destination addresses, ports and protocol. There is usually one in the operating system, and others in the network. Cloud providers offer them as <strong>security groups</strong> and similar.</p>
+<p>A typical rule set for a database server says: allow TCP port 5432 from <code>10.0.1.0/24</code>, the application subnet, and refuse everything else. Most firewalls are <strong>stateful</strong>: they remember connections that were allowed to start, and let the replies back without a separate rule.</p>
+<p>A firewall can refuse in two ways, and they look different to the caller:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>The firewall</th>
+<th>The client experiences</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Rejects</strong>: answers &quot;no&quot;</td>
+<td>An immediate error, such as &quot;connection refused&quot; or &quot;unreachable&quot;</td>
+</tr>
+<tr>
+<td><strong>Drops</strong>: says nothing</td>
+<td>Silence, then a timeout after many seconds</td>
+</tr>
+</tbody></table></div>
+<p>Dropping is the common default, because it tells a scanner nothing. It also tells <em>you</em> nothing, and you are back to the lost message of <a href="../what-is-system-design/">the first chapter</a>. &quot;Refused&quot; at once usually means you reached the machine and nothing is listening there. A hang usually means something is discarding packets: a firewall, a missing route, or a machine that is off.</p>
+<h2 id="the-whole-journey">The whole journey</h2>
+<p>Now put it together. A laptop at <code>192.168.1.23</code> on home Wi-Fi sends a request to a web server at <code>203.0.113.10</code>, port 443.</p>
+<ol>
+<li><strong>The laptop</strong> builds the packet: from <code>192.168.1.23</code>, port 50000, to <code>203.0.113.10</code>, port 443. The destination is not on <code>192.168.1.0/24</code>, so it asks ARP for the router&#39;s MAC address (if it does not already know it) and sends the frame there.</li>
+<li><strong>The home router</strong> removes the frame, subtracts 1 from the TTL, rewrites the source to <code>198.51.100.7:61000</code>, records that in its NAT table, and sends the packet to the provider.</li>
+<li><strong>Each router</strong> on the way removes the frame it received, finds the longest matching prefix, subtracts 1 from the TTL and builds a new frame for the next link. None of them keeps anything about your conversation.</li>
+<li><strong>The firewall</strong> at the data centre sees TCP to port 443, which is allowed, and notes the connection.</li>
+<li><strong>The server&#39;s</strong> operating system sees its own address, reads the destination port, and hands the data to the socket of the program listening on 443.</li>
+</ol>
+<p>The reply is addressed to <code>198.51.100.7:61000</code>, travels by whatever route the routers choose, and is turned back into <code>192.168.1.23:50000</code> by the home router.</p>
+<p>What changed on the way, and what did not:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Laptop to router</th>
+<th>On the internet</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Frame&#39;s MAC addresses</td>
+<td>laptop → router</td>
+<td>new on every link</td>
+<td>Only the next hop</td>
+</tr>
+<tr>
+<td>Source IP and port</td>
+<td><code>192.168.1.23:50000</code></td>
+<td><code>198.51.100.7:61000</code></td>
+<td>Changed by NAT</td>
+</tr>
+<tr>
+<td>Destination IP and port</td>
+<td><code>203.0.113.10:443</code></td>
+<td>unchanged</td>
+<td>The real destination</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>64 (a common start)</td>
+<td>one less per router</td>
+<td>Stops loops</td>
+</tr>
+<tr>
+<td>Your data</td>
+<td>the request</td>
+<td>unchanged</td>
+<td>What you meant to send</td>
+</tr>
+</tbody></table></div>
+<p>That is how a message from one machine reaches another. Every step is a small local decision, and nothing along the way promises that the packet arrives.</p>
+<h2 id="when-it-does-not-work">When it does not work</h2>
+<p>&quot;I cannot connect&quot; is one of the most common problems in running systems. Work up the layers instead of guessing.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How to check</th>
+<th>If the answer is no</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Do I have an address and a gateway?</td>
+<td><code>ip addr</code>, <code>ip route</code> (Windows: <code>ipconfig</code>)</td>
+<td>Fix the local network</td>
+</tr>
+<tr>
+<td>Does the name give the right address?</td>
+<td><code>nslookup</code> or <code>dig</code></td>
+<td>A <a href="../dns/">DNS</a> problem</td>
+</tr>
+<tr>
+<td>Is there a route to it?</td>
+<td><code>traceroute</code> / <code>tracert</code></td>
+<td>Routing, VPN or cloud route tables</td>
+</tr>
+<tr>
+<td>Is the port open?</td>
+<td><code>nc -vz host port</code> (Windows: <code>Test-NetConnection</code>)</td>
+<td>Refused: nothing listening. Hang: firewall or route</td>
+</tr>
+<tr>
+<td>Is the server listening, and on which address?</td>
+<td><code>ss -ltnp</code> on the server (Windows: <code>netstat -ano</code>)</td>
+<td>Start it, or stop binding to loopback</td>
+</tr>
+<tr>
+<td>Do small requests work but large ones hang?</td>
+<td>try both</td>
+<td>Suspect MTU</td>
+</tr>
+</tbody></table></div>
+<p><code>ping</code> asks a machine to echo a message using ICMP. A reply shows the address is reachable. No reply proves little, since many machines and firewalls ignore ping while serving requests happily.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<h3 id="nat-and-private-addresses-or-public-addresses-everywhere">NAT and private addresses, or public addresses everywhere</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Private addresses with NAT</th>
+<th>Public addresses (usual with IPv6)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Addresses needed</td>
+<td>Very few public ones</td>
+<td>One per machine</td>
+</tr>
+<tr>
+<td>Inbound connections</td>
+<td>Impossible without extra setup</td>
+<td>Possible, so the firewall must be right</td>
+</tr>
+<tr>
+<td>Direct machine to machine</td>
+<td>Hard</td>
+<td>Simple</td>
+</tr>
+<tr>
+<td>Extra part to run</td>
+<td>The NAT, with its table, limits and timeouts</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Seeing who called</td>
+<td>Lost behind the shared address</td>
+<td>Kept</td>
+</tr>
+</tbody></table></div>
+<p>For servers that only need to call out, private addresses with a NAT gateway are a sound and common choice. Only what must be reached from outside, usually a load balancer, gets a public address.</p>
+<h3 id="one-large-network-or-several-subnets">One large network, or several subnets</h3>
+<p>One big flat network is easy: everything can reach everything. That is also the weakness, because a single compromised machine can reach your database. Splitting into subnets (public entry, application, data) lets firewall rules say who may talk to whom, at the price of more rules to keep correct and more places for a connection to fail.</p>
+<p>Choose block sizes with room to grow. Growing a subnet later is painful, and two networks that both picked <code>10.0.0.0/16</code> cannot easily be joined, since no router can tell which <code>10.0.1.5</code> you mean.</p>
+<h3 id="ipv4-or-ipv6">IPv4 or IPv6</h3>
+<p>IPv6 removes address scarcity and most need for NAT. It also means running two sets of addresses, firewall rules and tests during the long transition. For an internal system on a private network, IPv4 is often enough. For anything public, support both if your provider makes it easy: some clients, particularly on mobile networks, reach you over IPv6 natively.</p>
+<h2 id="worked-example-an-address-plan">Worked example: an address plan</h2>
+<p>A small company is setting up a cloud network. It expects at most 200 application servers, 20 database servers and a few load balancers, in two separate data centres (the cloud calls them availability zones), so that one can fail. Which blocks should it use?</p>
+<p><strong>Pick the whole network.</strong> A <code>/16</code> from the private ranges gives 65,536 addresses. Avoid <code>10.0.0.0/16</code> and <code>192.168.0.0/16</code>, which many others pick, since the company may one day need to join this network to an office or a partner. Say <code>10.42.0.0/16</code>.</p>
+<p><strong>Count what each subnet needs.</strong> There are three roles, each in two zones: six subnets. Application servers split between zones would be 100 each. But if one zone fails, the other must hold all 200. So size each application subnet for at least 200, plus room to replace servers during a release, when old and new run together: say 400. The smallest block that fits is a <code>/23</code>, with 512 addresses (507 after AWS&#39;s five). A <code>/24</code> would hold only 251.</p>
+<p><strong>Do not be stingy.</strong> Private addresses cost nothing. A <code>/22</code> per application subnet (1,019 usable) costs no more than a <code>/23</code>, and saves a painful move later.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Subnet</th>
+<th>Zone A</th>
+<th>Zone B</th>
+<th>Usable in each</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Public (load balancers)</td>
+<td><code>10.42.0.0/24</code></td>
+<td><code>10.42.1.0/24</code></td>
+<td>251</td>
+</tr>
+<tr>
+<td>Application</td>
+<td><code>10.42.4.0/22</code></td>
+<td><code>10.42.8.0/22</code></td>
+<td>1,019</td>
+</tr>
+<tr>
+<td>Data</td>
+<td><code>10.42.12.0/24</code></td>
+<td><code>10.42.13.0/24</code></td>
+<td>251</td>
+</tr>
+</tbody></table></div>
+<p>Note why the application blocks start at 4 and 8 and not at 2: a <code>/22</code> must begin at a multiple of 4 in the third number, just as a <code>/24</code> must end its prefix on a dot.</p>
+<p><strong>Then say who may talk to whom.</strong> Internet to public subnets on 443. Public to application on the application&#39;s port. Application to data on 5432. Nothing else. Application servers reach the internet through a NAT gateway, one per zone, so that losing a zone does not cut off the other.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Cloud networks are these ideas in software.</strong> A VPC is a CIDR block you choose, cut into subnets, each with a route table matched by longest prefix, with security groups as stateful firewalls and a managed NAT gateway for outbound traffic. When a new service cannot reach an old one, the answer is usually in one of those four.</p>
+<p><strong>Load balancers take the public address.</strong> Users connect to one address, and the balancer passes the traffic to servers on private ones. Because the balancer makes its own connection to the server (or rewrites the packet), the server may see the balancer&#39;s address instead of the user&#39;s. For HTTP the original is usually passed along in a header. <a href="../proxies-load-balancers/">Reverse Proxies and Load Balancers</a> covers this.</p>
+<p><strong>Containers and orchestrators add more layers of the same thing.</strong> Each container has its own loopback, address and ports, on a virtual network on the host. &quot;Publishing&quot; a container&#39;s port is port forwarding under another name.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Binding to <code>127.0.0.1</code> and wondering why nobody can connect.</strong> It works on your laptop because your browser is on the same machine.</p>
+<p><strong>Binding to <code>0.0.0.0</code> without thinking.</strong> It is the fix for the first mistake and also exposes the service on every interface, including a public one. Databases left open this way are found by scanners. Choose the address, and keep a firewall.</p>
+<p><strong>Hard-coding an IP address.</strong> Addresses change when machines are replaced. Use a name (<a href="../dns/">DNS</a>).</p>
+<p><strong>Assuming one IP address is one user.</strong> NAT puts whole offices and mobile networks behind a few addresses.</p>
+<p><strong>Picking overlapping private ranges.</strong> Two networks that both use <code>10.0.0.0/16</code> cannot be connected without renumbering or awkward translation.</p>
+<p><strong>Keeping idle connections and trusting them.</strong> A NAT or firewall may have forgotten them.</p>
+<p><strong>Blocking all ICMP &quot;for security&quot;.</strong> It breaks path MTU discovery and produces hangs that are very hard to trace.</p>
+<h2 id="exercises">Exercises</h2>
+<p>Try each before opening the solution.</p>
+<h3 id="1-read-a-block">1. Read a block</h3>
+<p>For <code>172.20.16.0/20</code>: how many addresses, and what are the first and last? Is <code>172.20.32.5</code> inside it? Is it a private address?</p>
+<details><summary>Solution</summary><p>20 bits are fixed, so 12 are free: 2¹² = 4,096 addresses, which is 16 runs of 256. The third number runs from 16 to 31: <code>172.20.16.0</code> to <code>172.20.31.255</code>.</p>
+<p><code>172.20.32.5</code> is <strong>outside</strong>, just past the end. It is private all the same, because all of <code>172.16.0.0</code> to <code>172.31.255.255</code> is.</p>
+</details><h3 id="2-choose-the-route">2. Choose the route</h3>
+<p>Using the routing table in <code>route.py</code>, plus a new rule <code>10.20.30.128/25</code> to router C, where does each go: <code>10.20.30.200</code>, <code>10.20.30.100</code>, <code>10.21.0.1</code>?</p>
+<details><summary>Solution</summary><p>The <code>/25</code> covers <code>10.20.30.128</code> to <code>10.20.30.255</code>.</p>
+<ul>
+<li><code>10.20.30.200</code> is in the <code>/25</code>, the <code>/24</code>, the <code>/16</code> and the default. The longest is the <code>/25</code>: <strong>router C</strong>.</li>
+<li><code>10.20.30.100</code> is below 128, so the <code>/25</code> does not match. <strong>Router B</strong>.</li>
+<li><code>10.21.0.1</code> is not in <code>10.20.0.0/16</code>, so only the default matches: <strong>the internet provider</strong>.</li>
+</ul>
+<p>Add the line to <code>TABLE</code> and run the program to confirm.</p>
+</details><h3 id="3-refused-or-silent">3. Refused or silent?</h3>
+<p>From your machine, predict and then time: (a) connecting to a port on <code>127.0.0.1</code> where nothing listens, (b) connecting to <code>192.0.2.1</code>, a documentation address that should not exist anywhere. Use <code>socket.create_connection(..., timeout=3)</code>.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket, time
+
+for address in ((&quot;127.0.0.1&quot;, 9), (&quot;192.0.2.1&quot;, 80)):
+    start = time.perf_counter()
+    try:
+        socket.create_connection(address, timeout=3).close()
+        outcome = &quot;connected&quot;
+    except OSError as error:
+        outcome = type(error).__name__
+    seconds = time.perf_counter() - start
+    print(f&quot;{address[0]:10} {outcome:24} {seconds:.1f} s&quot;)</code></pre></figure>
+<p>On Linux and macOS, (a) usually fails immediately with <code>ConnectionRefusedError</code>: the machine answered &quot;nothing here&quot;. On Windows it also ends refused, but typically after about two seconds, because Windows retries first. (b) usually ends in <code>TimeoutError</code> after 3 seconds, because nothing answers at all, though some networks reply &quot;unreachable&quot; at once, giving an <code>OSError</code> immediately. That the result depends on the system and the network is part of the lesson.</p>
+</details><h3 id="4-trace-a-reply">4. Trace a reply</h3>
+<p>In the NAT diagram, the server&#39;s reply arrives at the router 10 minutes later, after the router has removed the entry. What happens? What could the laptop&#39;s program do to avoid it?</p>
+<details><summary>Solution</summary><p>The router finds no entry for port 61000, so it cannot know which inside machine is meant. It drops the packet, or answers with a reset. Neither the laptop nor the server is told why.</p>
+<p>The program can send something small now and then to keep the entry alive (<strong>keepalives</strong>), at an interval shorter than the NAT&#39;s limit. It can also close idle connections before the NAT does and open new ones when needed. And it should use timeouts, because an entry can disappear anyway, for example when the router restarts.</p>
+</details><h3 id="5-size-a-network">5. Size a network</h3>
+<p>A company plans one subnet for up to 90 machines, one for up to 600, and one for up to 10, in a cloud that reserves 5 addresses per subnet. Give the smallest prefix for each, then place all three inside <code>10.9.0.0/16</code> without overlap.</p>
+<details><summary>Solution</summary><ul>
+<li>90 + 5 = 95 addresses. <code>/25</code> has 128. (<code>/26</code> has 64, too few.)</li>
+<li>600 + 5 = 605. <code>/22</code> has 1,024. (<code>/23</code> has 512.)</li>
+<li>10 + 5 = 15. <code>/28</code> has 16.</li>
+</ul>
+<p>Place the biggest first, so each starts on a boundary of its own size: <code>10.9.0.0/22</code> (to <code>10.9.3.255</code>), then <code>10.9.4.0/25</code> (to <code>10.9.4.127</code>), then <code>10.9.4.128/28</code> (to <code>10.9.4.143</code>).</p>
+<p>These are exact fits with little room to grow. In practice you would go one size up, since private addresses are free.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Data travels in <strong>packets</strong>. Each link and router handles them one at a time, and may drop them. Delivery is best effort.</li>
+<li><strong>Layers</strong> stack headers: link (one hop), internet (machine to machine), transport (program to program), application.</li>
+<li>An <strong>IP address</strong> names an interface. <strong>IPv4</strong> is 32 bits and scarce, <strong>IPv6</strong> is 128 bits. <strong>CIDR</strong> <code>/n</code> fixes the first n bits.</li>
+<li>On your own subnet you deliver directly. Otherwise you send to a <strong>router</strong>, which picks the longest matching prefix and passes it one hop on.</li>
+<li><strong>Private</strong> ranges are not routed publicly. <strong>NAT</strong> shares a public address by rewriting addresses and ports and remembering them in a table that fills up and expires.</li>
+<li>A <strong>port</strong> picks the program, a <strong>socket</strong> is the program&#39;s end, and the five-tuple identifies a connection. The address you bind decides who can reach you.</li>
+<li><strong>MTU</strong> limits packet size. <strong>Firewalls</strong> reject loudly or drop silently.</li>
+</ul>
+<p>You now know how a packet finds the right program on the right machine, and also that it may never get there, may arrive twice, or may arrive after the one sent behind it. Programs cannot be written comfortably on top of that. The next chapter, <a href="../tcp-udp/">TCP and UDP</a>, shows the two answers: repair all of it, or repair almost none of it.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain what a packet is and why data is split into them</li><li>I can name the four layers and say what each header is for</li><li>I can work out the range and size of a CIDR block such as a /22 without a tool</li><li>I can follow a packet from a laptop to a server, saying what changes at each hop</li><li>I can explain what NAT does, and three things it breaks</li><li>I can say why many connections can share one server port</li><li>I can explain the difference between listening on 127.0.0.1, on one address and on 0.0.0.0</li><li>I can tell what &quot;refused&quot;, a hang, and &quot;large requests only hang&quot; each suggest</li><li>I ran addresses.py, route.py, nat.py and ends.py and predicted the output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-the-post">Start with the post</a></li><li><a href="#why-packets-at-all">Why packets at all?</a></li><li><a href="#the-layers">The layers</a></li><li><a href="#ip-addresses">IP addresses</a></li><li><a href="#subnets-and-cidr">Subnets and CIDR</a></li><li><a href="#private-networks">Private networks</a></li><li><a href="#getting-across-one-network">Getting across one network</a></li><li><a href="#routers-and-routing">Routers and routing</a></li><li><a href="#nat-one-address-many-machines">NAT: one address, many machines</a></li><li><a href="#ports">Ports</a></li><li><a href="#sockets">Sockets</a></li><li><a href="#mtu-the-largest-packet">MTU: the largest packet</a></li><li><a href="#firewalls">Firewalls</a></li><li><a href="#the-whole-journey">The whole journey</a></li><li><a href="#when-it-does-not-work">When it does not work</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#worked-example-an-address-plan">Worked example: an address plan</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

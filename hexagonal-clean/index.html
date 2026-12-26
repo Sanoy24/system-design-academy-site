@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexagonal and Clean Architecture · System Design Academy</title>
+<meta name="description" content="Hexagonal architecture, Clean architecture, dependency inversion. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Hexagonal and Clean Architecture">
+<meta property="og:description" content="Hexagonal architecture, Clean architecture, dependency inversion. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/hexagonal-clean/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/hexagonal-clean/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Hexagonal and Clean Architecture","learningResourceType":"Chapter","teaches":["Hexagonal architecture","Clean architecture","dependency inversion"],"url":"https://sanoy24.github.io/system-design-academy-site/hexagonal-clean/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="hexagonal-clean"><article class="page"><header class="ch-head"><p class="ch-part">Part 7: Architecture and Service Design</p><h1><span class="num">7.2</span> Hexagonal and Clean Architecture</h1><p class="ch-meta"><span>Builds on <a href="../monoliths-modularity/">Monoliths and Modular Monoliths</a></span></p></header>
+<div class="prose"><p>The orders module of the shop has a clean public interface. Nobody outside reaches into it. Inside it, though, one function reads the web request, runs SQL, checks that the customer has no unpaid order, and calls the card provider.</p>
+<p>A developer wants to test one rule: &quot;a customer with an unpaid order cannot place another&quot;. To test it, they need a web server, a database with the right tables and data, and a test account at the card provider. The test takes seconds, fails when the provider is slow, and so nobody writes it.</p>
+<p>The rule itself is one <code>if</code> statement. How do you arrange a module so that the rule can be run, read and changed without any of those three?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain dependency inversion and how it differs from dependency injection.</li>
+<li>Separate a module into a core, ports, and driving and driven adapters.</li>
+<li>State the dependency rule of Clean Architecture and place code in its circles.</li>
+<li>Write a use case that controls transactions without naming a database.</li>
+<li>Test one set of promises against both a fake and a real adapter.</li>
+<li>Keep money and data consistent when a process dies between two ports.</li>
+<li>Say when this structure is not worth its cost.</li>
+</ul>
+<p>You need <a href="../monoliths-modularity/">Monoliths and Modular Monoliths</a>, which gave each module of the shop an <code>api</code> file and a rule about who may import what. <a href="../transactions/">Transactions</a> helps with the second half.</p>
+<h2 id="a-job-description">A job description</h2>
+<p>A bakery needs deliveries. It can write &quot;Ahmed will drive his blue van to the shops&quot;, or it can write &quot;we need someone who can take 40 trays to an address before 7 a.m.&quot;. With the first, a broken van or a holiday means rewriting the plan. With the second, any driver, a courier firm or a cargo bicycle can do the job, and a new one can be tried without touching the baking schedule.</p>
+<p>Notice who writes the description: the bakery, in its own words, about what it needs. The courier firm does not dictate it.</p>
+<p>The comparison is weak in one way. A human replacement notices what the description forgot, such as that the trays must stay level. A program does exactly and only what the code does. Much of this chapter is about what a written description leaves out.</p>
+<h2 id="the-problem-in-the-direction-of-the-arrows">The problem in the direction of the arrows</h2>
+<p>Here is the shape of the function from the opening.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>def place_order(request):
+    body = json.loads(request.body)              # web framework
+    db = psycopg.connect(DSN)                    # database driver
+    if db.execute(OPEN_ORDERS_SQL, ...).fetchone():
+        return Response(409)                     # the actual rule
+    cardco.Client(API_KEY).charge(...)           # provider library
+    db.execute(INSERT_ORDER_SQL, ...)</code></pre></figure>
+<p>The code that matters most to the business, the rule, depends on three things that change for reasons that have nothing to do with the business: a new framework version, a new column, a new provider. It also cannot run without them.</p>
+<p>A first step is to move the SQL into a <code>store.py</code> file and the provider calls into a <code>payments.py</code> file. This is tidier, but the order logic still imports <code>store.py</code>, which imports the database driver. Loading the rule still loads the database. The arrow of dependency points the wrong way: from what is important and stable to the detail that changes.</p>
+<h2 id="dependency-inversion">Dependency inversion</h2>
+<p>Robert C. Martin stated the <strong>Dependency Inversion Principle</strong> in <a href="https://cs.utexas.edu/~downing/papers/DIP-1996.pdf">a 1996 article</a> in two parts: &quot;High level modules should not depend upon low level modules. Both should depend upon abstractions.&quot; and &quot;Abstractions should not depend upon details. Details should depend upon abstractions.&quot;</p>
+<p>A <strong>high level</strong> module holds the policy: what the business does. A <strong>low level</strong> module holds a mechanism: how bytes are stored or sent. An <strong>abstraction</strong> here means a description of what can be asked for, without saying who does it: an interface.</p>
+<p>The important part is not the interface itself but <strong>where it lives</strong>. The order logic declares what it needs, in its own words. The database code then imports that declaration&#39;s vocabulary and satisfies it.</p>
+<p>Every arrow in this diagram means &quot;imports, or uses the names of&quot;. It does not show calls.</p>
+<ol>
+<li>Before, the order logic names the store. It cannot be loaded without it.</li>
+<li>After, the store names the types declared beside the order logic. The order logic names no store.</li>
+<li>At run time the call still goes from the order logic to the store. Only the source dependency turned round. That is the inversion.</li>
+</ol>
+<p>This is the full form of &quot;pass the behaviour in&quot; from the <a href="../monoliths-modularity/#dependency-direction-and-cycles">previous chapter</a>. The stock module can accept a function to call and name no other module. Orders can accept &quot;something that reserves stock&quot; and &quot;something that takes payment&quot; in the same way.</p>
+<h3 id="it-is-not-dependency-injection">It is not dependency injection</h3>
+<p>The two names are alike and are often mixed up.</p>
+<p><strong>Dependency injection</strong> is a way of handing an object its collaborators from outside, usually as constructor arguments, so that it does not create them itself. Martin Fowler&#39;s <a href="https://martinfowler.com/articles/injection.html">article that gave it the name</a> compares it with a <strong>service locator</strong>, an object that the code asks for what it needs.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Inversion</th>
+<th>Injection</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Question</td>
+<td>Who depends on whom in the source?</td>
+<td>How does the object get its collaborator?</td>
+</tr>
+<tr>
+<td>Seen in</td>
+<td>Imports and declared types</td>
+<td>Constructor or parameters</td>
+</tr>
+</tbody></table></div>
+<p>You can have either without the other. A service whose constructor takes a <code>SqliteStore</code>, by that name, has injection and no inversion: it still depends on SQLite. A core that declares its own interface and asks a locator for an implementation has inversion and no injection. Used together they work well: inversion decides the interface, injection delivers the object.</p>
+<p>No framework is needed for injection. Passing an argument is injection.</p>
+<h2 id="ports-and-adapters">Ports and adapters</h2>
+<p>Alistair Cockburn described <strong>Hexagonal Architecture</strong>, also called <strong>Ports and Adapters</strong>, in <a href="https://alistair.cockburn.us/hexagonal-architecture/">an article dated 2005</a>. Its stated intent is to &quot;Allow an application to equally be driven by users, programs, automated test or batch scripts, and to be developed and tested in isolation from its eventual run-time devices and databases.&quot;</p>
+<p>The application sits inside. It talks to the outside only through ports. Cockburn writes that &quot;A port identifies a purposeful conversation&quot;: taking orders is one, storing them another. An <strong>adapter</strong> translates between a port and one particular technology. One port can have several adapters.</p>
+<p>There are two sides.</p>
+<ul>
+<li>A <strong>driving</strong> (or primary) actor starts the conversation: a person at a browser, a test, a scheduled job. Its adapter, such as a web handler, calls into the application.</li>
+<li>A <strong>driven</strong> (or secondary) actor is one the application calls, to get an answer or to notify: a database, a card provider. Its adapter implements a port that the application declares.</li>
+</ul>
+<p>These arrows mean &quot;calls at run time&quot;. In the source code, <strong>both</strong> adapters depend on the core, and the core depends on neither. So on the right the source dependency points against the call, and on the left it points the same way.</p>
+<p>The drawing is a hexagon for no deep reason. Cockburn says that &quot;The hexagon is not a hexagon because the number six is important&quot;, but to leave room to draw as many ports and adapters as needed. He also writes that &quot;What exactly a port is and isn&#39;t is largely a matter of taste&quot;, and favours a small number.</p>
+<p>His rule for keeping the sides apart is that &quot;code pertaining to the inside part should not leak into the outside part&quot;. An SQL row, an HTTP status code or a provider&#39;s error class belongs outside. An adapter translates each into the core&#39;s own terms.</p>
+<h2 id="clean-architecture">Clean Architecture</h2>
+<p>In 2012 Martin published <a href="https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html">The Clean Architecture</a>, which draws this and several related designs as concentric circles.</p>
+<p>Each arrow means &quot;may depend on&quot;, and points inward.</p>
+<ol>
+<li><strong>Entities</strong> hold rules that would be true even without this application, such as what an order is and which state changes are legal.</li>
+<li><strong>Use cases</strong> hold what this application does: &quot;place an order&quot; is check, reserve, save, charge.</li>
+<li><strong>Interface adapters</strong> convert between the form that suits the inside and the form that suits a database or the web.</li>
+<li><strong>Frameworks and drivers</strong> are the web server, the database and their libraries.</li>
+</ol>
+<p>The one rule that holds it together is the <strong>Dependency Rule</strong>: &quot;source code dependencies can only point inwards.&quot; The article adds that &quot;Nothing in an inner circle can know anything at all about something in an outer circle.&quot; That includes data formats. A row object from a database library should not travel inwards; simple data in the inner circle&#39;s form should.</p>
+<p>The number of circles is not the point. Martin writes that &quot;There’s no rule that says you must always have just these four.&quot;</p>
+<p>For one module of the shop, a few files are enough.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Circle</th>
+<th>May import</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>rules.py</code></td>
+<td>Entities</td>
+<td>nothing of ours</td>
+</tr>
+<tr>
+<td><code>api.py</code></td>
+<td>Use cases and ports</td>
+<td><code>rules</code></td>
+</tr>
+<tr>
+<td><code>store.py</code>, <code>web.py</code>, <code>fakes.py</code></td>
+<td>Adapters</td>
+<td><code>api</code>, <code>rules</code></td>
+</tr>
+<tr>
+<td><code>main.py</code></td>
+<td>Composition root</td>
+<td>everything</td>
+</tr>
+</tbody></table></div>
+<p><code>api.py</code> stays the module&#39;s public interface, as before. That table is also a set of allowed imports, so the <a href="../monoliths-modularity/#build-it">boundary checker</a> from the last chapter enforces it with a different list.</p>
+<p>Two terms in the table need a definition. A <strong>use case</strong> is one thing an actor wants done, written as a function or a method that carries out the steps. The <strong>composition root</strong> is the one place that creates the concrete adapters and hands them to the core. Mark Seemann <a href="https://blog.ploeh.dk/2011/07/28/CompositionRoot/">describes it</a> as &quot;a (preferably) unique location in an application where modules are composed together&quot;, as close as possible to the entry point.</p>
+<h2 id="transactions-without-naming-the-database">Transactions without naming the database</h2>
+<p>Placing an order reserves stock and saves a row. Both must happen or neither. But the core may not say <code>BEGIN</code>.</p>
+<p>The usual answer is one more port, often called a <strong>unit of work</strong>: a block inside which all changes happen or none do.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>with self.unit_of_work() as tx:
+    if not tx.stock.reserve(sku, qty):
+        raise Refused(&quot;out of stock&quot;)
+    tx.orders.add(order)</code></pre></figure>
+<p>The use case decides <strong>where</strong> the transaction begins and ends, because that is a business matter. The adapter decides <strong>how</strong>: <code>BEGIN</code> and <code>COMMIT</code> for SQLite, something else elsewhere.</p>
+<p>The port must also say what it promises about two blocks at once. &quot;All or none&quot; is not enough. A rule that reads and then writes, such as refusing a second unpaid order, is only safe if nobody else can act between the read and the write. The core relies on that, so the port has to state it, and every adapter has to deliver it. PostgreSQL&#39;s <a href="https://www.postgresql.org/docs/current/transaction-iso.html">default level is Read Committed</a>, under which a plain <code>BEGIN</code> does not stop two transactions from both counting zero. <a href="../isolation-locking/">Isolation and locking</a> explains the choices.</p>
+<h3 id="a-crash-between-two-ports">A crash between two ports</h3>
+<p>The card charge is a second port, and no unit of work covers it. A provider cannot be rolled back.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Order of steps</th>
+<th>Process dies in between</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Charge, then save</td>
+<td>After the charge</td>
+<td>Money taken, no order</td>
+</tr>
+<tr>
+<td>Save, then charge</td>
+<td>Before the charge</td>
+<td>Order saved, not paid</td>
+</tr>
+</tbody></table></div>
+<p>The second is better, because something is left that says what still has to be done. So the use case works in three steps.</p>
+<ol>
+<li>In one unit of work, check the rules, reserve the stock and save the order as <strong>pending</strong>.</li>
+<li>With no unit of work open, charge the card, using the order id as an <a href="../delivery-idempotency/">idempotency key</a>.</li>
+<li>In a second unit of work, mark the order paid, or cancel it and release the stock.</li>
+</ol>
+<p>If the process dies, a recovery job finds pending orders and runs steps 2 and 3 again. The key makes the provider answer with the first result instead of charging twice.</p>
+<p>Step 2 is outside the transaction on purpose. A network call inside it would hold locks for as long as the provider takes to answer.</p>
+<h2 id="build-it">Build it</h2>
+<p>Nine small files using only the standard library. Put them in one folder. In the full shop they would live in <code>shop/orders/</code>.</p>
+<h3 id="the-core">The core</h3>
+<p>Save this as <code>rules.py</code>. It imports nothing of ours.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Business rules of the orders module. Imports nothing of ours.&quot;&quot;&quot;
+from dataclasses import dataclass
+
+OPEN_LIMIT = 1  # unpaid orders one customer may have
+
+
+class Refused(Exception):
+    &quot;&quot;&quot;A business rule said no.&quot;&quot;&quot;
+
+
+@dataclass
+class Order:
+    id: str
+    customer: str
+    sku: str
+    qty: int
+    cents: int
+    status: str = &quot;pending&quot;
+
+    def settle(self, paid):
+        if self.status != &quot;pending&quot;:
+            raise Refused(f&quot;order is already {self.status}&quot;)
+        self.status = &quot;paid&quot; if paid else &quot;cancelled&quot;
+
+
+def check_new_order(qty, open_orders):
+    if qty &lt; 1:
+        raise Refused(&quot;quantity must be at least 1&quot;)
+    if open_orders &gt;= OPEN_LIMIT:
+        raise Refused(&quot;pay your open order first&quot;)</code></pre></figure>
+<p>Save this as <code>api.py</code>. It declares the ports with <code>Protocol</code> and holds the use case.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Use cases of the orders module, and the ports they need.&quot;&quot;&quot;
+from typing import Protocol
+
+from rules import Order, Refused, check_new_order
+
+
+class Duplicate(Exception):
+    &quot;&quot;&quot;An order with this id exists already.&quot;&quot;&quot;
+
+
+class Orders(Protocol):
+    def add(self, order: Order) -&gt; None: ...  # may raise Duplicate
+    def get(self, order_id: str) -&gt; Order | None: ...  # a copy
+    def update(self, order: Order) -&gt; None: ...
+    def open_count(self, customer: str) -&gt; int: ...
+    def pending_ids(self) -&gt; list[str]: ...
+
+
+class Stock(Protocol):
+    def reserve(self, sku: str, qty: int) -&gt; bool: ...
+    def release(self, sku: str, qty: int) -&gt; None: ...
+
+
+class UnitOfWork(Protocol):
+    &quot;&quot;&quot;All changes inside one 'with' block happen, or none do.
+    Two blocks never act on the same data at the same moment.&quot;&quot;&quot;
+    orders: Orders
+    stock: Stock
+
+    def __enter__(self) -&gt; &quot;UnitOfWork&quot;: ...
+    def __exit__(self, *error) -&gt; None: ...
+
+
+class Payments(Protocol):
+    def charge(self, key: str, cents: int) -&gt; bool:
+        &quot;&quot;&quot;False means declined. One key is charged at most once.&quot;&quot;&quot;
+
+
+class OrderService:
+    def __init__(self, unit_of_work, payments, price_of):
+        self.unit_of_work = unit_of_work  # makes a UnitOfWork
+        self.payments = payments
+        self.price_of = price_of          # a function: sku -&gt; cents
+
+    def place(self, order_id, customer, sku, qty):
+        with self.unit_of_work() as tx:
+            check_new_order(qty, tx.orders.open_count(customer))
+            price = self.price_of(sku)
+            if price is None:
+                raise Refused(&quot;unknown product&quot;)
+            if not tx.stock.reserve(sku, qty):
+                raise Refused(&quot;out of stock&quot;)
+            tx.orders.add(Order(order_id, customer, sku,
+                                qty, price * qty))
+        return self.finish(order_id)
+
+    def finish(self, order_id):
+        &quot;&quot;&quot;Charge a pending order. Safe to call again.&quot;&quot;&quot;
+        with self.unit_of_work() as tx:
+            order = tx.orders.get(order_id)
+        if order.status != &quot;pending&quot;:
+            return order.status
+        # No unit of work is open while we wait for the provider.
+        paid = self.payments.charge(order.id, order.cents)
+        with self.unit_of_work() as tx:
+            order = tx.orders.get(order_id)  # read again
+            if order.status == &quot;pending&quot;:
+                order.settle(paid)
+                if not paid:
+                    tx.stock.release(order.sku, order.qty)
+                tx.orders.update(order)
+        return order.status
+
+    def recover(self):
+        &quot;&quot;&quot;Run at start-up and on a timer.&quot;&quot;&quot;
+        with self.unit_of_work() as tx:
+            waiting = tx.orders.pending_ids()
+        return {i: self.finish(i) for i in waiting}</code></pre></figure>
+<p>The ports are written in the words of the business: <code>reserve</code>, <code>open_count</code>, <code>charge</code>. None mentions a table or a URL. <code>price_of</code> is a port too, as small as a function, so orders does not name the catalogue module.</p>
+<p>Python&#39;s <code>Protocol</code> allows <a href="https://docs.python.org/3.13/library/typing.html#typing.Protocol">structural subtyping</a>: an adapter matches by having the right methods, without importing or inheriting the protocol. Python does not check this while the program runs. Run a type checker in your build, or a missing method appears only when it is called.</p>
+<h3 id="a-fake-and-the-rules-run-alone">A fake, and the rules run alone</h3>
+<p>A <strong>test double</strong> is anything that stands in for a real collaborator in a test. Fowler&#39;s <a href="https://martinfowler.com/bliki/TestDouble.html">list of kinds</a> includes the <strong>stub</strong>, which gives canned answers, the <strong>mock</strong>, which is set up to expect certain calls, and the <strong>fake</strong>, which has a working implementation that takes a shortcut. Save this as <code>fakes.py</code>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Adapters that live in memory, for tests.&quot;&quot;&quot;
+import copy
+import threading
+
+from api import Duplicate
+
+
+class Memory:
+    &quot;&quot;&quot;A careful fake: it copies, rolls back and takes turns.&quot;&quot;&quot;
+
+    def __init__(self, stock):
+        self.rows, self.free = {}, dict(stock)
+        self.lock = threading.Lock()
+
+    def __call__(self):
+        return MemoryUnit(self)
+
+
+class MemoryUnit:
+    def __init__(self, data):
+        self.data = data
+        self.orders = self.stock = self
+
+    def __enter__(self):
+        self.data.lock.acquire()
+        self.before = copy.deepcopy((self.data.rows, self.data.free))
+        return self
+
+    def __exit__(self, kind, error, trace):
+        if kind is not None:
+            self.data.rows, self.data.free = self.before
+        self.data.lock.release()
+
+    def add(self, order):
+        if order.id in self.data.rows:
+            raise Duplicate(order.id)
+        self.data.rows[order.id] = copy.copy(order)
+
+    def get(self, order_id):
+        return copy.copy(self.data.rows.get(order_id))
+
+    def update(self, order):
+        self.data.rows[order.id] = copy.copy(order)
+
+    def open_count(self, customer):
+        return sum(o.customer == customer and o.status == &quot;pending&quot;
+                   for o in self.data.rows.values())
+
+    def pending_ids(self):
+        return [i for i, o in self.data.rows.items()
+                if o.status == &quot;pending&quot;]
+
+    def reserve(self, sku, qty):
+        if self.data.free.get(sku, 0) &lt; qty:
+            return False
+        self.data.free[sku] -= qty
+        return True
+
+    def release(self, sku, qty):
+        self.data.free[sku] += qty
+
+
+class FakePayments:
+    def __init__(self, decline_over=10_000):
+        self.decline_over = decline_over
+        self.answers, self.money_taken = {}, 0
+
+    def charge(self, key, cents):
+        if key not in self.answers:  # the same key pays once
+            self.answers[key] = cents &lt;= self.decline_over
+            if self.answers[key]:
+                self.money_taken += cents
+        return self.answers[key]</code></pre></figure>
+<p>Save this as <code>try_core.py</code>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;The rules, run with no database, web server or card provider.&quot;&quot;&quot;
+from api import OrderService
+from fakes import FakePayments, Memory
+from rules import Refused
+
+store = Memory({&quot;mug&quot;: 3, &quot;sofa&quot;: 1})
+prices = {&quot;mug&quot;: 900, &quot;sofa&quot;: 45_000}
+service = OrderService(store, FakePayments(), prices.get)
+
+
+def attempt(label, *order):
+    try:
+        print(f&quot;{label:16}{service.place(*order)}&quot;)
+    except Refused as why:
+        print(f&quot;{label:16}refused: {why}&quot;)
+
+
+attempt(&quot;two mugs&quot;, &quot;o1&quot;, &quot;ana&quot;, &quot;mug&quot;, 2)
+attempt(&quot;two more mugs&quot;, &quot;o2&quot;, &quot;ben&quot;, &quot;mug&quot;, 2)
+attempt(&quot;nothing&quot;, &quot;o3&quot;, &quot;ben&quot;, &quot;mug&quot;, 0)
+attempt(&quot;card declined&quot;, &quot;o4&quot;, &quot;cam&quot;, &quot;sofa&quot;, 1)
+
+
+class ProviderDown:
+    def charge(self, key, cents):
+        raise TimeoutError(&quot;no answer from the card provider&quot;)
+
+
+service.payments = ProviderDown()
+try:
+    attempt(&quot;provider silent&quot;, &quot;o5&quot;, &quot;dee&quot;, &quot;mug&quot;, 1)
+except TimeoutError as error:
+    print(f&quot;{'provider silent':16}error: {error}&quot;)
+attempt(&quot;dee tries again&quot;, &quot;o6&quot;, &quot;dee&quot;, &quot;mug&quot;, 1)
+print(&quot;stock left:&quot;, store.free)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>two mugs        paid
+two more mugs   refused: out of stock
+nothing         refused: quantity must be at least 1
+card declined   cancelled
+provider silent error: no answer from the card provider
+dee tries again refused: pay your open order first
+stock left: {'mug': 0, 'sofa': 1}</code></pre></figure>
+<p>No database, no server, no card account, and the whole run takes milliseconds. <code>ProviderDown</code> is a tiny stub, and it lets you test a case that is hard to cause with a real provider. The order stays pending, its mug stays reserved, and the customer is refused a second order until it is resolved.</p>
+<h3 id="the-real-adapters-and-the-composition-root">The real adapters and the composition root</h3>
+<p>Save this as <code>store.py</code>. It is the driven adapter for the database.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Driven adapter: Orders, Stock and UnitOfWork on SQLite.&quot;&quot;&quot;
+import sqlite3
+from dataclasses import astuple
+
+from api import Duplicate
+from rules import Order
+
+SCHEMA = &quot;&quot;&quot;
+CREATE TABLE IF NOT EXISTS orders_orders (id TEXT PRIMARY KEY,
+  customer TEXT, sku TEXT, qty INT, cents INT, status TEXT);
+CREATE TABLE IF NOT EXISTS stock_items (
+  sku TEXT PRIMARY KEY, free INT);
+&quot;&quot;&quot;
+
+
+class SqliteStore:
+    def __init__(self, path, stock=()):
+        self.path = path
+        db = sqlite3.connect(path, autocommit=True)
+        db.executescript(SCHEMA)
+        db.executemany(
+            &quot;INSERT OR IGNORE INTO stock_items VALUES (?, ?)&quot;,
+            dict(stock).items())
+        db.close()
+
+    def __call__(self):
+        return SqliteUnit(self.path)
+
+
+class SqliteUnit:
+    begin, end = &quot;BEGIN IMMEDIATE&quot;, &quot;COMMIT&quot;
+
+    def __init__(self, path):
+        self.path = path
+        self.orders = self.stock = self
+
+    def __enter__(self):
+        self.db = sqlite3.connect(
+            self.path, timeout=5, autocommit=True)
+        self.db.execute(self.begin)  # take the write lock now
+        return self
+
+    def __exit__(self, kind, error, trace):
+        if self.db.in_transaction:
+            self.db.execute(self.end if kind is None else &quot;ROLLBACK&quot;)
+        self.db.close()
+
+    def add(self, order):
+        try:
+            self.db.execute(&quot;INSERT INTO orders_orders VALUES &quot;
+                            &quot;(?, ?, ?, ?, ?, ?)&quot;, astuple(order))
+        except sqlite3.IntegrityError:
+            raise Duplicate(order.id) from None
+
+    def get(self, order_id):
+        row = self.db.execute(
+            &quot;SELECT * FROM orders_orders WHERE id = ?&quot;,
+            (order_id,)).fetchone()
+        return Order(*row) if row else None
+
+    def update(self, order):
+        self.db.execute(&quot;UPDATE orders_orders SET status = ? &quot;
+                        &quot;WHERE id = ?&quot;, (order.status, order.id))
+
+    def open_count(self, customer):
+        return self.db.execute(
+            &quot;SELECT count(*) FROM orders_orders WHERE customer = ? &quot;
+            &quot;AND status = 'pending'&quot;, (customer,)).fetchone()[0]
+
+    def pending_ids(self):
+        return [row[0] for row in self.db.execute(
+            &quot;SELECT id FROM orders_orders WHERE status = 'pending'&quot;)]
+
+    def reserve(self, sku, qty):
+        return self.db.execute(
+            &quot;UPDATE stock_items SET free = free - ? WHERE sku = ? &quot;
+            &quot;AND free &gt;= ?&quot;, (qty, sku, qty)).rowcount == 1
+
+    def release(self, sku, qty):
+        self.db.execute(&quot;UPDATE stock_items SET free = free + ? &quot;
+                        &quot;WHERE sku = ?&quot;, (qty, sku))</code></pre></figure>
+<p>It translates in both directions: rows become <code>Order</code> objects, and SQLite&#39;s <code>IntegrityError</code> becomes the core&#39;s <code>Duplicate</code>. In the full shop, <code>reserve</code> would call the stock module&#39;s <code>api</code> with this connection, because stock owns its table. It is inlined here to keep the program small.</p>
+<p>Save this as <code>web.py</code>, the driving adapter. It turns a request into a call and the outcome into a status code.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Driving adapter: turns HTTP into a call on the use case.&quot;&quot;&quot;
+import json
+
+from api import Duplicate
+from rules import Refused
+
+
+def make_app(service):
+    def app(environ, start_response):
+        try:
+            size = int(environ.get(&quot;CONTENT_LENGTH&quot;) or 0)
+            body = json.loads(environ[&quot;wsgi.input&quot;].read(size))
+            order = (str(body[&quot;id&quot;]), str(body[&quot;customer&quot;]),
+                     str(body[&quot;sku&quot;]), int(body[&quot;qty&quot;]))
+        except (ValueError, KeyError, TypeError):
+            code, answer = &quot;400 Bad Request&quot;, {&quot;error&quot;: &quot;bad request&quot;}
+        else:
+            try:
+                status = service.place(*order)
+                code, answer = &quot;201 Created&quot;, {&quot;status&quot;: status}
+            except Refused as why:
+                code, answer = &quot;409 Conflict&quot;, {&quot;error&quot;: str(why)}
+            except Duplicate:
+                code = &quot;409 Conflict&quot;
+                answer = {&quot;error&quot;: &quot;id already used&quot;}
+        start_response(code, [(&quot;Content-Type&quot;, &quot;application/json&quot;)])
+        return [json.dumps(answer).encode()]
+    return app</code></pre></figure>
+<p>Save this as <code>main.py</code>. It is the only file that names every concrete class.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;Composition root: the one place that knows every concrete class.&quot;&quot;&quot;
+import io
+import json
+import os
+import tempfile
+
+from api import OrderService
+from fakes import FakePayments  # stands in for the card provider
+from store import SqliteStore
+from web import make_app
+
+PRICES = {&quot;mug&quot;: 900}
+
+
+def build(database_path):
+    store = SqliteStore(database_path, stock={&quot;mug&quot;: 3})
+    service = OrderService(store, FakePayments(), PRICES.get)
+    return make_app(service)
+
+
+def post(app, body):
+    &quot;&quot;&quot;Call the web app as a server would, with no socket.&quot;&quot;&quot;
+    data = body.encode()
+    environ = {&quot;CONTENT_LENGTH&quot;: str(len(data)),
+               &quot;wsgi.input&quot;: io.BytesIO(data)}
+    seen = []
+    answer = app(environ, lambda code, headers: seen.append(code))
+    print(seen[0], answer[0].decode())
+
+
+if __name__ == &quot;__main__&quot;:
+    with tempfile.TemporaryDirectory() as folder:
+        app = build(os.path.join(folder, &quot;shop.db&quot;))
+        order = {&quot;id&quot;: &quot;o1&quot;, &quot;customer&quot;: &quot;ana&quot;,
+                 &quot;sku&quot;: &quot;mug&quot;, &quot;qty&quot;: 1}
+        post(app, json.dumps(order))
+        post(app, json.dumps(order))
+        post(app, json.dumps(order | {&quot;id&quot;: &quot;o2&quot;}))
+        post(app, &quot;not json&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>201 Created {&quot;status&quot;: &quot;paid&quot;}
+409 Conflict {&quot;error&quot;: &quot;id already used&quot;}
+201 Created {&quot;status&quot;: &quot;paid&quot;}
+400 Bad Request {&quot;error&quot;: &quot;bad request&quot;}</code></pre></figure>
+<p>The second request repeats the first and is refused by the database&#39;s primary key, three layers in, and reported in web terms. The stock reserved before the failing insert was rolled back. A real client retrying after a lost reply would want the first answer again, not an error: that needs <a href="../delivery-idempotency/">stored request keys</a>.</p>
+<h3 id="one-contract-for-every-adapter">One contract for every adapter</h3>
+<p>The core was tested against a fake. That is only worth something if the fake behaves like the real thing. A <strong>contract test</strong> is a set of checks of the promises of a port, run against <strong>every</strong> adapter. Fowler uses the term for checks that <a href="https://martinfowler.com/bliki/ContractTest.html">test doubles give the same results as the real service</a>.</p>
+<p>Save this as <code>contract.py</code>. It runs five promises against four adapters: a first-attempt fake, the careful fake, SQLite, and SQLite with each call committing alone.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;One list of promises, run against every adapter.&quot;&quot;&quot;
+import os
+import tempfile
+import threading
+
+from api import Duplicate
+from fakes import Memory, MemoryUnit
+from rules import Order
+from store import SqliteStore, SqliteUnit
+
+
+class NaiveUnit(MemoryUnit):
+    &quot;&quot;&quot;A first attempt at a fake: a dictionary and nothing more.&quot;&quot;&quot;
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        pass
+
+    def add(self, order):
+        self.data.rows[order.id] = order
+
+    def get(self, order_id):
+        return self.data.rows.get(order_id)
+
+
+class AutocommitUnit(SqliteUnit):
+    &quot;&quot;&quot;The real database, with each call committing on its own.&quot;&quot;&quot;
+    begin = end = &quot;SELECT 1&quot;
+
+
+def order(order_id=&quot;o1&quot;, customer=&quot;ana&quot;):
+    return Order(order_id, customer, &quot;mug&quot;, 1, 900)
+
+
+def saves_and_reads(new):
+    with new() as tx:
+        tx.orders.add(order())
+    with new() as tx:
+        return tx.orders.get(&quot;o1&quot;) == order()
+
+
+def refuses_a_duplicate(new):
+    try:
+        with new() as tx:
+            tx.orders.add(order())
+            tx.orders.add(order())
+    except Duplicate:
+        return True
+    return False
+
+
+def error_undoes_all(new):
+    try:
+        with new() as tx:
+            tx.orders.add(order())
+            raise RuntimeError(&quot;something failed&quot;)
+    except RuntimeError:
+        pass
+    with new() as tx:
+        return tx.orders.get(&quot;o1&quot;) is None
+
+
+def unsaved_change_is_lost(new):
+    with new() as tx:
+        tx.orders.add(order())
+    with new() as tx:
+        tx.orders.get(&quot;o1&quot;).status = &quot;paid&quot;  # no update() call
+    with new() as tx:
+        return tx.orders.get(&quot;o1&quot;).status == &quot;pending&quot;
+
+
+def two_callers_take_turns(new):
+    &quot;&quot;&quot;Both count, then add. Only one of them may see zero.&quot;&quot;&quot;
+    seen = []
+    a_looked, b_looked = threading.Event(), threading.Event()
+
+    def buyer(order_id, mine, theirs):
+        with new() as tx:
+            count = tx.orders.open_count(&quot;ana&quot;)
+            seen.append(count)
+            mine.set()
+            theirs.wait(timeout=0.5)  # give the other time to look
+            if count == 0:
+                tx.orders.add(order(order_id))
+
+    threads = [
+        threading.Thread(target=buyer, args=(name, mine, theirs))
+        for name, mine, theirs in ((&quot;o1&quot;, a_looked, b_looked),
+                                   (&quot;o2&quot;, b_looked, a_looked))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return sorted(seen) == [0, 1]
+
+
+CHECKS = [saves_and_reads, refuses_a_duplicate, error_undoes_all,
+          unsaved_change_is_lost, two_callers_take_turns]
+
+
+def naive():
+    data = Memory({&quot;mug&quot;: 3})
+    return lambda: NaiveUnit(data)
+
+
+def careful():
+    return Memory({&quot;mug&quot;: 3})
+
+
+def sqlite(unit):
+    def make():
+        folder = tempfile.mkdtemp(dir=scratch)
+        path = SqliteStore(os.path.join(folder, &quot;shop.db&quot;)).path
+        return lambda: unit(path)
+    return make
+
+
+with tempfile.TemporaryDirectory() as scratch:
+    adapters = [(&quot;naive&quot;, naive), (&quot;careful&quot;, careful),
+                (&quot;sqlite&quot;, sqlite(SqliteUnit)),
+                (&quot;autocommit&quot;, sqlite(AutocommitUnit))]
+    print(f&quot;{'promise':24}&quot; + &quot;&quot;.join(f&quot;{n:11}&quot; for n, _ in adapters))
+    for check in CHECKS:
+        cells = &quot;&quot;.join(f&quot;{'ok' if check(make()) else 'FAIL':11}&quot;
+                        for _, make in adapters)
+        label = check.__name__.replace(&quot;_&quot;, &quot; &quot;)
+        print(f&quot;{label:24}{cells}&quot;.rstrip())</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>promise                 naive      careful    sqlite     autocommit 
+saves and reads         ok         ok         ok         ok
+refuses a duplicate     FAIL       ok         ok         ok
+error undoes all        FAIL       ok         ok         FAIL
+unsaved change is lost  FAIL       ok         ok         ok
+two callers take turns  FAIL       ok         ok         FAIL</code></pre></figure>
+<p>Read the columns.</p>
+<ul>
+<li><strong>naive</strong> passes the only test that most people write first. It silently overwrites a duplicate, keeps data after an error, saves changes nobody asked it to save (the caller holds the stored object itself) and lets two buyers both see zero.</li>
+<li><strong>careful</strong> and <strong>sqlite</strong> agree on all five.</li>
+<li><strong>autocommit</strong> is the real database, used wrongly. Each call is correct and the promises about the block are broken. A test against &quot;a real database&quot; proves nothing if the adapter&#39;s transaction handling is not the one in production.</li>
+</ul>
+<p>Two passing columns mean that the adapters agree <strong>on these five promises</strong>. They still differ elsewhere. The fake makes every block wait for every other, for ever. SQLite gives up after 5 seconds with <code>database is locked</code>. A server database runs blocks side by side and may abort one with a serialization error, which someone must retry. When production shows a difference, add it to the contract, then make both adapters obey.</p>
+<h3 id="the-process-dies">The process dies</h3>
+<p>Save this as <code>crash.py</code>. It compares &quot;charge, then save&quot; with the three steps, killing the flow just before and just after the charge. The provider object lives outside the flow, as a real provider would.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>&quot;&quot;&quot;The process dies between the two sides of a payment.&quot;&quot;&quot;
+import os
+import tempfile
+
+from api import OrderService
+from fakes import FakePayments
+from rules import Order
+from store import SqliteStore
+
+
+class Crash(BaseException):
+    &quot;&quot;&quot;Stands for the process stopping at this line.&quot;&quot;&quot;
+
+
+class Dying:
+    &quot;&quot;&quot;The provider, seen by a process that dies around the call.&quot;&quot;&quot;
+
+    def __init__(self, provider, when):
+        self.provider, self.when = provider, when
+
+    def charge(self, key, cents):
+        if self.when == &quot;before the charge&quot;:
+            raise Crash
+        self.provider.charge(key, cents)
+        raise Crash  # charged, but the answer is never used
+
+
+def charge_then_save(service):
+    &quot;&quot;&quot;The tempting version: one port call, then the other.&quot;&quot;&quot;
+    service.payments.charge(&quot;o1&quot;, 900)
+    with service.unit_of_work() as tx:
+        tx.stock.reserve(&quot;mug&quot;, 1)
+        tx.orders.add(Order(&quot;o1&quot;, &quot;ana&quot;, &quot;mug&quot;, 1, 900, &quot;paid&quot;))
+
+
+def save_first(service):
+    service.place(&quot;o1&quot;, &quot;ana&quot;, &quot;mug&quot;, 1)
+
+
+def show(label, store, provider):
+    with store() as tx:
+        order = tx.orders.get(&quot;o1&quot;)
+    status = order.status if order else &quot;none&quot;
+    print(f&quot;  {label:15}order={status:8}money taken=&quot;
+          f&quot;{provider.money_taken}&quot;)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    for flow in (charge_then_save, save_first):
+        for when in (&quot;before the charge&quot;, &quot;after the charge&quot;):
+            print(f&quot;{flow.__name__}, crash {when}&quot;)
+            name = f&quot;{flow.__name__}{len(when)}.db&quot;
+            path = os.path.join(folder, name)
+            store = SqliteStore(path, stock={&quot;mug&quot;: 3})
+            provider = FakePayments()  # outside, so it survives
+            dying = OrderService(store, Dying(provider, when),
+                                 lambda sku: 900)
+            try:
+                flow(dying)
+            except Crash:
+                pass
+            show(&quot;after crash&quot;, store, provider)
+            restarted = OrderService(store, provider, lambda sku: 900)
+            restarted.recover()
+            show(&quot;after recovery&quot;, store, provider)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>charge_then_save, crash before the charge
+  after crash    order=none    money taken=0
+  after recovery order=none    money taken=0
+charge_then_save, crash after the charge
+  after crash    order=none    money taken=900
+  after recovery order=none    money taken=900
+save_first, crash before the charge
+  after crash    order=pending money taken=0
+  after recovery order=paid    money taken=900
+save_first, crash after the charge
+  after crash    order=pending money taken=900
+  after recovery order=paid    money taken=900</code></pre></figure>
+<p>With charge-then-save, the second case takes 900 cents and leaves no trace. No recovery job can find an order that was never written. With save-first, both cases end with one paid order and 900 cents taken once. An exception stands in for the crash here; the <a href="../monoliths-modularity/#what-an-in-process-event-can-lose">previous chapter</a> kills a real process.</p>
+<p>Three limits remain.</p>
+<ul>
+<li><strong>Keys expire.</strong> Stripe, for example, <a href="https://docs.stripe.com/api/idempotent_requests">may remove a key once it is at least 24 hours old</a>, and then treats a reuse as a new request. A recovery that runs later must first ask the provider what happened.</li>
+<li><strong>No answer is not &quot;no&quot;.</strong> A timeout leaves the order pending. Cancelling it at once could release goods that were paid for.</li>
+<li><strong>Recovery can overlap</strong> a request that is still running. Both use the same key, and step 3 reads the status again inside its unit of work, so the stock is released once. A real provider may reject the second concurrent call, which is one more &quot;no answer&quot;.</li>
+</ul>
+<h2 id="worked-example">Worked example</h2>
+<p>Four changes arrive. Where does each go?</p>
+<p><strong>1. &quot;Orders over 500 euros need a phone number.&quot;</strong> A business rule about an order. It goes in <code>rules.py</code>, with a test that needs no adapter at all. The web adapter only has to pass the field on.</p>
+<p><strong>2. &quot;Also accept orders from a partner&#39;s nightly file.&quot;</strong> A second driving adapter. A script reads the file and calls <code>OrderService.place</code> for each line. The rules are not copied, so the two channels cannot drift apart. The script must decide what a refused line means, which is its job and not the core&#39;s.</p>
+<p><strong>3. &quot;Change card provider.&quot;</strong> A new driven adapter for <code>Payments</code>. Run the payment contract against the new provider&#39;s test environment and against the fake. If the new provider cannot charge at most once per key, the port&#39;s promise cannot be kept by the adapter alone: the change reaches the core, and it is better to learn that from the port&#39;s wording than from a double charge.</p>
+<p><strong>4. &quot;Show a page of 50 orders with product names.&quot;</strong> Forcing this through <code>Orders.get</code> means 50 calls. Add a query port that returns exactly the rows the page needs, implemented with one query. It reads only and enforces no rules, so it does not need entities.</p>
+<p>The pattern: a new <strong>decision</strong> goes in the core, a new <strong>technology</strong> goes in an adapter, and the composition root changes to wire it.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>Good at</th>
+<th>Pays with</th>
+<th>Suits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One function per request</td>
+<td>Very fast to write</td>
+<td>Rules testable only end to end</td>
+<td>Scripts, simple forms</td>
+</tr>
+<tr>
+<td>Layers over the database</td>
+<td>Familiar, little ceremony</td>
+<td>Core still depends on storage</td>
+<td>Data in, data out</td>
+</tr>
+<tr>
+<td>Ports around the main risks</td>
+<td>Testable rules, little extra</td>
+<td>Some discipline</td>
+<td>Most modules with real rules</td>
+</tr>
+<tr>
+<td>Full circles everywhere</td>
+<td>Strict separation</td>
+<td>Many files and conversions</td>
+<td>Large, long-lived, rule-heavy cores</td>
+</tr>
+</tbody></table></div>
+<p><strong>When it is too much.</strong> A screen that saves a form into a table has no rule to protect. A port, a fake, a data class on each side and two conversions then add work and hide nothing. AWS&#39;s guidance on the pattern says that the extra adapter code is <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/hexagonal-architecture.html">justified only if the component has several inputs and outputs, or they have to change over time</a>. That is a stricter test than many teams use, who also count testable rules as a reason. Decide module by module. In the shop, orders and payments have rules worth isolating; a catalogue of product descriptions may not.</p>
+<p><strong>What this structure cannot hide.</strong> A port can hide the syntax of a technology. It cannot hide its behaviour.</p>
+<ul>
+<li><strong>Transactions and isolation.</strong> The core depends on them, as the contract showed.</li>
+<li><strong>Failure.</strong> A method on a port can be slow, fail, or leave you not knowing. A local fake never does unless you make it.</li>
+<li><strong>Cost.</strong> A loop over a port can be a loop of queries.</li>
+<li><strong>Power.</strong> A port written for any database cannot use one database&#39;s special features without saying so.</li>
+<li><strong>Existing data.</strong> A new adapter does not move the old rows.</li>
+</ul>
+<p>So &quot;we can swap the database at any time&quot; is not a promise this design makes. What it gives reliably is smaller and very useful: rules that run alone, one place to translate each technology, and a change of technology that is contained, though still real work.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Stripe</strong> provides both halves that a payment adapter needs. Its API accepts an <a href="https://docs.stripe.com/api/idempotent_requests">idempotency key</a> so that a retried request does not perform the operation twice, and a <a href="https://docs.stripe.com/sandboxes">sandbox</a>, an isolated environment where payments are not sent to card networks. A contract test for the adapter can run there.</p>
+<p><strong>Testcontainers</strong> is a library that <a href="https://testcontainers.com/getting-started/">starts real dependencies in containers for tests</a>. Its guide gives the reason: &quot;In-memory services may not have all the features of your production service and behave slightly differently.&quot; That is the fake-against-real problem, and the usual answer is both: fakes for the many rule tests, the real service for the adapter&#39;s own tests.</p>
+<p><strong>Django</strong> shows a framework&#39;s way to run work after a transaction. <code>transaction.on_commit</code> runs a function <a href="https://docs.djangoproject.com/en/stable/topics/db/transactions/">only after a successful commit</a>, and drops it on rollback. It is convenient, and code that calls it now depends on Django. The function is held by the running process, so it is not a durable record. A core that wants neither dependency nor loss records the work through a port and lets a worker do it, the <a href="../outbox-sagas/#the-transactional-outbox">outbox</a>.</p>
+<p><strong>AWS</strong> publishes <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/hexagonal-architecture.html">prescriptive guidance for this pattern</a>, with a serverless function as the example: a Lambda function holds the business logic, and an adapter class writes to DynamoDB.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>An interface for every class.</strong> A port belongs at a boundary where the outside world, or another module, begins. Interfaces between two parts of the core only add files.</p>
+<p><strong>Ports shaped like the technology.</strong> <code>execute(sql)</code> or <code>put_item</code> as a port means the core still speaks database. Name what the business asks for.</p>
+<p><strong>Framework types in the core.</strong> A use case that takes a request object or returns a response can only be driven by the web.</p>
+<p><strong>Rules in adapters.</strong> A limit enforced in the web handler does not apply to the nightly file.</p>
+<p><strong>Mocking every call.</strong> A test that expects <code>add</code> and then <code>update</code> breaks on every harmless rearrangement. Check the outcome with a fake, and keep mocks for effects that cannot be seen otherwise.</p>
+<p><strong>A fake nobody tests.</strong> It drifts from the real adapter, and the tests keep passing while production fails.</p>
+<p><strong>A network call inside the unit of work.</strong> Locks are held while a stranger&#39;s server thinks, and a rollback cannot undo what it did.</p>
+<p><strong>Believing the layers make you safe.</strong> The diagram says nothing about two buyers or a crash.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-way">1. Which way?</h3>
+<p>For each line, say whether it breaks the Dependency Rule. (a) <code>store.py</code> imports <code>Order</code> from <code>rules.py</code>. (b) <code>rules.py</code> imports <code>sqlite3</code> to store amounts. (c) <code>api.py</code> calls <code>self.payments.charge(...)</code>. (d) <code>api.py</code> raises an HTTP 409 error.</p>
+<details><summary>Solution</summary><p>(a) No. An adapter depends inward. (b) Yes. The innermost circle now needs a database library. (c) No. It is a call outward at run time, through a port declared in <code>api.py</code>, so the source dependency does not point outward. (d) Yes. HTTP belongs to the web adapter, even if no web library is imported. The core raises <code>Refused</code>, and <code>web.py</code> chooses the code.</p>
+</details><h3 id="2-break-the-careful-fake">2. Break the careful fake</h3>
+<p>In <code>fakes.py</code>, remove the two lines that acquire and release the lock. Which rows of <code>contract.py</code> change? Then restore them and replace <code>copy.deepcopy(...)</code> with a plain tuple of the two dictionaries. Which row changes now?</p>
+<details><summary>Solution</summary><p>Without the lock, only &quot;two callers take turns&quot; fails for <code>careful</code>. All single-caller tests still pass, so a suite without a concurrency check would call this fake correct. Without the deep copy, only &quot;error undoes all&quot; fails: the saved &quot;before&quot; state is the same dictionaries that are then changed, so there is nothing to go back to.</p>
+</details><h3 id="3-a-second-driving-adapter">3. A second driving adapter</h3>
+<p>Write <code>cli.py</code>, which places one order from the command line arguments <code>order_id customer sku qty</code>. What do you have to change in <code>rules.py</code> and <code>api.py</code>?</p>
+<details><summary>Solution</summary><p>Nothing. The script builds a <code>SqliteStore</code> and an <code>OrderService</code> as <code>main.py</code> does, then translates text into the call and the outcome into text.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>def run(service, argv):
+    order_id, customer, sku, qty = argv
+    try:
+        print(service.place(order_id, customer, sku, int(qty)))
+    except Refused as why:
+        print(&quot;refused:&quot;, why)</code></pre></figure>
+<p>A full version also reports a non-number for <code>qty</code> and a <code>Duplicate</code>. Those are translation jobs, like the status codes in <code>web.py</code>.</p>
+</details><h3 id="4-move-the-charge-inside">4. Move the charge inside</h3>
+<p>In <code>api.py</code>, call <code>self.payments.charge(order_id, cents)</code> inside the first unit of work, after <code>add</code>. Predict the &quot;save_first, crash after the charge&quot; case of <code>crash.py</code>, and name a second problem.</p>
+<details><summary>Solution</summary><p>The crash rolls back the unit of work, so the result is <code>order=none money taken=900</code>, and recovery finds nothing. Saving first is not enough; the save must be <strong>committed</strong> first. The second problem: the SQLite adapter holds the write lock during the whole call to the provider, so every other buyer waits, and fails if the provider takes longer than 5 seconds.</p>
+</details><h3 id="5-design-a-voucher-used-once">5. Design: a voucher used once</h3>
+<p>A voucher code may be used by one order only. Design the port, say where the rule is enforced, and add the line for the contract test.</p>
+<details><summary>Solution</summary><p>A method such as <code>claim(code, order_id) -&gt; bool</code> on a port inside the unit of work. It is one action, not <code>is_used</code> followed by <code>mark_used</code>. The SQLite adapter keeps a table with <code>code</code> as primary key and returns <code>False</code> on the integrity error, so the guarantee holds even between two processes. A cancelled order needs <code>release(code, order_id)</code>. The contract: a second claim of the same code returns <code>False</code>, and a claim in a block that raised is free again. The rule &quot;one use&quot; is the business&#39;s, written in the port&#39;s promise; the adapter is what makes it true.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Dependency inversion</strong> puts the interface with the policy, so that details depend on rules. <strong>Injection</strong> is only how the object arrives.</li>
+<li><strong>Ports</strong> are the conversations the core has; <strong>adapters</strong> translate them. <strong>Driving</strong> adapters call in, <strong>driven</strong> ones are called.</li>
+<li>The <strong>Dependency Rule</strong> points all source dependencies inward. The <strong>composition root</strong> wires it up.</li>
+<li>A <strong>unit of work</strong> port lets a use case place a transaction without naming a database, and it must state its isolation promise.</li>
+<li>Run one <strong>contract test</strong> on the fake and on the real adapter, with errors and concurrent callers.</li>
+<li>Commit what you intend to do before calling the outside world.</li>
+</ul>
+<p>The code of one module is now well arranged. But <code>Order</code> and <code>Refused</code> were chosen without asking much about the business. Is an order in shipping the same thing as an order in payments? Where should the boundaries between modules fall, and which objects must change together? That is the subject of <a href="../ddd/">Domain-Driven Design</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain dependency inversion and injection, and give one without the other</li><li>I can sort adapters into driving and driven</li><li>I can tell a call arrow from a dependency arrow in a diagram</li><li>I can write a use case that imports no framework, driver or provider library</li><li>I can write a port that states what happens with two callers</li><li>I can run the same contract on a fake and a real adapter</li><li>I can order the steps of a payment so that a crash leaves a record</li><li>I can argue against adding ports to a module</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-job-description">A job description</a></li><li><a href="#the-problem-in-the-direction-of-the-arrows">The problem in the direction of the arrows</a></li><li><a href="#dependency-inversion">Dependency inversion</a></li><li><a href="#ports-and-adapters">Ports and adapters</a></li><li><a href="#clean-architecture">Clean Architecture</a></li><li><a href="#transactions-without-naming-the-database">Transactions without naming the database</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

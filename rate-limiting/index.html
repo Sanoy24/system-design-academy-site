@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate Limiting Algorithms · System Design Academy</title>
+<meta name="description" content="Rate limiting, Token bucket, Leaky bucket, Sliding window algorithms, distributed rate limiting. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rate Limiting Algorithms">
+<meta property="og:description" content="Rate limiting, Token bucket, Leaky bucket, Sliding window algorithms, distributed rate limiting. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/rate-limiting/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/rate-limiting/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Rate Limiting Algorithms","learningResourceType":"Chapter","teaches":["Rate limiting","Token bucket","Leaky bucket","Sliding window algorithms","distributed rate limiting"],"url":"https://sanoy24.github.io/system-design-academy-site/rate-limiting/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="rate-limiting"><article class="page"><header class="ch-head"><p class="ch-part">Part 8: Scalability and High-Performance Systems</p><h1><span class="num">8.4</span> Rate Limiting Algorithms</h1><p class="ch-meta"><span>Builds on <a href="../stateless-scaling/">Stateless Services and Load Distribution</a>, <a href="../coordination-locks/">Distributed Coordination and Locks</a></span></p></header>
+<div class="prose"><p>A company gives each customer an API that may be called 100 times a minute. The check is simple: each server counts the requests of each customer and refuses the hundred and first. In testing, with one server, it works.</p>
+<p>In production there are eight servers. One customer sends 800 requests in a minute and every one is accepted, because no server saw more than 100. Then the autoscaler adds eight more servers, and the same customer may now send 1,600. The limit changes with the weather of your own infrastructure.</p>
+<p>So the team moves the counters into one shared store, and finds that thirty requests arriving together all read the same number and all pass. Counting is easy. Counting correctly, quickly, for many clients at once, across many machines, is the subject of this chapter.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Choose what to limit: whose requests, in what unit, over what time.</li>
+<li>Explain token bucket, leaky bucket, fixed window, sliding log and sliding window counter, and predict what each does to a burst.</li>
+<li>Say how far each algorithm can exceed its stated limit.</li>
+<li>Tell a refused client when to come back.</li>
+<li>Share a limit between many servers without a race between reading and writing.</li>
+<li>Decide what happens when the limiter&#39;s store is down.</li>
+</ul>
+<p>You need <a href="../stateless-scaling/">stateless scaling</a> and <a href="../coordination-locks/">distributed locks</a>. The programs use <a href="../redis/">Redis</a>.</p>
+<h2 id="start-with-a-ticket-machine">Start with a ticket machine</h2>
+<p>A swimming pool lets people in through a turnstile. The manager does not want more than a certain number each hour. One way is a box of tokens at the door: each swimmer takes one, and an attendant drops a new token in every minute. If nobody comes for a while, tokens pile up, but the box only holds so many. A group of friends can walk in together if the box is full. A steady crowd gets in at the rate the attendant works.</p>
+<p>Another way is a tally sheet that is thrown away on the hour. It is simple, and people who learn the rule arrive at five to the hour and again at five past.</p>
+<p>The comparison is weak in one way. A pool has one door. Your service has many, each with its own attendant, and they cannot see each other&#39;s boxes unless you give them something to share.</p>
+<h2 id="why-limit-at-all">Why limit at all</h2>
+<p>A <strong>rate limiter</strong> decides whether a caller may perform one more action now. It is used to:</p>
+<ul>
+<li><strong>Protect the service.</strong> One client in a loop should not take the capacity of everyone else.</li>
+<li><strong>Share fairly.</strong> <a href="../hot-spots/">A large tenant</a> must not crowd out small ones.</li>
+<li><strong>Control cost.</strong> Each call to a paid model, SMS service or email provider costs money.</li>
+<li><strong>Respect another system&#39;s limit.</strong> A consumer that calls a partner must stay under the partner&#39;s quota.</li>
+<li><strong>Slow down guessing</strong>, such as passwords or coupon codes. Attacks need more than a counter, as <a href="../abuse-ddos/">abuse prevention</a> explains.</li>
+</ul>
+<p>A rate limiter is not the whole answer to overload. It judges one caller. It does not know that the database is slow today, and a thousand polite callers can still be too many. Refusing work because <strong>the system</strong> is in trouble is <a href="../async-overload/">load shedding</a>.</p>
+<h3 id="choose-the-key-the-unit-and-the-place">Choose the key, the unit and the place</h3>
+<p>Every limit says: <em>this</em> <strong>key</strong> may spend <em>this many</em> units in <em>this much</em> time.</p>
+<p><strong>The key</strong> says who is counted. An API key or account is best, because you know who it is. An IP address is all you have before login, and it is rough: a whole office can share one address, and one attacker can use thousands. Behind a proxy, take the address from <a href="../proxies-load-balancers/#who-is-the-client-now">a header only your own proxy can set</a>.</p>
+<p><strong>The unit</strong> is usually a request, but requests differ. A report may cost 100 times as much as a status check. Give each request a <strong>cost</strong> and limit the cost.</p>
+<p><strong>The place</strong> is often <a href="../api-gateways/#rate-limiting-at-the-edge">the API gateway</a>, which sees every outside request and can refuse before any service does work. Limits that need business knowledge (&quot;3 password resets an hour&quot;) belong in the service.</p>
+<p>Real systems usually have several limits at once: per user, per tenant, per expensive endpoint and one for the whole API. A request passes only if <strong>all</strong> of them allow it.</p>
+<h2 id="five-algorithms">Five algorithms</h2>
+<p>Take one example limit: <strong>5 requests in 10 seconds</strong>. What does that mean for twelve requests in one second? The algorithms disagree.</p>
+<h3 id="token-bucket">Token bucket</h3>
+<p>A <strong>token bucket</strong> holds up to <code>capacity</code> tokens and gains them at a steady rate, here 5 every 10 seconds, or one every 2 seconds.</p>
+<ol>
+<li>A new client starts with a full bucket.</li>
+<li>A request takes one token (or as many as its cost).</li>
+<li>If there are not enough, the request is refused.</li>
+<li>Tokens come back with time, never beyond the capacity.</li>
+</ol>
+<p>You do not need a timer that adds tokens. Store two numbers, the tokens and the time they were last counted. On each request, add <code>elapsed x rate</code>, cap it, and then decide. This is <strong>lazy refill</strong>, and it means an idle client costs nothing.</p>
+<p>The two settings mean different things. The <strong>rate</strong> is what a client can sustain. The <strong>capacity</strong> is the largest burst. In any stretch of 10 seconds, a client can get at most about <code>capacity + 5</code> requests: the saved tokens plus those that arrive meanwhile. With capacity 5 that is nearly <strong>twice</strong> the figure in &quot;5 per 10 seconds&quot;. Say which you mean in your documentation.</p>
+<h3 id="leaky-bucket-two-meanings">Leaky bucket, two meanings</h3>
+<p>The name covers two different things, and confusing them causes surprises.</p>
+<p><strong>As a meter</strong>, each request pours water into a bucket that leaks at a steady rate. A request that would overflow it is refused. This is the token bucket seen upside down: water level is capacity minus tokens. It allows the same bursts.</p>
+<p><strong>As a queue</strong>, requests wait in a line of limited length, and leave it at a steady rate, one every 2 seconds here. A request that finds the line full is refused. The work behind the limiter sees a smooth stream, however uneven the arrivals. The price is <strong>delay</strong>: a request may wait 10 seconds, and its sender may have <a href="../connections-timeouts/">given up</a> by then, so the work is done for nobody.</p>
+<p>Use the queue to protect something that cannot take bursts, or to pace your own calls to a partner. Use a meter for requests that a person is waiting on.</p>
+<h3 id="fixed-window">Fixed window</h3>
+<p>Cut time into <strong>windows</strong> of 10 seconds: 0 to 10, 10 to 20, and so on. Count the requests in the current window and refuse the sixth. A request at exactly 10.0 s belongs to the new window.</p>
+<p>It needs one counter for each key, and the counter can be deleted when the window ends. Its flaw is at the boundary. Five requests at 9.9 s and five at 10.0 s are all accepted, <strong>ten in a tenth of a second</strong>, because they fall in two windows. In general, up to twice the limit can pass in any short stretch across a boundary.</p>
+<h3 id="sliding-log">Sliding log</h3>
+<p>Keep the <strong>time of every accepted request</strong>. To decide, drop times that are 10 seconds old or more, and accept if fewer than 5 remain. A time logged at 9.5 s stops counting at exactly 19.5 s.</p>
+<p>It is exact: no stretch of 10 seconds ever holds more than 5. The price is memory and work in proportion to the limit. With 100,000 clients, each allowed 1,000 requests an hour, the logs can hold 100 million times. At 8 bytes each that is 800 MB before any overhead.</p>
+<h3 id="sliding-window-counter">Sliding window counter</h3>
+<p>Keep two counters, for the current fixed window and for the previous one. Then <strong>estimate</strong> how many requests fell in the last 10 seconds. If the current window is 30% over, the last 10 seconds still overlap 70% of the previous window:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>estimate = previous x (1 - part of current window elapsed) + current</code></pre></figure>
+<p>Accept if the estimate plus one is at most the limit. With a previous count of 5, 2 s into the window, the estimate is <code>5 x 0.8 + current</code>, so one request fits.</p>
+<p>It uses two numbers for each key and has no sharp boundary. But it assumes that the previous window&#39;s requests were <strong>spread evenly</strong>. When they came all at the end, the estimate fades them out too soon and lets more through than the limit. When they came at the start, it refuses requests that a log would accept.</p>
+<h3 id="watch-them">Watch them</h3>
+<p><viz-rate-limiter></viz-rate-limiter></p>
+<p>Keep <strong>Limit in 10 s</strong> at 5 and <strong>Counting</strong> at One shared unless told otherwise. Write your prediction, then press <strong>Run traffic</strong>. To follow one exact story, press <strong>Reset</strong>, then <strong>Step</strong> once for each event instead of Play. Changing a setting resets the run.</p>
+<ol>
+<li><strong>Token bucket</strong>, capacity 5, traffic <strong>Bursts</strong>. Two bursts of 12 arrive, 20 seconds apart. How many pass?</li>
+<li>The same with capacity 10. What changes, and what does it risk for the server behind?</li>
+<li><strong>Leaky queue</strong>, 5 places, <strong>Bursts</strong>. How many pass, and how far apart do they reach the API?</li>
+<li><strong>Fixed window</strong>, traffic <strong>Window edge</strong>. How many pass, and within how long?</li>
+<li><strong>Sliding log</strong> and then <strong>Sliding counter</strong>, both with <strong>Window edge</strong>. Which one breaks the limit, and why?</li>
+<li><strong>Token bucket</strong>, capacity 5, <strong>Bursts</strong>, with <strong>Counting</strong> set to <strong>Two copies</strong>. Predict before you run.</li>
+</ol>
+<details><summary>What you should see</summary><ol>
+<li>10 pass and 14 are refused: 5 from each burst.</li>
+<li>20 pass and 4 are refused. The server behind must now take 10 at once.</li>
+<li>12 pass, one every 2 seconds, and 12 are refused.</li>
+<li>10 pass and 2 are refused, and the 10 pass within 1 second.</li>
+<li>The log passes 5 and refuses 7. The counter passes 7, above the limit, because it assumes the previous window was even.</li>
+<li>20 pass and 4 are refused. Each copy has its own bucket, so the client got twice its limit.</li>
+</ol>
+</details><h2 id="telling-the-client">Telling the client</h2>
+<p>A refusal should help the client behave well. HTTP has status <a href="https://www.rfc-editor.org/rfc/rfc6585.html"><code>429 Too Many Requests</code></a>, whose response may include a <code>Retry-After</code> header saying how long to wait, and must not be stored by a cache. <a href="https://www.rfc-editor.org/rfc/rfc9110.html"><code>Retry-After</code></a> is a date or a whole number of seconds, so round a wait of 10 ms up to 1.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>HTTP/1.1 429 Too Many Requests
+Retry-After: 2
+Content-Type: application/json
+
+{&quot;error&quot;: &quot;rate_limited&quot;, &quot;detail&quot;: &quot;5 requests in 10 seconds&quot;}</code></pre></figure>
+<p>Clients also like to know how much is left <strong>before</strong> they are refused. Many APIs use headers such as <code>X-RateLimit-Remaining</code>, which are a convention, and whose meaning differs between APIs. For example, <a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">GitHub&#39;s <code>x-ratelimit-reset</code></a> is a clock time in seconds since 1970, while others send seconds to wait.</p>
+<p>The IETF is standardizing two fields, <code>RateLimit-Policy</code> and <code>RateLimit</code>. On 26 December 2026 this is <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/">still an Internet-Draft, not an RFC</a> (version 12, dated November 2026), and names have changed between versions. In version 12 it looks like this:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>RateLimit-Policy: &quot;default&quot;;q=100;w=60
+RateLimit: &quot;default&quot;;a=50;w=30</code></pre></figure>
+<p>The first says the quota is 100 per 60 seconds. The second says 50 are available over the next 30 seconds. The draft warns that a positive number is no guarantee that the next request will be served.</p>
+<p>A well-behaved client waits at least as long as <code>Retry-After</code> says, adds a little <a href="../connections-timeouts/#jitter">random jitter</a> so that thousands of clients do not return together, and gives up after a few attempts. A limiter must assume that some clients will not. Refusing is cheap, not free.</p>
+<h2 id="many-servers-one-limit">Many servers, one limit</h2>
+<p>With <code>N</code> servers each counting alone, a client can get up to <code>N</code> times the limit. There are several ways out.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>How it works</th>
+<th>What it costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared store</td>
+<td>Every decision asks one store</td>
+<td>A round trip and a dependency</td>
+</tr>
+<tr>
+<td>Split the limit</td>
+<td>Each of N servers allows limit / N</td>
+<td>Wrong when load is uneven</td>
+</tr>
+<tr>
+<td>Borrow in batches</td>
+<td>Take 10 tokens at a time</td>
+<td>Unused tokens sit idle</td>
+</tr>
+<tr>
+<td>Route by key</td>
+<td>One server handles each client</td>
+<td>Hot clients, moves on scaling</td>
+</tr>
+<tr>
+<td>Count locally, sync later</td>
+<td>Share totals every second</td>
+<td>Overshoot between syncs</td>
+</tr>
+</tbody></table></div>
+<p><strong>Splitting</strong> a limit of 100 between 8 servers gives 12 each, 96 in total. A client whose <a href="../stateless-scaling/#spreading-the-load">open connection</a> keeps it on one server gets only 12. And each server must learn the current <code>N</code> as the fleet changes.</p>
+<p><strong>Batches</strong> cut calls to the store by about ten. With 8 servers and batches of 10, up to 80 tokens can be stranded on servers that the client is not using, so small limits become unreliable.</p>
+<p><strong>Routing by key</strong> with <a href="../consistent-hashing/">consistent hashing</a> keeps the counter in one server&#39;s memory with no store at all. That server&#39;s restart forgets the counts, and a very busy client is a <a href="../hot-spots/">hot key</a>.</p>
+<p><strong>Late syncing</strong> can, in the worst case, let every server admit the full limit before it hears of the others. It suits large limits where a rough answer is enough.</p>
+<h3 id="the-shared-store-and-its-race">The shared store, and its race</h3>
+<p>The usual choice is Redis. The naive code reads the count, compares it and writes the new count. Between the read and the write, other servers do the same.</p>
+<ol>
+<li>The limit is 10 and 9 requests have been counted.</li>
+<li>Both servers read 9 and decide that one more fits.</li>
+<li>Both write 10. Two requests passed, one was counted.</li>
+</ol>
+<p>This is the <a href="../isolation-locking/">lost update</a> again. A lock around it would work, at the price of more round trips and every problem of <a href="../coordination-locks/">distributed locks</a>. It is better to make the read and the decision <strong>one operation</strong> inside the store.</p>
+<p><strong>For a fixed window</strong>, <code>INCR</code> adds one and returns the new value <a href="../redis/">atomically</a>. No two callers get the same number. But the counter needs an expiry, and calling <code>EXPIRE</code> as a second command leaves a gap. If the program dies between them, the key <strong>never expires</strong>, and that client is refused for ever once it reaches the limit. The <a href="https://redis.io/docs/latest/commands/incr/"><code>INCR</code> documentation</a> describes this leak and fixes it with a script. Redis 8.8 also added <a href="https://redis.io/docs/latest/commands/increx/"><code>INCREX</code></a>, one command that increments, respects an upper bound and sets an expiry only if there is none.</p>
+<p><strong>For a token bucket</strong>, several values must be read, computed and written together. A <strong>Lua script</strong> does this: <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Redis guarantees its atomic execution</a>, and no other command runs in the middle. The same guarantee means a slow script blocks everyone, so keep it short. Pass every key it touches as a key argument. In <a href="../redis/">Redis Cluster</a> they must also be in the same hash slot.</p>
+<h3 id="whose-clock">Whose clock?</h3>
+<p>Refill depends on the time since the last request. If each application server sends its own time, two servers whose <a href="../time-clocks/">clocks</a> differ by 2 seconds corrupt the bucket: one writes a time in the future, and the next sees no time passed, or too much.</p>
+<p>Ask the store instead. A script can call <a href="https://redis.io/docs/latest/commands/time/"><code>TIME</code></a>, so all decisions use one clock. (Replicas receive the writes a script made, not the script itself, in <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">Redis 7.0 and later</a>, so a changing clock does not make them disagree.) That clock can still jump, on a time correction or a failover to another machine. Clamp negative elapsed time to zero. A jump forward can at worst refill a bucket to its capacity.</p>
+<p>The shared store is not durable bookkeeping either. Redis replication is <a href="../redis/">asynchronous</a>, so after a failover the newest counts may be gone and a client gets a little extra. That is fine for protecting a service. It is not fine for billing.</p>
+<h3 id="when-the-store-is-down">When the store is down</h3>
+<p>Your limiter now sits on the path of every request. If its store is slow or gone, you must have decided in advance.</p>
+<ul>
+<li><strong>Fail open</strong>: let requests through. The service stays up, unprotected. <a href="https://stripe.com/blog/rate-limiters">Stripe advises this</a> for its limiters: catch errors so that a bug or a Redis outage does not block requests.</li>
+<li><strong>Fail closed</strong>: refuse them. Right when passing is the greater harm, such as login attempts or calls that cost money. It turns a store outage into your outage.</li>
+<li><strong>Fall back to local limits</strong>: each server applies a rough limit of its own, such as limit / N. Protection stays, accuracy goes.</li>
+</ul>
+<p>In every case put a <strong>short timeout</strong> on the call. A limiter that waits a second for its store adds a second to every request, which is worse than either answer. Alert when the fallback is used, because an open limiter looks exactly like a quiet day.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="five-algorithms-one-stream">Five algorithms, one stream</h3>
+<p>Save this as <code>five_limiters.py</code>. It uses the same traffic and the same boundary rules as the visualizer, with times in whole milliseconds so that nothing is rounded.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>WINDOW = 10_000            # ms: the limit is &quot;so many in 10 s&quot;
+LIMIT, SIZE = 5, 5         # requests per window; capacity or places
+
+
+def token_bucket(times):
+    level, last = SIZE * WINDOW, 0     # one token = WINDOW units
+    for t in times:
+        level = min(SIZE * WINDOW, level + (t - last) * LIMIT)
+        last = t
+        if level &gt;= WINDOW:
+            level -= WINDOW
+            yield t
+
+
+def leaky_queue(times):
+    gap, free, leaves = WINDOW // LIMIT, 0, []
+    for t in times:
+        if sum(1 for x in leaves if x &gt; t) &lt; SIZE:   # a place?
+            start = max(t, free)
+            free = start + gap
+            leaves.append(start)
+            yield start        # it reaches the API later, not now
+
+
+def fixed_window(times):
+    window, count = 0, 0
+    for t in times:
+        if t // WINDOW != window:
+            window, count = t // WINDOW, 0
+        if count &lt; LIMIT:
+            count += 1
+            yield t
+
+
+def sliding_log(times):
+    log = []
+    for t in times:
+        log = [x for x in log if x &gt; t - WINDOW]
+        if len(log) &lt; LIMIT:
+            log.append(t)
+            yield t
+
+
+def sliding_counter(times):
+    window, count, previous = 0, 0, 0
+    for t in times:
+        now = t // WINDOW
+        if now != window:
+            previous = count if now == window + 1 else 0
+            window, count = now, 0
+        left = WINDOW - t % WINDOW     # part of previous window
+        if previous * left + (count + 1) * WINDOW &lt;= LIMIT * WINDOW:
+            count += 1
+            yield t
+
+
+def most_in_window(passed):
+    return max(sum(1 for x in passed if t - WINDOW &lt; x &lt;= t)
+               for t in passed)
+
+
+burst = [1000 + 100 * i for i in range(12)]
+TRAFFIC = {
+    &quot;bursts&quot;: burst + [t + 20_000 for t in burst],
+    &quot;window edge&quot;: [9500 + 100 * i for i in range(10)]
+                   + [12_000, 14_000],
+    &quot;steady, 1 a second&quot;: [1000 * i for i in range(1, 31)],
+}
+
+for name, times in TRAFFIC.items():
+    print(f&quot;{name}: {len(times)} requests&quot;)
+    print(f&quot;  {'algorithm':&lt;17}{'passed':&gt;6}{'refused':&gt;8}&quot;
+          f&quot;{'most in 10 s':&gt;14}&quot;)
+    for limiter in (token_bucket, leaky_queue, fixed_window,
+                    sliding_log, sliding_counter):
+        passed = list(limiter(times))
+        print(f&quot;  {limiter.__name__:&lt;17}{len(passed):&gt;6}&quot;
+              f&quot;{len(times) - len(passed):&gt;8}&quot;
+              f&quot;{most_in_window(passed):&gt;14}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>bursts: 24 requests
+  algorithm        passed refused  most in 10 s
+  token_bucket         10      14             5
+  leaky_queue          12      12             5
+  fixed_window         10      14             5
+  sliding_log          10      14             5
+  sliding_counter      10      14             5
+window edge: 12 requests
+  algorithm        passed refused  most in 10 s
+  token_bucket          7       5             7
+  leaky_queue           8       4             5
+  fixed_window         10       2            10
+  sliding_log           5       7             5
+  sliding_counter       7       5             7
+steady, 1 a second: 30 requests
+  algorithm        passed refused  most in 10 s
+  token_bucket         19      11             9
+  leaky_queue          20      10             5
+  fixed_window         16      14             6
+  sliding_log          15      15             5
+  sliding_counter      14      16             5</code></pre></figure>
+<p><code>most in 10 s</code> is the largest number that reached the API in any 10 seconds.</p>
+<ul>
+<li><strong>Bursts</strong> that are far apart look alike for four algorithms. The queue passes one more in each burst, the one it serves at once before its five places fill, and delays the others.</li>
+<li><strong>The window edge</strong> separates them. The fixed window lets 10 through. The log holds 5. The counter holds less than 10 but more than 5.</li>
+<li><strong>Steady traffic</strong> at twice the allowed rate shows the long run. The token bucket first spends its savings, so one 10-second stretch holds 9. The sliding counter is here <strong>stricter</strong> than the log: 14 against 15.</li>
+<li><strong>The queue&#39;s numbers are departures.</strong> They never exceed 5 in 10 seconds, but some of those requests waited up to 10 seconds.</li>
+</ul>
+<h3 id="a-shared-limit-in-redis">A shared limit in Redis</h3>
+<p>Start a server that you can delete afterwards:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name rate-redis -p 127.0.0.1:6379:6379 redis:8</code></pre></figure>
+<p>Save this as <code>shared_counter.py</code>. Thirty threads, each with its own connection, stand in for requests arriving at different servers. A <strong>barrier</strong> holds them until all are ready. In <code>get_then_set</code> it sits between the read and the write, which forces the unlucky timing that production produces now and then. <code>INCREX</code> needs Redis 8.8 or newer.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import os
+import socket
+import threading
+
+PORT = int(os.environ.get(&quot;REDIS_PORT&quot;, &quot;6379&quot;))
+
+
+class Redis:
+    def __init__(self, port=PORT, timeout=10):
+        address = (&quot;127.0.0.1&quot;, port)
+        self.sock = socket.create_connection(address, timeout)
+        self.file = self.sock.makefile(&quot;rb&quot;)
+
+    def __call__(self, *args):
+        out = f&quot;*{len(args)}\r\n&quot;
+        for a in map(str, args):
+            out += f&quot;${len(a.encode())}\r\n{a}\r\n&quot;
+        self.sock.sendall(out.encode())
+        return self.read()
+
+    def read(self):
+        line = self.file.readline()[:-2].decode()
+        kind, rest = line[0], line[1:]
+        if kind == &quot;-&quot;:
+            raise RuntimeError(rest)
+        if kind == &quot;:&quot;:
+            return int(rest)
+        if kind == &quot;*&quot;:
+            return [self.read() for _ in range(int(rest))]
+        if kind == &quot;$&quot;:
+            if rest == &quot;-1&quot;:
+                return None
+            return self.file.read(int(rest) + 2)[:-2].decode()
+        return rest
+
+
+LIMIT, CLIENTS = 10, 30
+
+
+def get_then_set(db, together):
+    used = int(db(&quot;GET&quot;, &quot;rl:naive&quot;) or 0)
+    together.wait()            # everyone has read before any write
+    if used &lt; LIMIT:
+        db(&quot;SET&quot;, &quot;rl:naive&quot;, used + 1)
+        return True
+    return False
+
+
+def incr(db, together):
+    together.wait()
+    return db(&quot;INCR&quot;, &quot;rl:incr&quot;) &lt;= LIMIT
+
+
+SCRIPT = &quot;&quot;&quot;
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+if n &gt; tonumber(ARGV[1]) then return 0 end
+return 1
+&quot;&quot;&quot;
+
+
+def script(db, together):
+    together.wait()
+    return db(&quot;EVAL&quot;, SCRIPT, 1, &quot;rl:script&quot;, LIMIT, 60) == 1
+
+
+def increx(db, together):      # needs Redis 8.8 or newer
+    together.wait()
+    reply = db(&quot;INCREX&quot;, &quot;rl:increx&quot;, &quot;UBOUND&quot;, LIMIT,
+               &quot;EX&quot;, 60, &quot;ENX&quot;)
+    return reply[1] == 1       # how much was really added
+
+
+BUCKET = &quot;&quot;&quot;
+local t = redis.call('TIME')          -- the server's clock
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local capacity = tonumber(ARGV[1])
+local per_ms = tonumber(ARGV[2]) / 1000
+local v = redis.call('HMGET', KEYS[1], 'tokens', 'at')
+local tokens = tonumber(v[1]) or capacity
+local at = tonumber(v[2]) or now
+tokens = math.min(capacity,
+                  tokens + math.max(0, now - at) * per_ms)
+local allowed, wait = 0, 0
+if tokens &gt;= 1 then
+  allowed, tokens = 1, tokens - 1
+else
+  wait = math.ceil((1 - tokens) / per_ms)
+end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'at', now)
+redis.call('PEXPIRE', KEYS[1], math.ceil(capacity / per_ms))
+return {allowed, wait}
+&quot;&quot;&quot;
+
+
+def bucket(db, together):      # 5 tokens, 0.1 more each second
+    together.wait()
+    return db(&quot;EVAL&quot;, BUCKET, 1, &quot;rl:bucket&quot;, 5, 0.1)[0] == 1
+
+
+def race(method):
+    together = threading.Barrier(CLIENTS)
+    results = []
+
+    def client():
+        db = Redis()
+        results.append(method(db, together))
+
+    threads = [threading.Thread(target=client)
+               for _ in range(CLIENTS)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return sum(results)
+
+
+db = Redis()
+db(&quot;DEL&quot;, &quot;rl:naive&quot;, &quot;rl:incr&quot;, &quot;rl:script&quot;, &quot;rl:increx&quot;,
+   &quot;rl:bucket&quot;, &quot;rl:crash&quot;)
+print(f&quot;{CLIENTS} requests at once, limit {LIMIT}&quot;)
+for method in (get_then_set, incr, script, increx):
+    print(f&quot;  {method.__name__:&lt;14} allowed {race(method)}&quot;)
+print(f&quot;  {'token bucket':&lt;14} allowed {race(bucket)} (capacity 5)&quot;)
+
+print(&quot;INCR, then a crash before EXPIRE&quot;)
+db(&quot;INCR&quot;, &quot;rl:crash&quot;)         # the program dies on this line
+print(&quot;  seconds left on the counter:&quot;, db(&quot;TTL&quot;, &quot;rl:crash&quot;))
+
+print(&quot;the store is down&quot;)
+try:
+    Redis(port=1, timeout=0.2)
+except OSError:
+    servers = 4
+    print(&quot;  fail open: allow all.  fail closed: refuse all.&quot;)
+    print(f&quot;  local fallback: {LIMIT} // {servers} = &quot;
+          f&quot;{LIMIT // servers} per server&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>30 requests at once, limit 10
+  get_then_set   allowed 30
+  incr           allowed 10
+  script         allowed 10
+  increx         allowed 10
+  token bucket   allowed 5 (capacity 5)
+INCR, then a crash before EXPIRE
+  seconds left on the counter: -1
+the store is down
+  fail open: allow all.  fail closed: refuse all.
+  local fallback: 10 // 4 = 2 per server</code></pre></figure>
+<ul>
+<li><strong>Read then write allowed all 30.</strong> Every thread read 0. The counter ends at 1.</li>
+<li><strong>The atomic versions allowed exactly the limit</strong>, however the threads were scheduled.</li>
+<li><strong><code>-1</code> means no expiry.</strong> That counter will live for ever. Note that the script above sets the expiry only when the count is 1, so it cannot repair such a key. <code>INCREX</code> with <code>ENX</code> sets one whenever it is missing.</li>
+<li><strong>The bucket&#39;s expiry</strong> is the time to refill from empty. After that a missing key and a full bucket mean the same, so idle clients take no memory.</li>
+</ul>
+<p><code>INCR</code> and the script count refused requests too, and <code>INCREX</code> with a bound does not. For a fixed window both are safe.</p>
+<p>When you finish, remove the server with <code>docker rm -f -v rate-redis</code>.</p>
+<h3 id="now-build-one">Now build one</h3>
+<p>The lab builds a token bucket step by step, with a clock that you move by hand: lazy refill, request cost, retry time, threads, one bucket for each client, and the safe removal of idle ones.</p>
+<p><lab-token-bucket></lab-token-bucket></p>
+<h2 id="worked-example-limits-for-a-public-api">Worked example: limits for a public API</h2>
+<p>A company sells an API. It runs on 4 to 16 autoscaled servers behind a gateway, and receives up to 5,000 requests a second. The figures are examples.</p>
+<p><strong>1. What must be protected?</strong> The database can serve about 8,000 simple requests a second, so normal load is safe, but one client retrying in a loop could use it all. Reports are 50 times as expensive. Logins invite password guessing. SMS messages cost money.</p>
+<p><strong>2. Per API key: a token bucket</strong> of 100 a second, capacity 200. Clients are programs that send in bursts, and a bucket allows a burst without raising the sustained rate. A report costs 50 tokens, so a key can run two a second. Capacity must be at least the largest cost, or that request can <strong>never</strong> pass.</p>
+<p><strong>3. Per tenant: a second bucket</strong> of 500 a second, capacity 1,000, because one customer may create many keys. Check both and spend from both in <strong>one script</strong>. Otherwise a request refused by the tenant limit has already used the key&#39;s tokens. Put the tenant ID in braces in both key names, a <a href="../redis/">hash tag</a>, so that a cluster keeps them together.</p>
+<p><strong>4. Login: a sliding log</strong>, 5 attempts per account in 15 minutes, plus a looser one per IP address. The limit is small, so the log is small, and exactness matters. A limit per account alone lets anyone lock a victim out by guessing, so treat a tripped limit as a signal for an extra check, not only a ban.</p>
+<p><strong>5. Where the state lives.</strong> Redis, with replicas. 5,000 requests a second means 5,000 script calls, one each.</p>
+<p><strong>6. Failure.</strong> Timeout of 20 ms. General limits fall back to a local bucket on each server, refilling at <code>rate / 16</code>, sized for the largest fleet so that the sustained rate never adds up to more than the limit. Its capacity cannot be <code>200 / 16</code>, which is below the cost of a report, so keep 50 and accept that 16 servers could let a burst of 800 through. Login and SMS limits fail closed.</p>
+<p><strong>7. The answer.</strong> <code>429</code> with <code>Retry-After</code>. A bucket that refills 100 a second and lacks 50 tokens needs 0.5 s, sent as 1.</p>
+<p><strong>8. Rollout.</strong> Run the limiter in <strong>shadow mode</strong> first: record what it would refuse, and refuse nothing. Stripe calls this <a href="https://stripe.com/blog/rate-limiters">dark launching</a>. The log will show a real customer whose nightly job you were about to break.</p>
+<p><strong>Left out.</strong> A limiter run as its own service, with its own capacity and failure design, is the subject of <a href="../design-rate-limiter/">designing a rate limiter</a>.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>State per key</th>
+<th>Bursts</th>
+<th>Main weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Token bucket</td>
+<td>Two numbers</td>
+<td>Up to capacity</td>
+<td>Allows more than &quot;rate&quot; says</td>
+</tr>
+<tr>
+<td>Leaky queue</td>
+<td>The waiting requests</td>
+<td>Smoothed</td>
+<td>Delay</td>
+</tr>
+<tr>
+<td>Fixed window</td>
+<td>One counter</td>
+<td>Twice at edges</td>
+<td>Boundary</td>
+</tr>
+<tr>
+<td>Sliding log</td>
+<td>One time per request</td>
+<td>Exact</td>
+<td>Memory</td>
+</tr>
+<tr>
+<td>Sliding counter</td>
+<td>Two counters</td>
+<td>Nearly exact</td>
+<td>Estimate</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>token bucket</strong> is a sensible default for APIs. Choose a <strong>fixed window</strong> when the rule itself is a calendar (&quot;10,000 a day, resets at midnight&quot;) or when rough is enough. Choose a <strong>log</strong> when the limit is small and must be exact. Choose a <strong>queue</strong> when the thing behind cannot take bursts and callers can wait.</p>
+<p>Sometimes a <strong>concurrency limit</strong> fits better than a rate: at most 3 reports running at once for each customer. It adapts by itself when requests get slow. It needs every slot to be released, so give each one an expiry in case the holder dies.</p>
+<p><strong>You may not need a limiter</strong> of your own for an internal service with a few known callers, or where the gateway or CDN already applies limits that are good enough. A limiter is one more thing that can refuse good traffic.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>nginx</strong> limits requests with <a href="https://nginx.org/en/docs/http/ngx_http_limit_req_module.html">what it calls the leaky bucket method</a>. This allows 1 request a second for each address, with room for 5 extra:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>limit_req_zone $binary_remote_addr zone=one:10m rate=1r/s;
+limit_req zone=one burst=5 nodelay;
+limit_req_status 429;</code></pre></figure>
+<p>Without <code>nodelay</code>, extra requests are <strong>delayed</strong> to the set rate: the queue. With it, they are served at once while there is room: the meter. The default status for a refusal is <code>503</code>, so the third line matters. So nine requests sent at once get six replies of <code>200</code> and three of <code>429</code>.</p>
+<p><strong>Cloudflare</strong> described a <a href="https://blog.cloudflare.com/counting-things-a-lot-of-different-things/">sliding window counter</a> built on two numbers per client. With 42 requests in the previous minute and 18 in the current one, 15 s in, the estimate is <code>42 x 0.75 + 18 = 49.5</code>. In its analysis of 400 million requests, 0.003% were wrongly allowed or limited. It counts in each of its locations, not in one central place, which would be too slow.</p>
+<p><strong>Stripe</strong> wrote that it uses <a href="https://stripe.com/blog/rate-limiters">token buckets in Redis</a>, and alongside the request rate limiter a limit on concurrent requests and two load shedders.</p>
+<p><strong>Amazon API Gateway</strong> also <a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">uses the token bucket</a>, and says its throttles and quotas are best-effort targets, not guaranteed ceilings.</p>
+<p><strong>Envoy</strong> can ask a separate rate limit service about each request. The call <a href="https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/ratelimit/v3/rate_limit.proto">times out after 20 ms by default</a>, and if the service does not answer, traffic is refused only when <code>failure_mode_deny</code> is set to true.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Counting in each server</strong> and quoting the number as the limit.</p>
+<p><strong>Reading, then writing</strong> the counter. It passes every test with one user.</p>
+<p><strong><code>INCR</code> without a safe expiry</strong>, which blocks a client for ever after one badly timed crash.</p>
+<p><strong>Trusting client time or a client header</strong> for the key. Both can be forged or wrong.</p>
+<p><strong>Making the limiter a single point of failure</strong>: no timeout and no decision about what happens without it.</p>
+<p><strong>A limit with no burst allowance</strong> for clients that are bursty by nature, such as a page that makes 20 calls to load.</p>
+<p><strong>Refusing without <code>Retry-After</code></strong>, so clients retry at once and add load.</p>
+<p><strong>Limiting by IP alone</strong> and blocking a whole university.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-the-edge">1. The edge</h3>
+<p>A fixed window allows 60 requests a minute. What is the most a client can send in 2 seconds? And with a token bucket of 1 a second, capacity 60?</p>
+<details><summary>Solution</summary><p>Fixed window: 60 in the last second of one minute and 60 in the first second of the next, so <strong>120</strong>. Token bucket: 60 saved tokens plus 2 that arrive in those 2 seconds, so <strong>62</strong>. The bucket&#39;s burst is its capacity, which you choose separately from the rate. To stop a burst of 60, lower the capacity.</p>
+</details><h3 id="2-estimate">2. Estimate</h3>
+<p>A sliding counter allows 100 a minute. The previous minute had 80 requests. It is 45 s into the current minute, which has 70 so far. Is the next request accepted?</p>
+<details><summary>Solution</summary><p>The last 60 s overlap the previous minute by 15 s, a quarter. Estimate: 80 x 0.25 + 70 = 90. With one more, 91, which is at most 100: <strong>accepted</strong>. If all 80 had arrived in the last 15 s of the previous minute, the true count would be 150, and the limiter is letting through far too many.</p>
+</details><h3 id="3-change-the-capacity">3. Change the capacity</h3>
+<p>In <code>five_limiters.py</code>, set <code>SIZE</code> to 10 and keep <code>LIMIT</code> at 5. Predict the number passed by the token bucket and the queue for <strong>bursts</strong>, then run it.</p>
+<details><summary>Solution</summary><p>The token bucket passes <strong>20</strong>, 10 in each burst: it saved 10 tokens, and in the 20 quiet seconds it regained them.</p>
+<p>The queue passes <strong>21</strong>. In the first burst one request leaves at once and 10 wait, leaving one every 2 s until 21.0 s. The second burst starts just then, so none of its requests can leave at once, and only 10 get a place. The last of them waits about 20 s, double the longest wait before.</p>
+<p>For the queue, the server behind still sees one request every 2 s. For the bucket, the burst that reaches the server has doubled.</p>
+</details><h3 id="4-break-the-script">4. Break the script</h3>
+<p>In <code>shared_counter.py</code>, replace the <code>script</code> method with two calls, <code>INCR</code> and then, if the result is 1, <code>EXPIRE</code>. Does the number allowed change? What has?</p>
+<details><summary>Solution</summary><p>It still allows exactly 10, because <code>INCR</code> alone gives each caller a different number. What changed is failure behaviour: there is now a moment in which the key exists with no expiry. A test that only counts allowed requests cannot see it. You would have to stop the program between the two calls, as the crash part of the program imitates.</p>
+</details><h3 id="5-design">5. Design</h3>
+<p>A service may send 50 messages a second to an SMS provider. It has 6 worker processes that read a <a href="../message-queues/">queue</a>. Traffic has bursts of 500. How do you stay under the limit?</p>
+<details><summary>Solution</summary><p>The messages already wait in a durable queue, so nothing needs refusing. Give the workers one shared token bucket in Redis, rate 50 a second with a small capacity, and have a worker wait when it gets no token, using the returned wait time. A burst of 500 then takes about 10 s. Splitting 50 as 8 per worker also works (48 a second) but wastes capacity when a worker is down. If the store is down, fail closed: pause sending, because exceeding the provider&#39;s limit is worse than delay. Login codes need a time to live, since a code sent late is useless.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A limit names a <strong>key</strong>, a unit of <strong>cost</strong> and a time. Several limits often apply at once.</li>
+<li>A <strong>token bucket</strong> allows bursts up to its capacity over a steady rate. A <strong>leaky bucket</strong> is either the same thing as a meter, or a <strong>queue</strong> that trades delay for a smooth output.</li>
+<li>A <strong>fixed window</strong> is cheap and allows twice the limit at an edge. A <strong>sliding log</strong> is exact and uses memory. A <strong>sliding counter</strong> estimates.</li>
+<li>Refuse with <code>429</code> and <code>Retry-After</code>. The <code>RateLimit</code> fields are still a draft.</li>
+<li>Counters in each server multiply with the fleet. A shared store needs an <strong>atomic</strong> check and update, one clock, and an expiry that cannot be lost.</li>
+<li>Decide in advance whether to <strong>fail open</strong>, <strong>fail closed</strong> or fall back when the store is down.</li>
+</ul>
+<p>A limiter answers &quot;may this caller do one more thing?&quot;. It does not answer &quot;can the system do one more thing right now?&quot;. When work arrives faster than it can be done, something must wait, be refused or be thrown away, and the choice has to travel back to whoever is sending. That is <a href="../async-overload/">asynchronous processing and overload</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can choose the key, cost and place for a limit</li><li>I can trace all five algorithms on the same burst</li><li>I can say how far each algorithm can exceed its stated limit</li><li>I can size a token bucket's rate and capacity for a real client</li><li>I can return a refusal that tells the client when to come back</li><li>I can write a shared limiter with no race between read and write</li><li>I can avoid a counter that never expires</li><li>I can choose fail open, fail closed or local fallback and defend it</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-ticket-machine">Start with a ticket machine</a></li><li><a href="#why-limit-at-all">Why limit at all</a></li><li><a href="#five-algorithms">Five algorithms</a></li><li><a href="#telling-the-client">Telling the client</a></li><li><a href="#many-servers-one-limit">Many servers, one limit</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-limits-for-a-public-api">Worked example: limits for a public API</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

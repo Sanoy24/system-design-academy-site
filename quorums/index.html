@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quorums and Leaderless Replication · System Design Academy</title>
+<meta name="description" content="Quorum reads and writes, read repair and anti-entropy, gossip. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Quorums and Leaderless Replication">
+<meta property="og:description" content="Quorum reads and writes, read repair and anti-entropy, gossip. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/quorums/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/quorums/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Quorums and Leaderless Replication","learningResourceType":"Chapter","teaches":["quorum reads and writes","read repair and anti-entropy","gossip"],"url":"https://sanoy24.github.io/system-design-academy-site/quorums/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="quorums"><article class="page"><header class="ch-head"><p class="ch-part">Part 5: Distributed Systems Fundamentals</p><h1><span class="num">5.4</span> Quorums and Leaderless Replication</h1><p class="ch-meta"><span>Builds on <a href="../cap-pacelc/">CAP and PACELC Without the Myths</a>, <a href="../consistent-hashing/">Consistent Hashing</a></span></p></header>
+<div class="prose"><p>Three machines hold a copy of your data. You write to all three and wait for all three to answer. Your data is very safe, and your service stops as soon as any one of them does.</p>
+<p>So you wait for only one. Now writes are quick and hardly ever fail. But a reader who asks one of the other two may get yesterday&#39;s value, and you will never know.</p>
+<p>What if you wait for two, and readers ask two? Any two of three machines have one in common. So a reader always meets at least one machine that has the newest write. One machine can be down, and nobody has to be the boss.</p>
+<p>That is a <strong>quorum</strong>, and it is one of the most useful ideas in this part. It is also one of the most oversold. You will read in many places that this gives &quot;strong consistency&quot;. In this chapter you will build it, see exactly what it gives, and then break it in three different ways.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain leaderless replication, and what the numbers N, W and R control.</li>
+<li>Prove that W + R &gt; N makes a read meet the latest confirmed write, and say why majorities are the usual choice.</li>
+<li>Show, step by step, histories in which W + R &gt; N is true and the result is still not linearizable.</li>
+<li>Explain sloppy quorums and hinted handoff, and what they trade away.</li>
+<li>Say how read repair, hints and anti-entropy with Merkle trees bring copies together, and why you need all three.</li>
+<li>Explain how gossip spreads news, and what it cannot decide.</li>
+</ul>
+<p>You need <a href="../cap-pacelc/">CAP and PACELC</a> and <a href="../consistent-hashing/">consistent hashing</a>, where each key got a <strong>preference list</strong>: the nodes that should hold its copies.</p>
+<h2 id="three-relatives-and-a-door-code">Three relatives and a door code</h2>
+<p>A family has a holiday house with a code on the door. Three relatives, Rosa, Sam and Tom, each keep the code in a notebook with the date it was set. Nobody is in charge.</p>
+<p>When you change the code, you phone until <strong>two</strong> of them have written it down. When you need the code, you phone until <strong>two</strong> have told you what they have, and you believe the newer date.</p>
+<p>It works because two calls and two calls, among three people, must hit one person twice. It works when one of them is on holiday. And without the dates it would be useless: you would hear two different codes, and not know which to believe.</p>
+<p>Now think of the trouble. You reach Rosa, and then your phone dies. Does the family have the new code or the old one? Or you and your sister change the code on the same afternoon. Or Tom&#39;s calendar is wrong. The rule &quot;two and two&quot; helps in none of these cases. Keep them in mind; all three come back.</p>
+<h2 id="no-leader">No leader</h2>
+<p>In <a href="../replication/">replication</a> one node was the primary. All writes went through it, and it put them in order. The price is failover: when the primary is gone, nobody can write until a new one is chosen.</p>
+<p>In <strong>leaderless replication</strong> any replica accepts reads and writes. Usually the client sends its request to some node, which acts as the <strong>coordinator</strong> for this one request. It passes the request to the replicas of the key, collects answers, and replies to the client.</p>
+<ol>
+<li>The client picks any node. The next request may use another one.</li>
+<li>The coordinator sends the write to <strong>all</strong> replicas of the key.</li>
+<li>It waits until <strong>W</strong> of them have confirmed. Here two are enough, and the client gets &quot;ok&quot;.</li>
+<li>Replica 3 may be slow, cut off or dead. The write counts all the same. Replica 3 now misses something, and must get it later.</li>
+</ol>
+<p>There is no failover, because there is nothing to fail over. In return, nobody puts the writes in order. Two clients may write at the same moment through two coordinators, and the replicas may receive the two writes in different orders. So each write carries a <strong>version</strong>, and each replica keeps the higher one.</p>
+<p>Three numbers describe the arrangement:</p>
+<ul>
+<li><strong>N</strong>: how many replicas a key has. This is not the number of machines in the cluster, which can be hundreds.</li>
+<li><strong>W</strong>: how many must confirm a write before the client is told &quot;ok&quot;.</li>
+<li><strong>R</strong>: how many must answer a read. The coordinator returns the newest version among the answers.</li>
+</ul>
+<p>A <strong>quorum</strong> is a set of nodes big enough to act for the whole group. How big is &quot;big enough&quot;?</p>
+<h2 id="why-w-r-n">Why W + R &gt; N</h2>
+<p>A write was confirmed by W nodes. A read asks R nodes. If the two groups had no node in common, they would need W + R different nodes. But there are only N. So if <strong>W + R &gt; N</strong>, at least one node is in both, and it has the write. The number of shared nodes is at least W + R − N.</p>
+<p>This program tries every possible pair of groups. Save it as <code>overlap.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from itertools import combinations
+
+def overlap(n, w, r):
+    &quot;&quot;&quot;Smallest number of nodes shared by a write and a read set.&quot;&quot;&quot;
+    return min(len(set(a) &amp; set(b))
+               for a in combinations(range(n), w)
+               for b in combinations(range(n), r))
+
+print(&quot;N  W  R   W+R&gt;N   shared   down: write / read still works&quot;)
+for n, w, r in ((3, 2, 2), (3, 1, 1), (3, 3, 1), (3, 1, 3),
+                (3, 1, 2), (4, 3, 2), (5, 3, 3), (5, 2, 2)):
+    print(f&quot;{n}  {w}  {r}   {'yes' if w + r &gt; n else 'no':&lt;5}&quot;
+          f&quot;{overlap(n, w, r):&gt;6}{n - w:&gt;12} / {n - r}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>N  W  R   W+R&gt;N   shared   down: write / read still works
+3  2  2   yes       1           1 / 1
+3  1  1   no        0           2 / 2
+3  3  1   yes       1           0 / 2
+3  1  3   yes       1           2 / 0
+3  1  2   no        0           2 / 1
+4  3  2   yes       1           1 / 2
+5  3  3   yes       1           2 / 2
+5  2  2   no        0           3 / 3</code></pre></figure>
+<p><em>Shared</em> is the worst case over all pairs. The last column says how many replicas may be down while writes, or reads, still succeed.</p>
+<ul>
+<li><strong>3, 2, 2</strong> always shares a node, and survives one failure for both kinds. This is the most common choice, and Amazon&#39;s Dynamo paper calls it <a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">the common configuration</a> of its instances.</li>
+<li><strong>3, 3, 1</strong> and <strong>3, 1, 3</strong> share a node as well. One makes reads cheap and writes fragile, the other does the opposite.</li>
+<li><strong>3, 1, 1</strong> is the quickest, and may share nothing. A read can miss a write that was confirmed long ago.</li>
+<li><strong>4, 3, 2</strong> is worth a look. With four replicas, a safe pair such as W = 3 and R = 2 lets only one node fail for writes, the same as with three replicas. An even number costs more and brings little. This is why you see 3 and 5 everywhere.</li>
+</ul>
+<h3 id="majorities">Majorities</h3>
+<p>A <strong>majority</strong> is more than half: 2 of 3, 3 of 5. If W and R are both majorities, then W + R &gt; N. Something else is true as well: <strong>any two writes overlap</strong>. That needs W &gt; N ÷ 2.</p>
+<p>This matters. With N = 3, W = 1, R = 3, reads always find the latest confirmed write. But two clients can each write to a different node, at the same time, and <em>both</em> get &quot;ok&quot; although no node has seen both. With majorities, at least one node sees both, and can notice.</p>
+<p>&quot;Two majorities always share a node&quot; is a small fact with a long career. You used it to stop <a href="../distributed-challenges/#network-partitions">split brain</a>, and it carries the whole of <a href="../consensus-raft/">consensus</a>.</p>
+<h3 id="what-it-does-for-latency">What it does for latency</h3>
+<p>The coordinator usually sends to all N and waits for the fastest W. So W = 2 of 3 means that the <em>slowest</em> replica does not matter. Suppose that each replica is slow in 1% of requests, independently. The chance that a write is slow:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>W</th>
+<th>Slow when</th>
+<th>Chance</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>all three are slow</td>
+<td>0.0001%</td>
+</tr>
+<tr>
+<td>2</td>
+<td>at least two are slow</td>
+<td>0.03%</td>
+</tr>
+<tr>
+<td>3</td>
+<td>any one is slow</td>
+<td>2.97%</td>
+</tr>
+</tbody></table></div>
+<p>Waiting for all copies makes the rare case common. Waiting for a majority hides it. Real machines are not fully independent, since they share networks and software, so expect less than this. The direction is right.</p>
+<h2 id="what-w-r-n-does-not-give-you">What W + R &gt; N does not give you</h2>
+<p>The rule compares <em>sets of nodes</em>. <a href="../consistency-models/#linearizability-as-if-there-were-one-copy">Linearizability</a> is about <em>time</em>: operations that overlap, fail halfway, or depend on clocks. Here are three histories with N = 3, W = 2, R = 2. Save this as <code>quorum.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>N = 3
+
+class Store:
+    def __init__(self):
+        self.copies = [(0, &quot;old&quot;)] * N      # (timestamp, value)
+
+    def put(self, item, nodes):
+        for i in nodes:                 # the newest timestamp wins
+            self.copies[i] = max(self.copies[i], item)
+
+    def read(self, nodes, write_back=False):
+        newest = max(self.copies[i] for i in nodes)
+        if write_back:                  # finish what others began
+            self.put(newest, nodes)
+        return newest[1]
+
+print(&quot;1. two reads during one write (W = 2, R = 2)&quot;)
+for write_back in (False, True):
+    s = Store()
+    s.put((1, &quot;new&quot;), [0])              # the write has reached node 0
+    first = s.read([0, 1], write_back)
+    second = s.read([1, 2], write_back)
+    s.put((1, &quot;new&quot;), [1])              # now it is confirmed
+    print(f&quot;   write back {write_back!s:&lt;5}: {first}, then {second}&quot;)
+
+print(&quot;2. a write that failed&quot;)
+s = Store()
+s.put((1, &quot;failed&quot;), [0])       # one of three: an error
+print(&quot;   read from 1 and 2:&quot;, s.read([1, 2]))
+print(&quot;   read from 0 and 1:&quot;, s.read([0, 1]))
+
+print(&quot;3. a clock that is behind&quot;)
+s = Store()
+s.put((1005, &quot;Ana&quot;), [0, 1])            # her server's clock is fast
+s.put((1002, &quot;Ben&quot;), [1, 2])            # later, and also confirmed
+print(&quot;   read from 1 and 2:&quot;, s.read([1, 2]))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. two reads during one write (W = 2, R = 2)
+   write back False: new, then old
+   write back True : new, then new
+2. a write that failed
+   read from 1 and 2: old
+   read from 0 and 1: failed
+3. a clock that is behind
+   read from 1 and 2: Ana</code></pre></figure>
+<h3 id="1-a-write-in-progress">1. A write in progress</h3>
+<ol>
+<li>A client writes &quot;new&quot;. The message has reached node 0. The one to node 1 is still on its way.</li>
+<li>Read 1 asks nodes 0 and 1. The newest version is &quot;new&quot;. The read ends.</li>
+<li>Read 2 starts <strong>after</strong> read 1 has ended. It asks nodes 1 and 2, and both still hold &quot;old&quot;.</li>
+<li>The write reaches node 1, and is confirmed.</li>
+</ol>
+<p>Both reads asked two nodes. The write waited for two. The arithmetic was respected, and yet the value went from new to old. You know from <a href="../consistency-models/">consistency models</a> that no single copy could have done this.</p>
+<p>The cure is in the second line of the output. Before read 1 returns &quot;new&quot;, it <strong>writes &quot;new&quot; back</strong> to a quorum. Now nobody can miss it. In effect, the reader finishes the writer&#39;s work. A classic paper by Attiya, Bar-Noy and Dolev <a href="https://groups.csail.mit.edu/tds/papers/Attiya/TM-423.pdf">proved</a> that with majorities, one writer, and reads that write back, you get a linearizable value without any leader. Several writers work too, if each first asks a majority for the current version and then chooses a higher one. The price is a second round trip.</p>
+<h3 id="2-a-write-that-failed">2. A write that failed</h3>
+<p>A write reaches one node, and the other two do not answer. The client gets an error. What is the value now?</p>
+<p>It is <strong>undecided</strong>. A read of nodes 1 and 2 says &quot;old&quot;. A read of nodes 0 and 1 says &quot;failed&quot;, the value that the client was told did not succeed. If a later read repairs the copies, the &quot;failed&quot; write spreads and becomes permanent.</p>
+<p>Nobody rolls back. There is no transaction around the three nodes, and the one that accepted the write does not know that the others didn&#39;t. So an error from a quorum write is the <em>unknown</em> outcome from <a href="../connections-timeouts/#a-timeout-is-not-an-answer">timeouts</a> once more. Write the same value again until it is confirmed, and make the operation safe to repeat.</p>
+<h3 id="3-a-clock-that-is-behind">3. A clock that is behind</h3>
+<p>How does a replica know which version is newer? In many stores by a <strong>timestamp</strong>, and the higher one wins. That is <strong>last write wins</strong> (LWW). The name promises too much. It should be &quot;highest timestamp wins&quot;.</p>
+<p>In the program, Ana writes first, through a server whose clock runs fast. Ben writes later, through a server with a lower time. His write is confirmed by two nodes. Then a read from exactly these two nodes returns Ana&#39;s value. Ben&#39;s write was <strong>confirmed and lost</strong>, with no failure and no concurrency at all. The two machines disagreed by 3 on what time it was.</p>
+<p>Even with perfect clocks, LWW drops one of two concurrent writes in silence. That is fine for &quot;last seen online&quot;. It is not fine for a shopping cart.</p>
+<p>The better way is to notice that neither write knew of the other, <strong>keep both</strong>, and let the application merge them. For that you need versions that show who had seen what, called <em>version vectors</em>. How they work, and why clocks disagree, is the subject of <a href="../time-clocks/">time, clocks and ordering</a>.</p>
+<h3 id="so-what-do-you-have">So what do you have?</h3>
+<p>With W + R &gt; N, and no failures or overlapping operations, a read returns the latest confirmed write. That is useful, and much better than reading one random copy. It is not a lock, not a transaction, and not safe for &quot;read, then decide, then write&quot;. Even with the write-back, a quorum register gives you reads and writes only. A <a href="../consistency-models/#where-you-need-it">compare-and-set</a> needs <a href="../consensus-raft/">consensus</a>.</p>
+<h2 id="build-it-cut-a-real-cluster-in-two">Build it: cut a real cluster in two</h2>
+<p>Now with a real database. Apache Cassandra is a <a href="../specialized-databases/">wide-column store</a> without a leader. You choose W and R for each request, as a <strong>consistency level</strong>: <code>ONE</code>, <code>QUORUM</code> (a majority) or <code>ALL</code>.</p>
+<p>You need about 4 GB of free memory. Start the nodes one after another. Each takes a minute or two.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker network create cass-net
+docker run -d --name cass1 --hostname cass1 --network cass-net \
+  -e CASSANDRA_SEEDS=cass1 -e MAX_HEAP_SIZE=512M \
+  -e HEAP_NEWSIZE=128M cassandra:5</code></pre></figure>
+<p>Wait until <code>docker exec cass1 cqlsh -e &quot;SHOW VERSION&quot;</code> answers. Then run the second command again with <code>cass2</code> as name and hostname, wait in the same way, and then with <code>cass3</code>. (<code>CASSANDRA_SEEDS</code> stays <code>cass1</code>: it is the node that newcomers ask first.) At the end this shows three lines that begin with <code>UN</code>, for <em>up</em> and <em>normal</em>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 nodetool status</code></pre></figure>
+<p>Create a table with three copies of each row, and a seat:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 cqlsh -e &quot;
+  CREATE KEYSPACE shop WITH replication =
+    {'class': 'SimpleStrategy', 'replication_factor': 3};
+  CREATE TABLE shop.seat (id text PRIMARY KEY, holder text);
+  CONSISTENCY QUORUM;
+  INSERT INTO shop.seat (id, holder) VALUES ('12A', 'free');&quot;</code></pre></figure>
+<h3 id="the-partition">The partition</h3>
+<p>Unplug the third node from the network. Then wait until <code>nodetool status</code> on <code>cass1</code> shows it as <code>DN</code>, <em>down</em>, which takes some seconds:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker network disconnect cass-net cass3</code></pre></figure>
+<p>On the majority side, sell the seat to Ben:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 cqlsh -e &quot;CONSISTENCY QUORUM;
+  UPDATE shop.seat SET holder = 'Ben' WHERE id = '12A';
+  SELECT * FROM shop.seat;&quot;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Consistency level set to QUORUM.
+
+ id  | holder
+-----+--------
+ 12A |    Ben</code></pre></figure>
+<p>Now ask the lonely node, first with <code>QUORUM</code>, then with <code>ONE</code>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass3 cqlsh -e &quot;CONSISTENCY QUORUM;
+  SELECT * FROM shop.seat;&quot;
+docker exec cass3 cqlsh -e &quot;CONSISTENCY ONE;
+  SELECT * FROM shop.seat;&quot;</code></pre></figure>
+<p>The first gives an error that contains this:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Cannot achieve consistency level QUORUM
+'required_replicas': 2, 'alive_replicas': 1</code></pre></figure>
+<p>The second gives an answer, and it is out of date:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> id  | holder
+-----+--------
+ 12A |   free</code></pre></figure>
+<p>This is <a href="../cap-pacelc/">CAP</a> on your own computer. <strong>One database, one node, one minute: with <code>QUORUM</code> it refuses, with <code>ONE</code> it answers and is wrong.</strong> Is Cassandra &quot;AP&quot;? The question has no answer without the consistency level.</p>
+<h3 id="losing-a-confirmed-write">Losing a confirmed write</h3>
+<p>The clerk at the cut-off node believes that the seat is free, and sells it to Ana with <code>ONE</code>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass3 cqlsh -e &quot;CONSISTENCY ONE;
+  UPDATE shop.seat SET holder = 'Ana' WHERE id = '12A';&quot;
+docker network connect cass-net cass3</code></pre></figure>
+<p>Give the nodes half a minute to find each other. Then ask with a quorum:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 cqlsh -e &quot;CONSISTENCY QUORUM;
+  SELECT holder, writetime(holder) FROM shop.seat;&quot;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> holder | writetime(holder)
+--------+-------------------
+    Ana |  1798202865173253</code></pre></figure>
+<p>(Your number will differ. It is the time of the write in microseconds.)</p>
+<p>Ben&#39;s sale was confirmed by a <strong>majority</strong>, and it is gone. Ana&#39;s was accepted by one isolated node, a few seconds later. The higher timestamp won. There was no error and no log entry.</p>
+<p>The lesson: a quorum protects a value only if <strong>every writer</strong> uses it. One program somewhere that writes with <code>ONE</code> is enough to undo it. And a plain write never checks what it replaces. To sell a seat, use a conditional write (<code>UPDATE ... IF holder = &#39;free&#39;</code>), which Cassandra runs through a consensus protocol, <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html">with linearizable consistency</a>, at a higher price.</p>
+<p>Leave the cluster running for the next section.</p>
+<h2 id="how-the-copies-come-together-again">How the copies come together again</h2>
+<p>After the reconnection, node 3 had Ben&#39;s write to receive, and the others had Ana&#39;s. Who told them? A leaderless store needs ways to spread what some replica missed. There are three, and each covers a gap that the others leave.</p>
+<h3 id="hinted-handoff">Hinted handoff</h3>
+<p>When a replica does not answer a write, the coordinator stores a <strong>hint</strong>: &quot;this write is for node 3&quot;. When node 3 is back, the hint is delivered. This is <strong>hinted handoff</strong>, and it is what repaired your cluster a moment ago.</p>
+<p>It is quick and cheap, and it has limits. If the coordinator dies, its hints die with it. And hints are not kept for ever: Cassandra collects them for a node for <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html">3 hours by default</a>. A node that was away for a day misses 21 hours of writes. The documentation calls hints &quot;best effort&quot;.</p>
+<h3 id="read-repair">Read repair</h3>
+<p>A read with R &gt; 1 compares several copies. If one is old, the coordinator sends it the newest version. This is <strong>read repair</strong>. To see it, switch hints off and cut node 3 off again:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 nodetool disablehandoff
+docker exec cass2 nodetool disablehandoff
+docker exec cass3 nodetool disablehandoff
+docker network disconnect cass-net cass3</code></pre></figure>
+<p>When it is shown as <code>DN</code>, write two new seats, and reconnect:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 cqlsh -e &quot;CONSISTENCY QUORUM;
+  INSERT INTO shop.seat (id, holder) VALUES ('12B', 'Cleo');
+  INSERT INTO shop.seat (id, holder) VALUES ('12C', 'Dan');&quot;
+docker network connect cass-net cass3</code></pre></figure>
+<p>Once all three are <code>UN</code> again, read <strong>one</strong> of the two seats from all copies:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass1 cqlsh -e &quot;CONSISTENCY ALL;
+  SELECT * FROM shop.seat WHERE id = '12B';&quot;</code></pre></figure>
+<p>What does node 3 hold now? With <code>ONE</code> the coordinator may ask any replica, so cut node 3 off once more. Then it can only ask itself:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker network disconnect cass-net cass3</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass3 cqlsh -e &quot;CONSISTENCY ONE;
+  SELECT * FROM shop.seat WHERE id = '12B';
+  SELECT * FROM shop.seat WHERE id = '12C';&quot;
+docker network connect cass-net cass3</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> id  | holder
+-----+--------
+ 12B |   Cleo
+
+(1 rows)
+
+ id | holder
+----+--------
+
+(0 rows)</code></pre></figure>
+<p>Nobody ever sent Cleo&#39;s row to node 3 as a write. The read of all copies repaired it. Dan&#39;s row was not read, and is still missing.</p>
+<p>Cassandra finishes this repair <em>before</em> it answers the client, by default. Its documentation gives the reason: <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/read_repair.html">&quot;monotonic quorum reads&quot;</a>, so that of two successive quorum reads the second never returns something older. It is the write-back from <code>quorum.py</code>, in production.</p>
+<p>The limit is clear: read repair fixes only what is <strong>read</strong>. If nobody asks for Dan&#39;s row until the other two copies are lost, it is gone.</p>
+<h3 id="anti-entropy-and-merkle-trees">Anti-entropy and Merkle trees</h3>
+<p>So something must compare <em>everything</em> from time to time. That is <strong>anti-entropy repair</strong>. How do two nodes compare a billion rows without sending them?</p>
+<p>They compare hashes. A <a href="../consistent-hashing/#the-hash-function-first">hash</a> is a short fingerprint of data. One hash of the whole table would say <em>whether</em> there is a difference, not <em>where</em>. A hash of each row would say where, and there would be a billion of them. A <strong>Merkle tree</strong> gives both:</p>
+<ol>
+<li>Each leaf is the hash of a row. Each node above is the hash of its two children.</li>
+<li>Two replicas compare their roots. If they are equal, all the data is equal, and they are done after one comparison.</li>
+<li>If not, they compare the children, and go down <strong>only where the hashes differ</strong>. &quot;Rows 1 to 4&quot; is equal, so nobody looks further there.</li>
+<li>At the bottom are the rows to exchange.</li>
+</ol>
+<p>Save this as <code>merkle.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+def build(rows):
+    &quot;&quot;&quot;levels[0] is the root, the last level has one hash per row.&quot;&quot;&quot;
+    levels = [[digest(f&quot;{key}={value}&quot;) for key, value in rows]]
+    while len(levels[0]) &gt; 1:
+        below = levels[0]
+        levels.insert(0, [digest(below[i] + below[i + 1])
+                          for i in range(0, len(below), 2)])
+    return levels
+
+def compare(mine, theirs):
+    &quot;&quot;&quot;Walk down only where the hashes differ.&quot;&quot;&quot;
+    suspects, compared = [0], 0
+    for level in range(len(mine)):
+        compared += len(suspects)
+        suspects = [i for i in suspects
+                    if mine[level][i] != theirs[level][i]]
+        if level &lt; len(mine) - 1:
+            suspects = [c for i in suspects for c in (2*i, 2*i + 1)]
+    return suspects, compared
+
+rows = [(f&quot;user{i}&quot;, i) for i in range(2 ** 16)]
+print(&quot;rows   differing   hashes compared&quot;)
+for broken in ([], [40000], [5, 40000, 60001]):
+    other = list(rows)
+    for i in broken:
+        other[i] = (rows[i][0], &quot;stale&quot;)
+    found, compared = compare(build(rows), build(other))
+    assert found == broken
+    print(f&quot;{len(rows)} {len(found):&gt;7}{compared:&gt;15}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>rows   differing   hashes compared
+65536       0              1
+65536       1             33
+65536       3             91</code></pre></figure>
+<p>Finding one bad row among 65,536 took 33 comparisons: the root, and two hashes on each of the 16 levels below. Three bad rows took 91. The number grows with the <em>depth</em> of the tree and the number of differences, hardly with the amount of data.</p>
+<p>What is not free is building the tree, because every row must be read. Real systems use one leaf for a range of rows, so a single difference makes them send the whole range. In Cassandra the operator starts this repair, or a scheduler does. When all nodes are <code>UN</code>, run it, and node 3 receives everything it lacks, Dan&#39;s row included:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker exec cass3 nodetool repair --full shop
+docker rm -f cass1 cass2 cass3
+docker network rm cass-net</code></pre></figure>
+<h3 id="deleted-rows-that-come-back">Deleted rows that come back</h3>
+<p>A delete is dangerous without a leader. Suppose node 3 is away while you delete a row on nodes 1 and 2. When it returns, it has the row and the others have nothing. Did node 3 miss a delete, or did the others miss an insert?</p>
+<p>So a delete is stored as a write, a <a href="../storage-engines/">tombstone</a>, with its own timestamp. It wins against the old value. But tombstones take space, and one day they must be removed. If that happens before node 3 has heard of the delete, the old row spreads again, and the deleted data <strong>returns from the dead</strong>.</p>
+<p>Cassandra keeps tombstones for <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/compaction/tombstones.html">ten days by default</a>. Its documentation therefore advises repairing <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html">every node at least once every seven days</a>. A node that was away longer than the ten days must not be switched on again as it is. Empty it and let it copy its data from the others.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Fixes</th>
+<th>Misses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hinted handoff</td>
+<td>Writes during a short absence</td>
+<td>Long absences; hints lost with their coordinator</td>
+</tr>
+<tr>
+<td>Read repair</td>
+<td>Data that is read with R &gt; 1</td>
+<td>Data that nobody reads</td>
+</tr>
+<tr>
+<td>Anti-entropy</td>
+<td>Everything, some day</td>
+<td>Costs disk reads and network; must be scheduled</td>
+</tr>
+</tbody></table></div>
+<p>Together they are what makes &quot;eventually&quot; in <em>eventual consistency</em> come true. It does not happen by itself.</p>
+<h2 id="sloppy-quorums">Sloppy quorums</h2>
+<p>With N = 3 and W = 2, a key cannot be written when two of its three replicas cannot be reached, even if a hundred other nodes are healthy. Dynamo&#39;s designers did not accept that. A customer must always be able to add to the cart.</p>
+<p>Their answer is the <strong>sloppy quorum</strong>: use the first N <em>healthy</em> nodes on the ring, not the first N nodes. If A is down, the write goes to D, together with a hint that it belongs to A. D counts towards W.</p>
+<p>What does that do to the arithmetic? Suppose the key belongs to A, B and C.</p>
+<ol>
+<li>A and B are cut off from the client&#39;s coordinator. The write goes to C and D. W = 2 is reached: &quot;ok&quot;.</li>
+<li>Another client can reach A and B, and not C. It reads from A and B. R = 2 is reached. Neither has the write.</li>
+</ol>
+<p>W + R = 4 &gt; 3, and the two groups share <strong>no node</strong>, because they were chosen from four nodes and not three. A sloppy quorum is a promise about <em>durability</em>: two machines have your data. It says little about what a read finds. It is a sensible choice, but it is not a quorum in the sense of the proof.</p>
+<p>A <strong>strict</strong> quorum counts only the nodes on the key&#39;s own list. In Cassandra, hints do not help to reach <code>QUORUM</code>. Only the level <code>ANY</code>, which exists just for writes, is <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html">satisfied by a stored hint</a>.</p>
+<h2 id="gossip-how-nodes-hear-the-news">Gossip: how nodes hear the news</h2>
+<p>All of this needs shared knowledge: which nodes exist, which keys they own, and who seems to be down. There is no leader to ask. In <strong>gossip</strong>, each node regularly picks a random other node, and the two exchange what they know. News travels like a rumour.</p>
+<p>Save this as <code>gossip.py</code>. One node knows something new. In every round, each living node contacts one random node:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+def rounds(n, dead, rng):
+    &quot;&quot;&quot;Rounds until every living node knows the news.&quot;&quot;&quot;
+    alive = list(range(dead, n))
+    knows = {alive[0]}
+    count = 0
+    while len(knows) &lt; len(alive):
+        count += 1
+        for node in alive:              # each calls one random node
+            other = rng.randrange(n)
+            if other &gt;= dead and (node in knows or other in knows):
+                knows |= {node, other}  # they swap what they know
+    return count
+
+rng = random.Random(1)
+print(&quot;nodes   all alive   20% dead   (average rounds of 20 runs)&quot;)
+for n in (10, 100, 1000, 10000):
+    result = [sum(rounds(n, dead, rng) for _ in range(20)) / 20
+              for dead in (0, n // 5)]
+    print(f&quot;{n:&gt;5}{result[0]:&gt;12.1f}{result[1]:&gt;11.1f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>nodes   all alive   20% dead   (average rounds of 20 runs)
+   10         2.6        3.2
+  100         4.6        5.7
+ 1000         6.5        8.2
+10000         8.1       10.9</code></pre></figure>
+<ul>
+<li>From 10 nodes to 10,000, the size grows a thousand times, and the rounds only from about 3 to 8. While few nodes know, their number multiplies in each round.</li>
+<li>With a fifth of the nodes dead, it takes a little longer and still works. There is no special node whose loss stops it.</li>
+<li>Each node sends one message per round, whatever the size of the cluster. Compare that with everyone sending heartbeats to everyone.</li>
+</ul>
+<p>(In this program the nodes act one after another within a round, so news can make several hops in one. With truly simultaneous rounds the numbers are somewhat higher, and grow in the same way.)</p>
+<p>Cassandra gossips <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html">every second</a>. Its nodes exchange heartbeat counters this way, and <strong>each node decides for itself</strong> who is down. The decision is not passed on.</p>
+<h3 id="what-gossip-cannot-do">What gossip cannot do</h3>
+<p>Gossip makes knowledge spread. It does not make nodes <em>agree</em>. At any moment some have heard and others have not, and nobody knows when everyone has. It is eventual consistency, applied to the cluster itself.</p>
+<p>That brings back a warning from <a href="../consistent-hashing/#what-it-does-not-solve">consistent hashing</a>: <strong>disagreement about membership</strong>. If one coordinator thinks that a key belongs to A, B and C, and another has heard of a new node and thinks B, C and D, their majorities can be {A, B} and {C, D}. No node in common, and again W + R &gt; N was true in each head.</p>
+<p>So a node that is <em>silent</em> and a node that has <em>left</em> must be treated differently:</p>
+<ul>
+<li><strong>Silent</strong> is a local opinion. It may change routing and create hints. It must not move data.</li>
+<li><strong>Joining or leaving</strong> changes who owns what. Dynamo and Cassandra want an <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html">explicit command</a> for it, one change at a time. Systems that need more certainty let a small consensus group decide on numbered member lists.</li>
+</ul>
+<h2 id="worked-example-choosing-n-w-and-r">Worked example: choosing N, W and R</h2>
+<p>A shop stores carts: 10,000 reads and 1,000 writes per second, on three nodes, N = 3. Each node is down or unreachable 1% of the time, independently. (Example numbers.)</p>
+<p><strong>Load.</strong> Every write goes to all three nodes, whatever W is: 1,000 writes per second on each. A read goes to R nodes. With R = 2 each node handles 2 × 10,000 ÷ 3 = 6,667 reads per second. With R = 1 it is 3,333.</p>
+<p><strong>Availability.</strong> For W = 2 or R = 2, at least two of three must be up. The chance of failure is 3 × 0.01² × 0.99 + 0.01³ = 0.0298%, or about 157 minutes a year. With W = 3 it is 1 − 0.99³ = 2.97%, about 260 hours a year. With W = 1 it is 0.0001%.</p>
+<p><strong>What can go wrong for a cart?</strong></p>
+<ul>
+<li><em>W = 1, R = 1.</em> The customer adds an item and does not see it. And if the one node that has the write burns down, the item is lost.</li>
+<li><em>W = 2, R = 2.</em> The customer sees the item. Every read costs twice the work. Two tabs that change the cart at the same moment: with LWW on the whole cart, one change vanishes.</li>
+<li><em>W = 2, R = 1.</em> Durable, cheap to read, sometimes stale.</li>
+</ul>
+<p><strong>Decision.</strong> W = 2, R = 2, and <strong>do not store the cart as one value</strong>. Store each item as its own row. Then two concurrent changes touch different rows, and nothing needs merging. The <a href="../key-value-document/">data model</a> removed a conflict that no choice of W and R could.</p>
+<p>At checkout, &quot;is it in stock?&quot; is another kind of question. It needs a conditional write, and not a quorum read.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Leader and followers</th>
+<th>Leaderless quorum</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Loss of a node</td>
+<td>Failover, seconds without writes</td>
+<td>No interruption while W and R can be met</td>
+</tr>
+<tr>
+<td>Order of writes</td>
+<td>One log, one order</td>
+<td>None; versions decide, conflicts are possible</td>
+</tr>
+<tr>
+<td>Slow node</td>
+<td>A slow leader slows everything</td>
+<td>Hidden, if it is not needed for the quorum</td>
+</tr>
+<tr>
+<td>Rules such as &quot;only if free&quot;</td>
+<td>Easy at the leader</td>
+<td>Needs an extra protocol</td>
+</tr>
+</tbody></table></div>
+<p>Choose leaderless when writes must always succeed, conflicts are rare or can be merged, and access is by key. Choose a leader when the order matters, when you need constraints and transactions, or when the team does not want to reason about conflicts. For most business data that means a leader.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Dynamo</strong>, which Amazon described in 2007, brought these techniques together: consistent hashing, sloppy quorums, hinted handoff, Merkle trees and gossip. In one 24-hour measurement of the shopping cart, <a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf">99.94% of requests saw exactly one version</a>. The authors found that additional versions came from many concurrent writers, usually automated programs, and not from failures.</p>
+<p><strong>DynamoDB is not Dynamo.</strong> The cloud service with the similar name works differently: each partition has three replicas and an <a href="https://www.usenix.org/system/files/atc22-elhemali.pdf">elected leader</a>, chosen with a consensus protocol. Only the leader accepts writes, and it confirms them after a quorum has stored the log record. So quorums live on <em>inside</em> leader-based systems. There the leader provides the order, and the majority provides safety.</p>
+<p><strong>Cassandra</strong> took much of its design from Dynamo, but resolves conflicts by <a href="https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html">last write wins for each column</a>, and its documentation says plainly that correctness depends on synchronised clocks. For several data centers it offers <code>LOCAL_QUORUM</code>: a majority among the replicas in the coordinator&#39;s data center. That avoids a long trip, and promises the latest write only within that data center.</p>
+<p><strong>How stale is R = W = 1 in practice?</strong> Researchers <a href="http://www.bailis.org/papers/pbs-vldb2012.pdf">measured and modelled it</a> with latencies from production systems. In one, 99.9% of reads were consistent 45.5 ms after a write with spinning disks, and 1.85 ms after with solid-state drives. So weak settings are often nearly fresh. &quot;Often&quot; and &quot;nearly&quot; are the words to weigh.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>&quot;W + R &gt; N, so it is strongly consistent.&quot;</strong> It guarantees overlap with confirmed writes. Concurrent operations, failed writes, clocks and sloppy quorums break the rest.</p>
+<p><strong>Reading <code>QUORUM</code>, writing <code>ONE</code>.</strong> With N = 3 that is 2 + 1 = 3, and not more than 3. Both sides must take part.</p>
+<p><strong>Treating a failed quorum write as &quot;not written&quot;.</strong> It may appear later. Repeat it until it is confirmed.</p>
+<p><strong>Building a counter or a lock from quorum reads and writes.</strong> Two clients read 41 and both write 42.</p>
+<p><strong>Never running repair.</strong> Everything seems fine until a deleted customer returns.</p>
+<p><strong>Ignoring clocks.</strong> With last write wins, a server whose clock is a minute ahead wins every conflict for a minute.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-do-they-overlap">1. Do they overlap?</h3>
+<p>For each, say whether a read must meet the latest confirmed write, and how many replicas may be down for writes and for reads: (a) N = 5, W = 3, R = 3; (b) N = 5, W = 4, R = 1; (c) N = 5, W = 4, R = 2; (d) N = 3, W = 1, R = 3. For which can two confirmed writes miss each other?</p>
+<details><summary>Solution</summary><ul>
+<li>(a) 6 &gt; 5: yes. Two down for writes, two for reads.</li>
+<li>(b) 5 is not more than 5: no. One for writes, four for reads.</li>
+<li>(c) 6 &gt; 5: yes. One for writes, three for reads.</li>
+<li>(d) 4 &gt; 3: yes. Two for writes, none for reads.</li>
+</ul>
+<p>Two writes miss each other when W is not more than half of N. Only in (d): two clients can write to two different nodes, and both hear &quot;ok&quot;.</p>
+</details><h3 id="2-two-data-centers">2. Two data centers</h3>
+<p>A key has three replicas in Paris and three in Osaka, so N = 6. All clients use <code>LOCAL_QUORUM</code>, 2 of the 3 near them. A user writes in Paris and then reads in Osaka. What is promised? What would a <code>QUORUM</code> over all six need, and what happens if the link between the cities breaks?</p>
+<details><summary>Solution</summary><p>Nothing is promised about the read. The write waited for two nodes in Paris, the read asks two in Osaka, and these sets share nothing: 2 + 2 is not more than 6. The write was <em>sent</em> to Osaka and usually arrives soon.</p>
+<p>A <code>QUORUM</code> of six is <strong>four</strong> nodes. So at least one node in the other city must answer each request, which costs a trip across the world each time. If the link breaks, neither city can reach four. With two equal halves, <strong>both sides stop</strong>. A third location with at least one replica breaks the tie.</p>
+<p>Many teams use <code>LOCAL_QUORUM</code> and keep each user in one city.</p>
+</details><h3 id="3-lose-another-write">3. Lose another write</h3>
+<p>In <code>quorum.py</code>, case 3 loses a confirmed write because of clocks. Add a case 4 in which two clients write with <em>the same</em> timestamp. Which value wins, and why is it a problem if replicas decide differently?</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>print(&quot;4. the same timestamp&quot;)
+s = Store()
+s.put((1000, &quot;Ana&quot;), [0, 1])
+s.put((1000, &quot;Ben&quot;), [1, 2])
+print(&quot;  &quot;, s.copies)</code></pre></figure>
+<p>It prints <code>[(1000, &#39;Ana&#39;), (1000, &#39;Ben&#39;), (1000, &#39;Ben&#39;)]</code>. Python compares the pairs, finds the times equal, and takes the greater <em>value</em>. That is arbitrary, but <strong>every replica makes the same choice</strong>, whatever order the writes arrive in. So the copies converge.</p>
+<p>If each replica kept &quot;the one that came first&quot;, node 0 and node 2 could disagree for ever, even after exchanging everything. A rule for conflicts must be the same everywhere and must not depend on the order of arrival. It need not be fair.</p>
+</details><h3 id="4-repair-arithmetic">4. Repair arithmetic</h3>
+<p>A node holds 2³⁰ rows (about a billion). How many hash comparisons find one wrong row with a full Merkle tree? Real trees are smaller. If a tree has 2¹⁵ leaves, how many rows does one leaf cover, and what is sent for one wrong row of 1 KB?</p>
+<details><summary>Solution</summary><p>Full tree: 1 + 2 × 30 = <strong>61</strong> comparisons. <code>merkle.py</code> with 2¹⁶ rows gave 1 + 2 × 16 = 33, the same rule.</p>
+<p>With 2¹⁵ leaves, each covers 2³⁰ ÷ 2¹⁵ = 2¹⁵ = <strong>32,768 rows</strong>. The comparison takes 1 + 2 × 15 = 31 steps, but it only says that <em>something</em> in the leaf differs. The nodes exchange the whole range, about 32 MB, to fix 1 KB. More leaves mean less sent, and more memory for the tree. Comparing smaller key ranges one by one gives finer detail without a bigger tree.</p>
+</details><h3 id="5-design-the-settings">5. Design the settings</h3>
+<p>A leaderless store with N = 3 will hold: (a) sensor readings, 200,000 per second, never changed; (b) user profiles; (c) one-time discount codes that must be used once. Choose W and R for each, or reject the store.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) Sensor readings.</strong> W = 1, R = 1. They are never changed, so there are no conflicts and no stale versions, only rows that are not there yet. If losing a few readings with a dying node is not acceptable, use W = 2. The load is the same.</li>
+<li><strong>(b) Profiles.</strong> W = 2, R = 2, so that users normally see their own changes. Store each field in its own column, so that changing the name and the photo at the same time does not lose one of them.</li>
+<li><strong>(c) Discount codes.</strong> No choice of W and R works. &quot;Read: unused. Write: used&quot; can be done by two people at once, even with W = R = 3. Use the store&#39;s conditional write, which runs a consensus protocol, or keep the codes in a relational database with a unique constraint.</li>
+</ul>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Leaderless</strong> stores let any replica accept writes. <strong>N</strong> copies, <strong>W</strong> confirmations, <strong>R</strong> answers.</li>
+<li><strong>W + R &gt; N</strong> makes a read share a node with every confirmed write. <strong>Majorities</strong> also make any two writes share one.</li>
+<li>That is not linearizability. A write in progress, a failed write, a wrong clock, or a sloppy quorum gives results that no single copy would. Reads that <strong>write back</strong> repair the first; &quot;check, then write&quot; needs consensus.</li>
+<li><strong>Last write wins</strong> means that the highest timestamp wins. It can drop a confirmed write in silence.</li>
+<li>Copies converge through <strong>hinted handoff</strong>, <strong>read repair</strong> and <strong>anti-entropy</strong> with <strong>Merkle trees</strong>. Repair more often than tombstones expire.</li>
+<li><strong>Gossip</strong> spreads knowledge quickly and without a leader. It does not create agreement.</li>
+</ul>
+<p>Three times in this chapter the trouble came down to one question: <em>which of these two came first?</em> Timestamps gave an answer, and it was wrong. Is there a better way to say &quot;before&quot; when every machine has its own clock, and to notice when neither came first? That is the subject of <a href="../time-clocks/">time, clocks and ordering</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can explain N, W and R, and prove that W + R &gt; N forces a shared node</li><li>I can say why two majorities always overlap, and why even numbers of replicas bring little</li><li>I can give a history with W + R &gt; N that is not linearizable, step by step</li><li>I can explain why a confirmed write can be lost under last write wins</li><li>I can compare hinted handoff, read repair and anti-entropy, and say what each one misses</li><li>I can explain how a Merkle tree finds one wrong row with few comparisons</li><li>I can say what gossip is good for and why it cannot settle a disagreement</li><li>I ran the programs and cut the cluster, and can explain what each consistency level did</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#three-relatives-and-a-door-code">Three relatives and a door code</a></li><li><a href="#no-leader">No leader</a></li><li><a href="#why-w-r-n">Why W + R &gt; N</a></li><li><a href="#what-w-r-n-does-not-give-you">What W + R &gt; N does not give you</a></li><li><a href="#build-it-cut-a-real-cluster-in-two">Build it: cut a real cluster in two</a></li><li><a href="#how-the-copies-come-together-again">How the copies come together again</a></li><li><a href="#sloppy-quorums">Sloppy quorums</a></li><li><a href="#gossip-how-nodes-hear-the-news">Gossip: how nodes hear the news</a></li><li><a href="#worked-example-choosing-n-w-and-r">Worked example: choosing N, W and R</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

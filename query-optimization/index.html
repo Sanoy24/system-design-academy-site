@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Query Execution and Optimization · System Design Academy</title>
+<meta name="description" content="Query execution and optimization, reading query plans, N+1 queries. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Query Execution and Optimization">
+<meta property="og:description" content="Query execution and optimization, reading query plans, N+1 queries. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/query-optimization/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/query-optimization/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Query Execution and Optimization","learningResourceType":"Chapter","teaches":["Query execution and optimization","reading query plans","N+1 queries"],"url":"https://sanoy24.github.io/system-design-academy-site/query-optimization/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="query-optimization"><article class="page"><header class="ch-head"><p class="ch-part">Part 3: Data Storage and Databases</p><h1><span class="num">3.4</span> Query Execution and Optimization</h1><p class="ch-meta"><span>Builds on <a href="../indexing/">Database Indexing</a></span></p></header>
+<div class="prose"><p>A report page took 40 ms when the shop had a thousand orders. With half a million it takes four seconds. Nobody changed the code. In another team, a query that had been fast for a year became slow on a Tuesday morning, with the same table, the same index and the same SQL.</p>
+<p>An SQL statement says <em>what</em> you want. It does not say how to get it. Which table to read first, whether to use an index, how to match rows from two tables: the database decides all of that, each time, by guessing. This chapter is about how it guesses, how to read what it decided, and what to do when the guess is wrong, including the case where the database is innocent and your program is asking five hundred times for something it could ask once.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Describe the path of a query through the parser, planner and executor.</li>
+<li>Read a plan from <code>EXPLAIN</code> and <code>EXPLAIN ANALYZE</code>, and find the line that costs the time.</li>
+<li>Work out a planner&#39;s cost and row estimate by hand, and explain why an estimate can be badly wrong.</li>
+<li>Say when each kind of table scan and each join method is the cheapest.</li>
+<li>Recognise a sort or hash that spilled to disk.</li>
+<li>Find the N+1 query pattern in application code and remove it in two different ways.</li>
+</ul>
+<p>You need <a href="../indexing/">indexing</a>: selectivity, composite, covering and partial indexes. From <a href="../storage-engines/">storage engines</a> you need pages, the buffer pool (the database&#39;s page cache in memory) and the difference between sequential and random reads. Tables, joins and <code>GROUP BY</code> are in <a href="../relational-sql/">relational databases and SQL</a>.</p>
+<h2 id="start-with-a-delivery-round">Start with a delivery round</h2>
+<p>You give a driver a list of addresses and say &quot;deliver these&quot;. You do not say which streets to take. A good driver looks at the list and at what they know about the town: how many parcels go to each district, which roads are slow. Then they pick a route <em>before</em> leaving.</p>
+<p>The route is only as good as that knowledge. If the driver believes a district has two parcels and it has two thousand, they will take the bicycle. Nothing is wrong with their reasoning. The number they started from was wrong.</p>
+<p>A database works the same way. It keeps a summary of your data, estimates how many rows each step will produce, prices several routes, and picks the cheapest. The comparison is weak in one place: a driver notices after ten streets that the plan is silly and changes it. A database normally does not. It runs the plan it chose to the end.</p>
+<h2 id="what-happens-to-a-query">What happens to a query</h2>
+<ol>
+<li>The <strong>parser</strong> checks the grammar and turns the text into a tree. It then checks that the tables and columns exist and that the types fit.</li>
+<li>A <strong>rewriter</strong> step changes the tree where rules require it. The usual case is replacing a view, which is a stored query, with its definition.</li>
+<li>The <strong>planner</strong> (also called the <strong>optimizer</strong>) considers different ways to compute the same result and estimates the price of each. It uses <strong>statistics</strong>: stored summaries of the data.</li>
+<li>The <strong>executor</strong> runs the cheapest plan and returns the rows.</li>
+</ol>
+<p>A <strong>query plan</strong> is a tree of steps, called <strong>nodes</strong>. Rows flow from the bottom of the tree to the top. A node at the bottom reads a table or an index. A node above it filters, joins, sorts or counts what comes from below. Each node asks its children for one row (or a few) at a time, so a node such as <code>LIMIT</code> can stop the whole tree early.</p>
+<p>The number of possible plans grows very fast with the number of joined tables. PostgreSQL searches nearly all of them for small queries, and switches to a <a href="https://www.postgresql.org/docs/18/planner-optimizer.html">heuristic search</a> (rules of thumb that may miss the best plan) once a query has about <a href="https://www.postgresql.org/docs/18/runtime-config-query.html">12 tables</a> by default.</p>
+<h2 id="build-it-a-database-you-can-question">Build it: a database you can question</h2>
+<p>The plans in this chapter come from PostgreSQL 18. With Docker installed, this starts a throwaway server:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --name sql-lab -e POSTGRES_PASSWORD=learn -d postgres:18</code></pre></figure>
+<p>Wait a few seconds, then save this as <code>shop.sql</code>. It makes 20,000 customers and 500,000 orders. <code>generate_series</code> produces the numbers 1, 2, 3 and so on, and the rest is arithmetic to spread values around:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DROP TABLE IF EXISTS orders, customers;
+CREATE TABLE customers (
+  id      int PRIMARY KEY,
+  name    text NOT NULL,
+  city    text NOT NULL,
+  country text NOT NULL
+);
+INSERT INTO customers
+SELECT i, 'customer ' || i,
+       (ARRAY['Lagos','Abuja','Nairobi','Mombasa','Accra',
+              'Kumasi','Cairo','Giza','Dakar','Thies'])[1 + i % 10],
+       (ARRAY['Nigeria','Nigeria','Kenya','Kenya','Ghana',
+              'Ghana','Egypt','Egypt','Senegal','Senegal'])[1 + i % 10]
+FROM generate_series(1, 20000) AS i;
+
+CREATE TABLE orders (
+  id          int PRIMARY KEY,
+  customer_id int NOT NULL REFERENCES customers,
+  status      text NOT NULL,
+  total       int NOT NULL,
+  created     date NOT NULL
+);
+INSERT INTO orders
+SELECT i, 1 + (i * 7919::bigint) % 20000,
+       CASE WHEN i % 100 = 0 THEN 'open' ELSE 'done' END,
+       (i * 37) % 1000,
+       date '2025-01-01' + (i / 1400)
+FROM generate_series(1, 500000) AS i;
+CREATE INDEX orders_customer ON orders (customer_id);
+CREATE INDEX orders_created  ON orders (created);
+VACUUM ANALYZE;</code></pre></figure>
+<p>Load it and open a prompt:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker cp shop.sql sql-lab:/shop.sql
+docker exec sql-lab psql -U postgres -f /shop.sql
+docker exec -it sql-lab psql -U postgres</code></pre></figure>
+<p>(In Git Bash on Windows, write <code>//shop.sql</code> with two slashes.) Type the queries that follow at the <code>psql</code> prompt. When you are done, <code>docker rm -f sql-lab</code> deletes the server.</p>
+<p>Your <strong>estimates</strong> should match the ones shown here or be very close. Your <strong>times</strong> will differ, and will change from run to run. That is normal.</p>
+<h2 id="reading-a-plan">Reading a plan</h2>
+<p>Put <code>EXPLAIN</code> in front of a query and the database shows the plan <strong>without running it</strong>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN SELECT * FROM orders WHERE total &gt; 500;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Seq Scan on orders  (cost=0.00..9435.00 rows=248457 width=21)
+   Filter: (total &gt; 500)</code></pre></figure>
+<ul>
+<li><code>Seq Scan on orders</code> is the node: read the whole table, page after page.</li>
+<li><code>cost=0.00..9435.00</code> is the price in the planner&#39;s own units. The first number is the cost before the first row can come out. The second is the cost of producing all rows.</li>
+<li><code>rows=248457</code> is how many rows the planner <strong>expects</strong> this node to return. It is an estimate from statistics, and may differ a little on your machine.</li>
+<li><code>width=21</code> is the expected size of a row in bytes.</li>
+<li><code>Filter</code> is a condition checked on each row after reading it.</li>
+</ul>
+<p><code>EXPLAIN ANALYZE</code> <strong>runs the query</strong> and prints what really happened beside what was expected:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT * FROM orders WHERE customer_id = 42;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Bitmap Heap Scan on orders  (cost=4.62..98.28 rows=25 width=21)
+     (actual time=0.325..0.807 rows=25.00 loops=1)
+   Recheck Cond: (customer_id = 42)
+   Heap Blocks: exact=25
+   Buffers: shared hit=25 read=3
+   -&gt;  Bitmap Index Scan on orders_customer
+         (cost=0.00..4.61 rows=25 width=0)
+         (actual time=0.282..0.283 rows=25.00 loops=1)
+         Index Cond: (customer_id = 42)
+         Index Searches: 1
+         Buffers: shared read=3
+ Planning Time: 0.112 ms
+ Execution Time: 0.856 ms</code></pre></figure>
+<p>(Long lines are wrapped here, and a few lines about planning are left out, as in the rest of the chapter.)</p>
+<p>Read from the most indented line outwards. The index scan finds where customer 42&#39;s orders are. The heap scan above it fetches those pages from the table. <code>-&gt;</code> marks a child node.</p>
+<ul>
+<li><code>actual time=0.325..0.807</code> is milliseconds to the first and last row.</li>
+<li><code>rows=25.00</code> is the real count. Here the estimate, 25, was exact.</li>
+<li><code>Buffers</code> counts pages: <code>hit</code> was already in the buffer pool, <code>read</code> had to be requested from the operating system. PostgreSQL 18 <a href="https://www.postgresql.org/docs/18/using-explain.html">includes this with <code>ANALYZE</code></a>; older versions need <code>EXPLAIN (ANALYZE, BUFFERS)</code>.</li>
+</ul>
+<p>Two traps catch almost everyone.</p>
+<p><strong><code>loops</code>.</strong> When a node runs many times, its <code>actual time</code> and <code>rows</code> are <a href="https://www.postgresql.org/docs/18/using-explain.html">averages per run</a>. A line saying <code>0.029 ms, rows=25, loops=20000</code> cost 580 ms in total and returned 500,000 rows.</p>
+<p><strong><code>ANALYZE</code> executes.</strong> <code>EXPLAIN ANALYZE DELETE ...</code> really deletes. To examine a change without keeping it, wrap it in a transaction and throw it away (the <a href="../transactions/">next chapter</a> explains these words):</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+EXPLAIN ANALYZE UPDATE orders SET total = total
+WHERE customer_id = 42;
+ROLLBACK;</code></pre></figure>
+<h2 id="how-a-plan-is-priced">How a plan is priced</h2>
+<p>The planner&#39;s <strong>cost</strong> is a sum of small prices. These are the <a href="https://www.postgresql.org/docs/18/runtime-config-query.html">defaults</a>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Charged for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>seq_page_cost</code></td>
+<td>1.0</td>
+<td>Each page read in order</td>
+</tr>
+<tr>
+<td><code>random_page_cost</code></td>
+<td>4.0</td>
+<td>Each page read out of order</td>
+</tr>
+<tr>
+<td><code>cpu_tuple_cost</code></td>
+<td>0.01</td>
+<td>Each row processed</td>
+</tr>
+<tr>
+<td><code>cpu_operator_cost</code></td>
+<td>0.0025</td>
+<td>Each comparison or function call</td>
+</tr>
+</tbody></table></div>
+<p>The unit is &quot;the price of reading one page in order&quot;. It is not milliseconds. Costs are only for comparing plans for the same query on the same server.</p>
+<p>You can check the arithmetic. The database records how big it believes each table is:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT relpages, reltuples FROM pg_class
+WHERE relname = 'orders';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> relpages | reltuples
+----------+-----------
+     3185 |    500000</code></pre></figure>
+<p>A sequential scan with one condition costs:</p>
+<ul>
+<li>3,185 pages × 1.0 = 3,185</li>
+<li>500,000 rows × 0.01 = 5,000</li>
+<li>500,000 comparisons × 0.0025 = 1,250</li>
+</ul>
+<p>Total <strong>9,435</strong>, exactly the number in the plan above. Without the <code>WHERE</code> it would be 8,185.</p>
+<p>The default <code>random_page_cost</code> of 4 is a compromise. The documentation says real random access to durable storage is normally <a href="https://www.postgresql.org/docs/18/runtime-config-query.html">much dearer than that</a>, but many index reads are served from cache. If your whole database fits in memory, a lower value describes it better.</p>
+<h2 id="statistics-and-row-estimates">Statistics and row estimates</h2>
+<p>Almost everything depends on one guess: <strong>how many rows will come out of each node?</strong> Predicting that number is called <strong>cardinality estimation</strong> (cardinality means &quot;number of items&quot;).</p>
+<p>The command <code>ANALYZE</code> (not the same as the option of <code>EXPLAIN</code>) reads a sample of each table and stores, per column, such things as the number of distinct values, the most common values with their frequencies, and a rough picture of how the rest are spread. You can read it:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT attname, n_distinct, most_common_vals, most_common_freqs
+FROM pg_stats
+WHERE tablename = 'orders' AND attname = 'status';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> attname | n_distinct | most_common_vals |    most_common_freqs
+---------+------------+------------------+--------------------------
+ status  |          2 | {done,open}      | {0.99016666,0.009833333}</code></pre></figure>
+<p>For <code>status = &#39;open&#39;</code> the planner multiplies 500,000 by 0.0098 and expects about 4,900 rows. The true number is 5,000. It is a sample, so your decimals will differ.</p>
+<p>A background process called autovacuum runs <code>ANALYZE</code> for you when enough rows have changed: by default <a href="https://www.postgresql.org/docs/18/runtime-config-vacuum.html">50 rows plus 10% of the table</a>. On a table of 100 million rows that is ten million changes. Until then the planner works from old numbers. After a large load or delete, run <code>ANALYZE</code> yourself.</p>
+<h3 id="when-columns-are-not-independent">When columns are not independent</h3>
+<p>For two conditions joined by <code>AND</code>, the planner <a href="https://www.postgresql.org/docs/18/planner-stats.html">by default multiplies their fractions</a>, as if they had nothing to do with each other. In our data, everyone in Lagos is in Nigeria.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT * FROM customers
+WHERE city = 'Lagos' AND country = 'Nigeria';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Seq Scan on customers  (cost=0.00..454.00 rows=400 width=30)
+     (actual time=0.016..2.110 rows=2000.00 loops=1)
+   Filter: ((city = 'Lagos'::text) AND (country = 'Nigeria'::text))
+   Rows Removed by Filter: 18000</code></pre></figure>
+<p>Expected 400, got 2,000. The sum is 20,000 × 0.1 (one city in ten) × 0.2 (one country in five) = 400. The second condition removes nothing, but the planner does not know that. With four such conditions the estimate could be off by hundreds of times, and a method chosen for 3 rows would be applied to 3,000.</p>
+<p>You can tell the database that the columns are related:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE STATISTICS customers_place (dependencies)
+  ON city, country FROM customers;
+ANALYZE customers;
+EXPLAIN SELECT * FROM customers
+WHERE city = 'Lagos' AND country = 'Nigeria';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Seq Scan on customers  (cost=0.00..454.00 rows=2000 width=30)
+   Filter: ((city = 'Lagos'::text) AND (country = 'Nigeria'::text))</code></pre></figure>
+<p>This is the single most useful habit in reading plans: <strong>compare estimated rows with actual rows</strong>, from the bottom of the tree upwards. The first node where they differ by ten times or more is usually where the plan went wrong.</p>
+<h2 id="ways-to-read-one-table">Ways to read one table</h2>
+<p>The same question can be answered by different <strong>scans</strong>. Watch the planner change its mind on the <code>created</code> column as the share of rows grows:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN SELECT * FROM orders WHERE created = '2025-03-01';
+EXPLAIN SELECT * FROM orders WHERE created &lt; '2025-02-01';
+EXPLAIN SELECT * FROM orders WHERE created &gt; '2025-02-01';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Index Scan using orders_created on orders
+     (cost=0.42..44.78 rows=1392 width=21)
+ Index Scan using orders_created on orders
+     (cost=0.42..1181.19 rows=42958 width=21)
+ Seq Scan on orders  (cost=0.00..9435.00 rows=455650 width=21)</code></pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Scan</th>
+<th>What it does</th>
+<th>Cheapest when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Sequential</strong></td>
+<td>Reads every page in order</td>
+<td>A large share of rows is wanted, or the table is small</td>
+</tr>
+<tr>
+<td><strong>Index</strong></td>
+<td>Walks the index and fetches each row as it goes</td>
+<td>Few rows, or rows wanted in index order</td>
+</tr>
+<tr>
+<td><strong>Bitmap</strong></td>
+<td>Collects all matching positions first, then reads those pages in order</td>
+<td>A middling number of rows, scattered across the table</td>
+</tr>
+<tr>
+<td><strong>Index-only</strong></td>
+<td>Answers from the index alone</td>
+<td>The index covers the query</td>
+</tr>
+</tbody></table></div>
+<p>The <strong>bitmap scan</strong> you saw for customer 42 is the compromise. The index part builds a map of which pages hold matches. The heap part visits each of those pages once, in the order they lie on disk, and rechecks the condition where the map is not exact. It can also combine two indexes by merging their maps.</p>
+<p>The <code>created</code> column is a special case worth noticing. Orders were inserted in date order, so rows with near dates sit on neighbouring pages. PostgreSQL measures this (the statistic is called <code>correlation</code>), and it makes an index scan on <code>created</code> much cheaper than one on a scattered column returning as many rows.</p>
+<p>So &quot;the database is not using my index&quot; is often the correct decision. To read 91% of a table through an index would mean reading the index <em>and</em> almost every page, many of them repeatedly.</p>
+<h2 id="ways-to-join-two-tables">Ways to join two tables</h2>
+<p>A join has to find, for each row on one side, the matching rows on the other. There are three methods.</p>
+<p><strong>Nested loop.</strong> For each row of the outer input, look through the inner input. Without an index that is rows × rows. With an index on the join column it is one short lookup per outer row, which is excellent when there are few outer rows.</p>
+<p><strong>Hash join.</strong> Read the smaller input into a hash table keyed by the join column, then read the larger one and look each row up. Each input is read once. It works only for equality, and nothing comes out until the hash table is built.</p>
+<p><strong>Merge join.</strong> If both inputs are sorted on the join column, walk down them side by side, like merging two sorted lists. It is attractive when an index already provides the order, or when the result must be sorted that way anyway.</p>
+<p>You can write all three in a few lines. Save as <code>joins.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>customers = [(c, f&quot;customer {c}&quot;) for c in range(1, 1001)]
+orders = [(o, 1 + o * 7 % 1000) for o in range(1, 5001)]
+
+def nested_loop(left, right):
+    out, steps = [], 0
+    for cid, name in left:
+        for oid, owner in right:
+            steps += 1
+            if owner == cid:
+                out.append((name, oid))
+    return out, steps
+
+def hash_join(left, right):
+    table, steps = {}, 0
+    for cid, name in left:              # build on the smaller input
+        table[cid] = name
+        steps += 1
+    out = []
+    for oid, owner in right:            # probe with the larger one
+        steps += 1
+        if owner in table:
+            out.append((table[owner], oid))
+    return out, steps
+
+def merge_join(left, right):
+    &quot;&quot;&quot;Both inputs sorted by customer id; left ids are unique.&quot;&quot;&quot;
+    out, steps, i, j = [], 0, 0, 0
+    while i &lt; len(left) and j &lt; len(right):
+        steps += 1
+        (cid, name), (oid, owner) = left[i], right[j]
+        if owner == cid:
+            out.append((name, oid))
+            j += 1
+        elif owner &lt; cid:
+            j += 1
+        else:
+            i += 1
+    return out, steps
+
+by_owner = sorted(orders, key=lambda row: row[1])
+expected = sorted(nested_loop(customers, orders)[0])
+for label, result in [
+    (&quot;nested loop&quot;, nested_loop(customers, orders)),
+    (&quot;hash join&quot;, hash_join(customers, orders)),
+    (&quot;merge join&quot;, merge_join(customers, by_owner)),
+]:
+    rows, steps = result
+    assert sorted(rows) == expected
+    print(f&quot;{label:&lt;12}{len(rows):&gt;6} rows{steps:&gt;10,} steps&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>nested loop   5000 rows 5,000,000 steps
+hash join     5000 rows     6,000 steps
+merge join    5000 rows     5,999 steps</code></pre></figure>
+<p>Same answer, and a difference of more than 800 times. The merge join&#39;s count leaves out the sorting it needed first, and a real nested loop would use an index where it could.</p>
+<p>Now the database&#39;s choices. For one customer, a nested loop wins:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT c.name, o.total
+FROM customers c JOIN orders o ON o.customer_id = c.id
+WHERE c.id = 42;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Nested Loop  (cost=4.90..106.84 rows=25 width=18)
+     (actual time=0.095..0.149 rows=25.00 loops=1)
+   -&gt;  Index Scan using customers_pkey on customers c
+         (actual time=0.043..0.044 rows=1.00 loops=1)
+   -&gt;  Bitmap Heap Scan on orders o
+         (actual time=0.046..0.093 rows=25.00 loops=1)</code></pre></figure>
+<p>For totals per city, every order is needed, and the planner builds a hash table of the 20,000 customers:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT c.city, sum(o.total)
+FROM customers c JOIN orders o ON o.customer_id = c.id
+GROUP BY c.city;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Finalize GroupAggregate
+   -&gt;  Gather Merge  (Workers Launched: 2)
+         -&gt;  Sort
+               -&gt;  Partial HashAggregate
+                     -&gt;  Hash Join  (rows=166666.67 loops=3)
+                           -&gt;  Parallel Seq Scan on orders o
+                           -&gt;  Hash
+                                 -&gt;  Seq Scan on customers c
+                                 Buckets: 32768  Batches: 1
+                                 Memory Usage: 1116kB
+ Execution Time: 153.167 ms</code></pre></figure>
+<p>(Trimmed to the node names and the useful details.) Three processes share the work: each scans a third of <code>orders</code> and adds up its own part, and the top combines the parts. That is why the join shows 166,667 rows with <code>loops=3</code>.</p>
+<p>To see what the planner saved you from, forbid the better methods for one session. The <code>enable_</code> settings are a <a href="https://www.postgresql.org/docs/18/runtime-config-query.html">crude tool for investigating</a>, not something to leave on:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SET enable_hashjoin = off;
+SET enable_mergejoin = off;
+SET enable_memoize = off;
+EXPLAIN ANALYZE SELECT c.city, sum(o.total)
+FROM customers c JOIN orders o ON o.customer_id = c.id
+GROUP BY c.city;
+RESET ALL;</code></pre></figure>
+<p>The plan becomes a nested loop with <code>loops=20000</code> on the inner index scan. In one run it took 826 ms and touched 560,154 buffers, against 153 ms and 3,663 for the hash join. Part of the time gap is that this plan used one process instead of three. The buffer count is the fairer comparison.</p>
+<p>(<code>enable_memoize</code> also had to go: <strong>memoize</strong> is an extra node that caches inner results of a nested loop for repeated keys.)</p>
+<p>That is the classic disaster: the planner expects 5 outer rows, picks a nested loop, and 50,000 arrive.</p>
+<h2 id="sorting-hashing-and-spilling-to-disk">Sorting, hashing and spilling to disk</h2>
+<p>Sorting and hashing need memory. PostgreSQL gives each such node up to <code>work_mem</code>, <a href="https://www.postgresql.org/docs/18/runtime-config-resource.html">4 MB by default</a> (hash nodes get twice that). If the data does not fit, the node <strong>spills</strong>: it writes pieces to temporary files and combines them afterwards.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT * FROM orders ORDER BY total;
+SET work_mem = '64MB';
+EXPLAIN ANALYZE SELECT * FROM orders ORDER BY total;
+RESET work_mem;
+EXPLAIN ANALYZE SELECT * FROM orders ORDER BY total LIMIT 10;</code></pre></figure>
+<p>The line to look for in each:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>   Sort Method: external merge  Disk: 16656kB
+   Sort Method: quicksort  Memory: 31820kB
+   Sort Method: top-N heapsort  Memory: 25kB</code></pre></figure>
+<ul>
+<li><code>external merge</code> means the sort spilled: 16 MB went to disk.</li>
+<li>With 64 MB it fitted in memory. It needed almost twice the disk figure, because rows are stored more compactly in the temporary file.</li>
+<li>With <code>LIMIT 10</code> the database keeps only the 10 best rows seen so far, in 25 kB, whatever the table size.</li>
+</ul>
+<p>In one run of each, the in-memory sort was not faster than the spilling one, probably because the temporary files never left the operating system&#39;s cache. On a busy server with slow storage, spilling costs much more. Measure before raising settings.</p>
+<p>A hash join spills too. It shows as <code>Batches</code> greater than 1, and <code>temp read</code> in the buffer counts.</p>
+<p>Do not raise <code>work_mem</code> for the whole server without thought. The limit is <strong>per node, per process</strong>. A query with three sorts, run by 100 sessions, could take 300 times the setting. Set it for the one session or job that needs it.</p>
+<h2 id="parameters-and-cached-plans">Parameters and cached plans</h2>
+<p>Applications send queries with parameters, which protects against <a href="../relational-sql/">SQL injection</a>. A database can then plan the statement once and reuse the plan. But the best plan may depend on the value. Add an index on <code>status</code>, then ask:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE INDEX orders_status ON orders (status);
+ANALYZE orders;
+PREPARE by_status(text) AS
+  SELECT * FROM orders WHERE status = $1;
+EXPLAIN EXECUTE by_status('open');
+EXPLAIN EXECUTE by_status('done');
+SET plan_cache_mode = force_generic_plan;
+EXPLAIN EXECUTE by_status('open');
+RESET plan_cache_mode;
+DROP INDEX orders_status;</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Index Scan using orders_status on orders
+     (cost=0.42..573.74 rows=5000 width=21)
+ Seq Scan on orders  (cost=0.00..9435.00 rows=495000 width=21)
+ Index Scan using orders_status on orders
+     (cost=0.42..7253.12 rows=250000 width=21)
+     Index Cond: (status = $1)</code></pre></figure>
+<p>The first two are <strong>custom plans</strong>, made for the value given: an index for the rare status, a full scan for the common one. The third is a <strong>generic plan</strong>, made without knowing the value. It can only assume an average one: two values, so half the table.</p>
+<p>By default PostgreSQL uses custom plans for the <a href="https://www.postgresql.org/docs/18/sql-prepare.html">first five executions</a>, then switches to the generic plan if its estimated cost is not much higher than the average of those. So a statement can change behaviour on its sixth run. If a query is fast when you paste it with real values and slow from the application, this is one thing to check.</p>
+<h2 id="the-n-1-problem">The N+1 problem</h2>
+<p>The last cause of slow pages is one no plan will show you, because every query in it is fast.</p>
+<p>A page lists 100 orders with each customer&#39;s name. The code loads the orders with one query, then, inside a loop, loads each customer. That is 1 + 100 = <strong>101 queries</strong>. This is the <strong>N+1 problem</strong>, which you met for <a href="../rpc-graphql/">GraphQL resolvers</a>. Against a database it usually arrives through an <strong>ORM</strong> (object-relational mapper), a library that turns rows into objects. Writing <code>order.customer.name</code> looks like reading a field and may send a query. This is <strong>lazy loading</strong>, and it is the <a href="https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html">default in SQLAlchemy</a>, for example.</p>
+<p>Each query is cheap. The cost is the <strong>round trip</strong>: send, wait, receive. The next program uses SQLite, which runs inside your process and has no network, so it sleeps 1 ms per query to stand in for one. Save as <code>nplus1.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+import time
+
+ROUND_TRIP = 0.001          # seconds: a stand-in for the network
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE customer (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE purchase (id INTEGER PRIMARY KEY,
+                       customer_id INTEGER, total INTEGER);
+&quot;&quot;&quot;)
+db.executemany(&quot;INSERT INTO customer VALUES (?, ?)&quot;,
+               [(i, f&quot;customer {i}&quot;) for i in range(1, 1001)])
+db.executemany(&quot;INSERT INTO purchase VALUES (?, ?, ?)&quot;,
+               [(i, 1 + i * 7 % 1000, i % 90)
+                for i in range(1, 100_001)])
+
+calls = 0
+
+def query(sql, args=()):
+    global calls
+    calls += 1
+    time.sleep(ROUND_TRIP)
+    return db.execute(sql, args).fetchall()
+
+PAGE = &quot;SELECT id, customer_id, total FROM purchase &quot; \
+       &quot;ORDER BY id DESC LIMIT ?&quot;
+
+def one_by_one(n):
+    rows = []
+    for pid, cid, total in query(PAGE, (n,)):
+        [(name,)] = query(
+            &quot;SELECT name FROM customer WHERE id = ?&quot;, (cid,))
+        rows.append((pid, name, total))
+    return rows
+
+def batched(n):
+    page = query(PAGE, (n,))
+    ids = sorted({cid for _, cid, _ in page})
+    marks = &quot;,&quot;.join(&quot;?&quot; * len(ids))
+    names = dict(query(
+        f&quot;SELECT id, name FROM customer WHERE id IN ({marks})&quot;, ids))
+    return [(pid, names[cid], total) for pid, cid, total in page]
+
+def joined(n):
+    return query(
+        &quot;SELECT p.id, c.name, p.total FROM purchase p &quot;
+        &quot;JOIN customer c ON c.id = p.customer_id &quot;
+        &quot;ORDER BY p.id DESC LIMIT ?&quot;, (n,))
+
+print(f&quot;{'rows':&gt;4}  {'strategy':&lt;11}{'queries':&gt;8}{'ms':&gt;7}&quot;)
+for n in (10, 100, 500):
+    results = []
+    for load in (one_by_one, batched, joined):
+        calls = 0
+        start = time.perf_counter()
+        results.append(load(n))
+        ms = (time.perf_counter() - start) * 1000
+        print(f&quot;{n:&gt;4}  {load.__name__:&lt;11}{calls:&gt;8}{ms:&gt;7.0f}&quot;)
+    assert results[0] == results[1] == results[2]
+
+plan = &quot;EXPLAIN QUERY PLAN &quot;
+by_customer = &quot;SELECT total FROM purchase WHERE customer_id = 7&quot;
+print(db.execute(plan + by_customer).fetchall()[0][3])
+db.execute(&quot;CREATE INDEX purchase_customer ON purchase(customer_id)&quot;)
+print(db.execute(plan + by_customer).fetchall()[0][3])</code></pre></figure>
+<p>One run. The times vary with the machine and the operating system&#39;s sleep:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>rows  strategy    queries     ms
+  10  one_by_one       11     17
+  10  batched           2      4
+  10  joined            1      2
+ 100  one_by_one      101    160
+ 100  batched           2      3
+ 100  joined            1      2
+ 500  one_by_one      501    823
+ 500  batched           2      7
+ 500  joined            1      3
+SCAN purchase
+SEARCH purchase USING INDEX purchase_customer (customer_id=?)</code></pre></figure>
+<ul>
+<li>One query per row grows with the page. In testing on a developer&#39;s machine with 10 rows, nobody notices. That is why this bug reaches production.</li>
+<li><strong>Batching</strong> collects the ids and fetches them in one <code>IN</code> list (in PostgreSQL, <code>= ANY($1)</code> with an array). Two queries at any size.</li>
+<li><strong>Joining</strong> asks once. One query at any size.</li>
+<li>The last two lines are SQLite&#39;s version of <code>EXPLAIN</code>: a scan of the whole table before the index, a search after it.</li>
+</ul>
+<p>Join or batch? A join is simplest when each row has <strong>one</strong> related row. When it has many, a join repeats the parent&#39;s columns on every child line, and joining two child collections at once multiplies them: an order with 10 lines and 5 payments becomes 50 rows. Batching, one query per collection, avoids that. ORMs offer both: Django&#39;s <a href="https://docs.djangoproject.com/en/stable/ref/models/querysets/"><code>select_related</code></a> joins, and <code>prefetch_related</code> runs one extra query per relation.</p>
+<p>To catch N+1, <strong>count queries per request</strong>, in logs or in a test that fails above a limit. SQLAlchemy can also be told to <a href="https://docs.sqlalchemy.org/en/20/orm/queryguide/relationships.html">raise an error</a> on a lazy load.</p>
+<h2 id="worked-example-the-newest-open-orders">Worked example: the newest open orders</h2>
+<p>A support screen runs this, and someone reports that it is sometimes slow:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT * FROM orders WHERE status = 'open'
+ORDER BY created DESC LIMIT 20;</code></pre></figure>
+<p><strong>Step 1: look, with real values.</strong> <code>EXPLAIN ANALYZE</code> shows:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Limit  (actual time=0.119..0.618 rows=20.00 loops=1)
+   Buffers: shared hit=29 read=3
+   -&gt;  Index Scan Backward using orders_created on orders
+         Filter: (status = 'open'::text)
+         Rows Removed by Filter: 1838
+ Execution Time: 0.669 ms</code></pre></figure>
+<p>It walks the date index from the newest end and throws away rows that are not open. One row in 100 is open, so 20 results cost about 2,000 rows. Fine today.</p>
+<p><strong>Step 2: ask when it would be bad.</strong> The plan relies on open rows turning up soon. Ask for a status with no rows:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>EXPLAIN ANALYZE SELECT * FROM orders WHERE status = 'lost'
+ORDER BY created DESC LIMIT 20;</code></pre></figure>
+<p>This reads the whole table: <code>Rows Removed by Filter: 166667</code> in each of three processes, 3,185 buffers, about 29 ms. It grows with the table. A status that is rare, or concentrated in old rows, behaves almost the same.</p>
+<p><strong>Step 3: give it an index that matches the question.</strong> Only open orders matter here, so use a <a href="../indexing/">partial index</a> on the sort column:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE INDEX orders_open ON orders (created)
+WHERE status = 'open';</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> Limit  (actual time=0.045..0.069 rows=20.00 loops=1)
+   Buffers: shared hit=13 read=2
+   -&gt;  Index Scan Backward using orders_open on orders
+ Execution Time: 0.089 ms</code></pre></figure>
+<p>15 pages touched instead of 32, nothing thrown away, and the cost stays near 20 rows however many finished orders pile up. It is small, since it holds 1% of rows.</p>
+<p><strong>Step 4: state the price.</strong> Every insert, and every change of status, now maintains one more index. For a screen used all day that is worth it. For a report run monthly it would not be.</p>
+<p>The method is the point: measure with real values, find rows that are read and then thrown away, think about which values make it worse, change one thing, measure again.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Gains</th>
+<th>Costs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Add an index</td>
+<td>Fewer pages read</td>
+<td>Slower writes, more space</td>
+</tr>
+<tr>
+<td>Rewrite the query</td>
+<td>Free at write time</td>
+<td>Harder to read; may stop helping as data changes</td>
+</tr>
+<tr>
+<td>Extended statistics</td>
+<td>Better estimates</td>
+<td>Slower <code>ANALYZE</code>; you must know the columns</td>
+</tr>
+<tr>
+<td>More <code>work_mem</code></td>
+<td>No spilling</td>
+<td>Memory risk under concurrency</td>
+</tr>
+<tr>
+<td>Precompute the result</td>
+<td>Reading becomes trivial</td>
+<td>Stale data and code to keep it fresh</td>
+</tr>
+</tbody></table></div>
+<p>A few rewrites help often enough to remember. Compare the column itself, not a function of it: <code>created &gt;= &#39;2026-01-01&#39;</code> can use an index on <code>created</code>, while <code>extract(year FROM created) = 2026</code> cannot. Ask only for the columns you need. Use <a href="../rest-apis/">keyset pagination</a> instead of a large <code>OFFSET</code>, which reads and discards every skipped row.</p>
+<p>And sometimes the answer is that no plan will do. A total over two years of orders must read two years of orders. Precompute it, or move that work off the database that serves users, which <a href="../choosing-a-database/">choosing a database</a> returns to.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>PostgreSQL</strong> ships <a href="https://www.postgresql.org/docs/18/pgstatstatements.html"><code>pg_stat_statements</code></a>, which records for each statement shape (constants replaced by <code>$1</code>) how often it ran and its total time. It must be loaded at server start. Sort by <strong>total</strong> time: a 2 ms query run a million times matters more than a 2 s report run daily.</p>
+<p><strong>MySQL</strong> has <code>EXPLAIN</code>, and <a href="https://dev.mysql.com/doc/refman/8.4/en/explain.html"><code>EXPLAIN ANALYZE</code></a>, which runs the statement and prints a tree with estimated and actual rows. Its manual describes <a href="https://dev.mysql.com/doc/refman/8.4/en/nested-loop-joins.html">nested-loop joins</a> and <a href="https://dev.mysql.com/doc/refman/8.4/en/hash-joins.html">hash joins</a>, used for equality joins where no index applies; a join buffer that is too small spills to disk. It describes no merge join, so do not carry that expectation over from PostgreSQL.</p>
+<p><strong>SQLite</strong> <a href="https://sqlite.org/optoverview.html">implements all joins as nested loops</a>, so an index on the join column matters even more there.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Tuning from the SQL text.</strong> Guessing which part is slow is usually wrong. Run <code>EXPLAIN ANALYZE</code>.</p>
+<p><strong>Testing on tiny data.</strong> With 100 rows everything is a sequential scan and every method is instant.</p>
+<p><strong>Reading <code>actual time</code> without <code>loops</code>.</strong> The cheap-looking line with 20,000 loops is the expensive one.</p>
+<p><strong>Running <code>EXPLAIN ANALYZE</code> on a <code>DELETE</code> in production.</strong> It deletes.</p>
+<p><strong>Forcing a plan permanently.</strong> Turning off a join method hides a bad estimate and harms other queries. Fix the estimate or the index.</p>
+<p><strong>An index for every slow query.</strong> Each one slows writes, and many are never used.</p>
+<p><strong>Fixing N+1 by caching each lookup.</strong> The first load still sends N queries, and you now have stale data to worry about.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-price-a-scan">1. Price a scan</h3>
+<p>A table has 2,000 pages and 100,000 rows. Using the default settings, what is the cost of a sequential scan with no condition? With two conditions on each row?</p>
+<details><summary>Solution</summary><p>No condition: 2,000 × 1.0 + 100,000 × 0.01 = <strong>3,000</strong>.</p>
+<p>Two conditions: add 100,000 × 2 × 0.0025 = 500, giving <strong>3,500</strong>. (The real system may evaluate the second only when the first passes, but the planner charges for the comparisons in this simple way.)</p>
+</details><h3 id="2-spot-the-bad-node">2. Spot the bad node</h3>
+<p>A plan has these lines, from the bottom up: an index scan on <code>users</code> with <code>rows=3</code> estimated and <code>rows=42000</code> actual; above it a nested loop whose inner index scan shows <code>loops=42000</code>. What happened, and what would you do first?</p>
+<details><summary>Solution</summary><p>The estimate at the scan is 14,000 times too small. Believing 3 rows would arrive, the planner chose a nested loop, which did 42,000 lookups instead.</p>
+<p>Fix the estimate, not the join. Run <code>ANALYZE</code> on <code>users</code>. If the estimate stays wrong, look at the conditions: several related columns suggest extended statistics, and a function around a column can leave the planner guessing.</p>
+</details><h3 id="3-count-the-queries">3. Count the queries</h3>
+<p>A page shows 30 blog posts, each with its author, its tags and its comment count. The code loads posts, then for each post runs one query for the author, one for the tags and one for the count. How many queries? Write the plan with as few as is sensible.</p>
+<details><summary>Solution</summary><p>1 + 30 × 3 = <strong>91</strong>.</p>
+<p>Better: <strong>3</strong> queries. One for posts joined to authors (one author per post). One for the tags of all 30 post ids. One for the counts: <code>SELECT post_id, count(*) FROM comment WHERE post_id = ANY($1) GROUP BY post_id</code>. Posts with no comments are missing from that result, so the code must default to 0.</p>
+</details><h3 id="4-make-the-merge-join-general">4. Make the merge join general</h3>
+<p><code>merge_join</code> assumes that customer ids are unique on the left. Predict what goes wrong if a customer appears twice, then test it.</p>
+<details><summary>Solution</summary><p>After a match the code advances only the right side. When the right side moves past that id, the left pointer moves to the duplicate, but the matching right rows are already behind it. The duplicate gets no matches, so rows are missing.</p>
+<p>A full merge join remembers where the block of equal keys began on the right and goes back to it for each left row with that key. Testing with <code>customers[:1] * 2 + customers[1:]</code> and comparing with <code>nested_loop</code> shows the missing rows.</p>
+</details><h3 id="5-sixth-time-unlucky">5. Sixth time unlucky</h3>
+<p>A service says one endpoint is slow &quot;after it has been up for a while&quot;, but only for your largest customer. The same SQL pasted into <code>psql</code> is fast. Give a likely explanation and two ways to check it.</p>
+<details><summary>Solution</summary><p>The application uses a prepared statement. After five executions the server may switch to a generic plan, made for an average customer, which suits the largest one badly. Pasting the SQL with the real id gives a custom plan.</p>
+<p>Check: <code>PREPARE</code> the statement in <code>psql</code> and <code>EXPLAIN EXECUTE</code> it with <code>plan_cache_mode</code> set to <code>force_generic_plan</code>, then <code>force_custom_plan</code>, and compare. If confirmed, force custom plans for that session or statement.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A query is <strong>parsed</strong>, <strong>planned</strong> and <strong>executed</strong>. The plan is a tree; rows flow upwards.</li>
+<li><strong><code>EXPLAIN</code></strong> shows the plan and estimates. <strong><code>EXPLAIN ANALYZE</code></strong> runs it and shows the truth. Multiply by <strong><code>loops</code></strong>.</li>
+<li>Cost is a priced sum of pages and rows. It compares plans; it is not time.</li>
+<li>The planner depends on <strong>cardinality estimates</strong> from statistics. Stale or correlated data mislead it.</li>
+<li><strong>Sequential, bitmap, index and index-only</strong> scans each win at a different share of rows. <strong>Nested loop, hash and merge</strong> joins each win at different sizes.</li>
+<li>Sorts and hashes that exceed <code>work_mem</code> <strong>spill</strong>. A generic plan can suit the wrong value.</li>
+<li><strong>N+1</strong> hides in application code. Count queries per request; join or batch.</li>
+</ul>
+<p>So far every query has run alone, and every change has succeeded. Real systems have neither luxury. A payment takes money from one row and adds it to another, and the server can lose power between the two. The next chapter is about <a href="../transactions/">transactions</a>: how a database makes several changes happen together or not at all, even through a crash.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can read a plan from the bottom up and say what each node does</li><li>I can find the node where estimated and actual rows part ways</li><li>I can compute the cost of a sequential scan from pages and rows</li><li>I can say why an ignored index is sometimes the right choice</li><li>I can choose between nested loop, hash and merge join for given sizes and indexes</li><li>I can recognise spilling in a plan and say the risk of raising work_mem</li><li>I can find an N+1 pattern and fix it by joining or batching</li><li>I loaded the sample data and reproduced the plans</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-delivery-round">Start with a delivery round</a></li><li><a href="#what-happens-to-a-query">What happens to a query</a></li><li><a href="#build-it-a-database-you-can-question">Build it: a database you can question</a></li><li><a href="#reading-a-plan">Reading a plan</a></li><li><a href="#how-a-plan-is-priced">How a plan is priced</a></li><li><a href="#statistics-and-row-estimates">Statistics and row estimates</a></li><li><a href="#ways-to-read-one-table">Ways to read one table</a></li><li><a href="#ways-to-join-two-tables">Ways to join two tables</a></li><li><a href="#sorting-hashing-and-spilling-to-disk">Sorting, hashing and spilling to disk</a></li><li><a href="#parameters-and-cached-plans">Parameters and cached plans</a></li><li><a href="#the-n-1-problem">The N+1 problem</a></li><li><a href="#worked-example-the-newest-open-orders">Worked example: the newest open orders</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing the Right Database · System Design Academy</title>
+<meta name="description" content="Choosing the right database, polyglot persistence. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Choosing the Right Database">
+<meta property="og:description" content="Choosing the right database, polyglot persistence. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/choosing-a-database/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/choosing-a-database/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Choosing the Right Database","learningResourceType":"Chapter","teaches":["Choosing the right database","polyglot persistence"],"url":"https://sanoy24.github.io/system-design-academy-site/choosing-a-database/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="choosing-a-database"><article class="page"><header class="ch-head"><p class="ch-part">Part 3: Data Storage and Databases</p><h1><span class="num">3.12</span> Choosing the Right Database</h1><p class="ch-meta"><span>Builds on <a href="../specialized-databases/">Wide-Column, Graph and Time-Series Databases</a>, <a href="../query-optimization/">Query Execution and Optimization</a>, <a href="../trade-offs/">Architectural Trade-offs: Monolithic or Distributed</a></span></p></header>
+<div class="prose"><p>A team is starting a new product. In the first meeting one person suggests a document database, because the data &quot;is basically JSON&quot;. Another wants a wide-column store, &quot;because we will be big&quot;. A third read that graph databases are the future of social features. A fourth says to use PostgreSQL and go home.</p>
+<p>The fourth person may well be right. But &quot;because it is what we know&quot; is only one reason, and it can be outweighed. What would let these four settle the question with something better than taste? And how would they notice, two years later, that the answer had stopped being right?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Turn a product description into workload questions, access patterns and size estimates.</li>
+<li>Say why a relational database is a sound default, and name the signs that it is the wrong one.</li>
+<li>Compare candidates with must-haves and weighted scores, and test how fragile the result is.</li>
+<li>Test a choice with a small benchmark without fooling yourself.</li>
+<li>Explain what <strong>polyglot persistence</strong> costs, and why writing to two stores is hard.</li>
+<li>Plan a move from one database to another.</li>
+</ul>
+<p>You need the rest of this part, above all <a href="../specialized-databases/">specialised databases</a> and <a href="../query-optimization/">query optimisation</a>, and the habits of <a href="../trade-offs/">weighing trade-offs</a>.</p>
+<h2 id="choosing-a-vehicle">Choosing a vehicle</h2>
+<p>Someone who asks &quot;what is the best vehicle?&quot; cannot be answered. A bicycle, a van and a train are each best for something. A sensible buyer asks what must be carried, how far, how often, on which roads, who will drive, and what they can afford to keep running. Most households buy an ordinary car, because it does nearly everything well enough. A removals firm should not.</p>
+<p>The comparison is weak in one way. You can sell a car and buy another in a week. Moving a database that holds years of data, while people are using it, can take a team many months. So the choice deserves more care than its first day seems to need.</p>
+<h2 id="a-method-in-eight-questions">A method in eight questions</h2>
+<p>Answer these on paper before naming any product. Each answer removes candidates or raises the price of one.</p>
+<p><strong>1. What is the data&#39;s shape?</strong> Entities with many links between them (orders, customers, stock)? Self-contained objects with varying fields? Long ordered streams? A web of connections walked to unknown depth? Large files? (Large files belong in <a href="../object-storage/">object storage</a>, with only their details in the database.)</p>
+<p><strong>2. What are the access patterns?</strong> List the queries and writes, with how often each runs and how fast it must be. This is the single most useful page you can write. Mark which queries are certain and which are likely to appear later. A young product has many unknown questions.</p>
+<p><strong>3. What must be correct?</strong> Which facts must change together, in one <a href="../transactions/">transaction</a>? Which rules must never be broken, such as &quot;stock is not negative&quot; or &quot;one booking per seat&quot;? Where may a reader see old data, and for how long? Money and bookings are strict. A view counter is not.</p>
+<p><strong>4. How big, and how fast?</strong> Rows, bytes, reads a second and writes a second, now and in two or three years, at the peak and not only on average.</p>
+<p><strong>5. What must survive?</strong> How much recent data may be lost in a failure, and how long may the service be down? These drive <a href="../replication/">replication</a> and <a href="../disaster-recovery/">backups</a>. Must data stay in a particular country?</p>
+<p><strong>6. Who will run it?</strong> Backups that are restored and tested, upgrades, monitoring, security, and someone who can act at night. A managed service takes over part of this, not all: you still design the schema and read the query plans.</p>
+<p><strong>7. What does the team know?</strong> A familiar database run well usually beats a better-suited one run badly.</p>
+<p><strong>8. What does it cost?</strong> Machines or service fees, storage including every replica and backup, and people&#39;s time, which is often the largest part and the one left out of spreadsheets.</p>
+<h3 id="estimate-before-you-argue">Estimate before you argue</h3>
+<p>Three short calculations show how much numbers can settle. All inputs are examples.</p>
+<p><strong>A shop.</strong> At a peak of 200 orders a second with 4 rows each, it writes 800 rows a second. 40 million orders came to 31 GB in <a href="../key-value-document/#numbers-for-the-worked-example">the key-value chapter</a>. One well-run relational server is very likely enough.</p>
+<p><strong>A chat service.</strong> 500,000 daily users send 40 messages each: 20 million messages a day, about 230 a second on average and perhaps 700 at the peak. At 500 bytes a message with its indexes, that is 10 GB a day, or 3.65 TB a year, before copies. The write rate is modest. The <strong>size</strong> is the problem.</p>
+<p><strong>Sensor readings.</strong> 10,000 sensors report every 5 seconds: 2,000 points a second, 172.8 million a day. At the 52 bytes a row measured in <a href="../specialized-databases/#time-series-databases">the time-series section</a>, without any index, that is 9 GB a day and about 810 GB for 90 days. At an assumed 2 bytes a point with compression, it would be 31 GB.</p>
+<p>In each case one line of arithmetic points at what needs attention: nothing special, storage size, and storage cost.</p>
+<h2 id="start-with-a-relational-default">Start with a relational default</h2>
+<p>For a new system whose needs are not extreme, begin with a relational database. The reasons are practical:</p>
+<ul>
+<li>It answers questions you have not thought of yet, with joins and new indexes.</li>
+<li>Transactions and constraints keep data correct without code of your own.</li>
+<li>One server with replicas carries a large load, and it can be <a href="../partitioning-sharding/">partitioned</a> later.</li>
+<li>It can hold documents in <a href="../key-value-document/#the-middle-way-jsonb-in-postgresql"><code>jsonb</code> columns</a>, and handle modest queues, search and time series.</li>
+<li>Tools, hosting and experienced people are easy to find.</li>
+</ul>
+<p>A default is a starting point, not a conclusion. These are signs that it is wrong, at least for part of the system:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Sign</th>
+<th>What may fit better</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Writes exceed what one primary can take</td>
+<td>A partitioned store, or distributed SQL</td>
+</tr>
+<tr>
+<td>Data outgrows one machine, and queries name one key</td>
+<td>Key-value, document or wide-column</td>
+</tr>
+<tr>
+<td>Mostly long-range scans and sums over history</td>
+<td>A column-oriented analytics store</td>
+</tr>
+<tr>
+<td>Numbers arriving constantly, expired in bulk</td>
+<td>A time-series database</td>
+</tr>
+<tr>
+<td>Deep path questions are central to the product</td>
+<td>A graph database</td>
+</tr>
+<tr>
+<td>Sub-millisecond reads of hot data</td>
+<td>An in-memory cache in front</td>
+</tr>
+</tbody></table></div>
+<p>Each sign should be <strong>measured or calculated</strong>, not imagined. &quot;We might get big&quot; is not a sign. And two of these have answers that keep SQL: <a href="../distributed-sql/">distributed SQL databases</a> spread a relational database over machines, at the price of slower cross-machine operations, and <a href="../redis/">Redis</a> usually sits beside a relational database rather than replacing it.</p>
+<h3 id="a-decision-path">A decision path</h3>
+<ol>
+<li>Start from the list of queries, rules and estimates, not from product names.</li>
+<li>Ask whether one primary, with replicas, can hold the data and take the writes for the next few years.</li>
+<li>If it can, use a relational database. Add a second store only for a part with a measured problem.</li>
+<li>If it cannot, ask whether nearly every main query names one key, such as a user or a room.</li>
+<li>If it does, the data splits cleanly: a key-value, document or wide-column store, or a relational database <a href="../partitioning-sharding/">sharded</a> by that key.</li>
+<li>If it does not, you need something that runs queries across machines: distributed SQL for transactions, an analytics store for large scans.</li>
+</ol>
+<p>A diagram this small cannot decide for you. It puts the questions in a useful order.</p>
+<h2 id="scoring-candidates">Scoring candidates</h2>
+<p>When two or three candidates remain, compare them in two stages.</p>
+<p><strong>First, must-haves.</strong> Write the conditions a candidate has to meet, such as &quot;an order and its stock change in one transaction&quot; or &quot;offered as a managed service in our region&quot;. A candidate that fails one is out. No score can buy it back.</p>
+<p><strong>Second, weighted scores.</strong> Give each quality a weight out of 100, score each candidate from 1 to 5, multiply and add. <a href="../trade-offs/">Trade-offs</a> warned that the totals are only the guesses you put in. Use them to show where people disagree.</p>
+<p>The same five qualities and weights are used for all three systems below, so that you can compare. In real work, set weights for each system.</p>
+<h3 id="the-shop">The shop</h3>
+<p>Candidates: PostgreSQL, or a document store.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Quality (weight)</th>
+<th>PostgreSQL</th>
+<th>Document store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fit with queries (30)</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Correctness needs (20)</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Room to grow (20)</td>
+<td>4</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Running it, skills (20)</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Cost (10)</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>480</strong></td>
+<td><strong>340</strong></td>
+</tr>
+</tbody></table></div>
+<p>The reasons matter more than the digits. The shop has unplanned questions and rules across orders, stock and payments. The document store wins only on room to grow, which the estimate says the shop will not need. Clear result: PostgreSQL.</p>
+<h3 id="the-sensor-readings">The sensor readings</h3>
+<p>Candidates: partitioned PostgreSQL, or a time-series database.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Quality (weight)</th>
+<th>PostgreSQL</th>
+<th>Time-series DB</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fit with queries (30)</td>
+<td>3</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Correctness needs (20)</td>
+<td>5</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Room to grow (20)</td>
+<td>2</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Running it, skills (20)</td>
+<td>4</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Cost (10)</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>330</strong></td>
+<td><strong>430</strong></td>
+</tr>
+</tbody></table></div>
+<p>Built-in compression, retention and downsampling fit the job, and 810 GB against 31 GB is a large gap, though the second figure rests on an assumption that must be tested. A sensible plan: time-series storage for readings, with customers and device records staying relational. An extension such as TimescaleDB, which <a href="https://github.com/timescale/timescaledb">adds time partitioning and compression to PostgreSQL</a>, would be a third candidate worth scoring.</p>
+<h3 id="the-chat-messages">The chat messages</h3>
+<p>Candidates: partitioned PostgreSQL, or a wide-column store.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Quality (weight)</th>
+<th>PostgreSQL</th>
+<th>Wide-column</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fit with queries (30)</td>
+<td>4</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Correctness needs (20)</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Room to grow (20)</td>
+<td>2</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Running it, skills (20)</td>
+<td>4</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Cost (10)</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>370</strong></td>
+<td><strong>380</strong></td>
+</tr>
+</tbody></table></div>
+<p>This is a tie. A difference of 10 in 500 is well inside the error of the guesses. Test that by changing a judgement: suppose the team is very small, so running it matters more. Move 10 points of weight from &quot;room to grow&quot; to &quot;running it&quot;, and the totals become <strong>390 against 350</strong>. The winner changes. That tells you where the real decision lies: whether the team can operate a cluster, and how soon the data outgrows one machine. Go and find out those two things.</p>
+<p>Always try this. If a small, fair change of weights flips the result, say so in the <a href="../trade-offs/#writing-it-down">decision record</a>.</p>
+<h2 id="test-with-a-small-benchmark">Test with a small benchmark</h2>
+<p>A <strong>benchmark</strong> is a measurement of a system under a chosen workload. Before committing, load realistic data into the main candidates and run the queries from your list. A day of testing can expose a wrong assumption that a week of discussion will not.</p>
+<p>It can also mislead. This program uses SQLite, which comes with Python, to show the most common trap. It runs the query &quot;last 5 orders of a customer&quot; on a small and a large table, with and without an index. Save it as <code>bench.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+import sqlite3
+import time
+
+QUERY = (&quot;SELECT id, total FROM orders WHERE customer = ? &quot;
+         &quot;ORDER BY id DESC LIMIT 5&quot;)
+
+
+def build(rows):
+    db = sqlite3.connect(&quot;:memory:&quot;)
+    db.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY,&quot;
+               &quot; customer INTEGER, total INTEGER)&quot;)
+    customers = rows // 20
+    db.executemany(
+        &quot;INSERT INTO orders (customer, total) VALUES (?, ?)&quot;,
+        ((random.randrange(customers), random.randrange(500))
+         for _ in range(rows)))
+    db.commit()
+    return db, customers
+
+
+def measure(db, customers, runs):
+    times = []
+    for _ in range(runs):
+        customer = random.randrange(customers)
+        start = time.perf_counter()
+        db.execute(QUERY, (customer,)).fetchall()
+        times.append((time.perf_counter() - start) * 1000)
+    times.sort()
+    return times[runs // 2], times[runs * 99 // 100]
+
+
+random.seed(1)
+print(f&quot;{'rows':&gt;9} {'index':&lt;6}{'p50 ms':&gt;8}{'p99 ms':&gt;8}&quot;)
+for rows in (1_000, 1_000_000):
+    db, customers = build(rows)
+    for index in (&quot;no&quot;, &quot;yes&quot;):
+        if index == &quot;yes&quot;:
+            db.execute(&quot;CREATE INDEX by_customer ON orders(customer)&quot;)
+        measure(db, customers, 20)              # warm up
+        p50, p99 = measure(db, customers, 200)
+        print(f&quot;{rows:&gt;9} {index:&lt;6}{p50:&gt;8.3f}{p99:&gt;8.3f}&quot;)</code></pre></figure>
+<p>One run on a laptop. Your times will differ, and the small p99 values jump from run to run:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>     rows index   p50 ms  p99 ms
+     1000 no       0.009   0.358
+     1000 yes      0.005   0.042
+  1000000 no       6.806  24.348
+  1000000 yes      0.007   0.025</code></pre></figure>
+<p>At 1,000 rows, every version looks instant. A test at that size would report that the index hardly matters. At a million rows the typical query without it is about a thousand times slower than with it. <strong>Test at the size you expect to have, not the size you have.</strong></p>
+<h3 id="the-other-traps">The other traps</h3>
+<ul>
+<li><strong>Data that fits in memory</strong> when production&#39;s will not. Disk reads change everything.</li>
+<li><strong>Evenly spread keys.</strong> Real traffic has popular users and hot rows, which cause lock waits and <a href="../partitioning-sharding/">hot partitions</a>.</li>
+<li><strong>One client.</strong> Contention, locking and connection limits appear only with many.</li>
+<li><strong>Reads only.</strong> Writes compete for disk and locks, and background work such as vacuum or compaction starts only after a while.</li>
+<li><strong>Too short.</strong> The PostgreSQL manual says of its own benchmark tool to <a href="https://www.postgresql.org/docs/current/pgbench.html">never believe a test that runs for only a few seconds</a>, and to run it several times. The program above is a quick demonstration, not such a test.</li>
+<li><strong>Averages.</strong> Report <a href="../latency-throughput/">percentiles</a>, and the error count.</li>
+<li><strong>Unequal safety.</strong> One system forcing every write to disk and another not is not a comparison. Check durability and replication settings.</li>
+<li><strong>Untuned newcomer.</strong> You know how to tune your own database and not the other one.</li>
+</ul>
+<p>Also test what is not speed: restore a backup, kill the primary, add a column, add an index to a large table. These are the days that hurt.</p>
+<h2 id="polyglot-persistence">Polyglot persistence</h2>
+<p>Using several kinds of database in one system, each for what it does well, is called <strong>polyglot persistence</strong>. <a href="https://martinfowler.com/bliki/PolyglotPersistence.html">Martin Fowler&#39;s note</a> on the idea expects large organisations to end up with a variety, and says plainly that it costs complexity: each store is another interface to learn and another thing to tune.</p>
+<p>A typical shop might look like this: PostgreSQL for orders, Redis for sessions, a search engine for the product search, and a warehouse for reports. Each addition brings:</p>
+<ul>
+<li>another system to back up, upgrade, secure, monitor and be woken by;</li>
+<li>data in two places, which can differ;</li>
+<li>no transaction and no join across them;</li>
+<li>more ways to fail: what does the page do when search is down?</li>
+</ul>
+<h3 id="one-source-of-truth">One source of truth</h3>
+<p>For every fact, name <strong>one</strong> store that is right when they disagree. The others are <strong>derived</strong>: a cache, a search index, a report table. A derived store should be rebuildable from the source. If you can delete it and build it again, a bug in it is an inconvenience. If you cannot, it is a second source of truth, and you have to protect it like one.</p>
+<h3 id="the-dual-write-problem">The dual-write problem</h3>
+<p>The obvious way to fill a second store is for the program to write to both. This is a <strong>dual write</strong>, and it breaks in ways that testing rarely shows. The program below imitates a database and a search index with two dictionaries, and controls the order of events exactly. Save it as <code>dual.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>database, search = {}, {}
+
+
+def save(name, price):
+    &quot;&quot;&quot;One request: write the database, then the search index.&quot;&quot;&quot;
+    database[name] = price
+    yield                       # anything can happen here
+    search[name] = price
+
+
+def run(*steps):
+    for request in steps:
+        next(request, None)
+
+
+def show(title):
+    agree = &quot;agree&quot; if database == search else &quot;DISAGREE&quot;
+    print(f&quot;{title:&lt;26}database={database['kettle']} &quot;
+          f&quot;search={search.get('kettle')}  {agree}&quot;)
+
+
+a = save(&quot;kettle&quot;, 30)
+run(a, a)
+show(&quot;one request&quot;)
+
+b = save(&quot;kettle&quot;, 25)
+run(b)                          # then the program crashes
+show(&quot;crash between writes&quot;)
+
+c, d = save(&quot;kettle&quot;, 40), save(&quot;kettle&quot;, 45)
+run(c, d, d, c)                 # c's second write arrives last
+show(&quot;two requests at once&quot;)
+
+versions = {}
+
+
+def apply(name, price, version):
+    &quot;&quot;&quot;Take a change only if it is newer than what we have.&quot;&quot;&quot;
+    if version &gt; versions.get(name, 0):
+        search[name], versions[name] = price, version
+
+
+database[&quot;kettle&quot;] = 50
+apply(&quot;kettle&quot;, 50, 7)
+apply(&quot;kettle&quot;, 45, 6)          # an older change arrives late
+show(&quot;versioned changes&quot;)</code></pre></figure>
+<p><code>yield</code> pauses a request between its two writes, so the program can choose what happens next.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>one request               database=30 search=30  agree
+crash between writes      database=25 search=30  DISAGREE
+two requests at once      database=45 search=40  DISAGREE
+versioned changes         database=50 search=50  agree</code></pre></figure>
+<ul>
+<li><strong>A crash between the writes</strong> leaves the second store behind. Nothing remembers that work is owed.</li>
+<li><strong>Two requests at once</strong> can reach the two stores in different orders. Both succeeded, and the stores disagree for ever.</li>
+<li><strong>Versions</strong> fix the ordering problem, but not the lost change.</li>
+</ul>
+<p>Swapping the order of the writes moves the problem. Retrying helps only if the program is still alive to retry. No transaction covers both stores in the ordinary case.</p>
+<p>The usual cure is to <strong>write once</strong>, to the source of truth, and let the other stores follow from a record of what changed:</p>
+<ul>
+<li>With a <strong>transactional outbox</strong>, the program saves the data and a message saying &quot;this changed&quot; in one database transaction. A separate process delivers the messages. <a href="../outbox-sagas/">Outbox and sagas</a> teaches it.</li>
+<li>With <strong>change data capture</strong> (CDC), a tool reads the database&#39;s own log of changes and passes them on. PostgreSQL provides <a href="https://www.postgresql.org/docs/current/logicaldecoding-explanation.html">logical decoding</a>, which turns its write-ahead log into a stream of row changes.</li>
+</ul>
+<p>Both deliver <strong>later</strong>, so the derived store lags, and both may deliver a change <strong>more than once</strong>, so applying it must be safe to repeat, as <code>apply</code> is. Watch the lag, and run a periodic check that compares the stores.</p>
+<h2 id="migrating-away-later">Migrating away later</h2>
+<p>A choice that fits today can stop fitting. A move is possible if you prepare a little and do it in steps.</p>
+<p><strong>Prepare now.</strong> Keep database access behind a few functions or a module, not scattered through the code. Give records identifiers that do not depend on one product. Keep the list of access patterns up to date.</p>
+<p><strong>Move in steps,</strong> each of which can be undone:</p>
+<ol>
+<li>Start sending every new change to the new store, through capture or an outbox.</li>
+<li>Copy the old data (the <strong>backfill</strong>), without overwriting newer changes: versions again.</li>
+<li>Compare the two stores until the differences are explained and gone.</li>
+<li>Send some reads to both and compare the answers, returning the old one. These are <strong>shadow reads</strong>.</li>
+<li>Move reads to the new store, a few users first.</li>
+<li>Move writes, keeping the old store updated so that you can go back.</li>
+<li>After a safe period, switch the old one off.</li>
+</ol>
+<p><a href="../database-scaling/">Schema changes without downtime</a> use the same pattern on a smaller scale. The expensive part is rarely the copying. It is the queries, transactions and reports that quietly relied on the old system.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You give up</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One relational database</td>
+<td>Simplicity, correctness, any query</td>
+<td>Easy spreading of writes</td>
+</tr>
+<tr>
+<td>A partitioned store</td>
+<td>Capacity that grows with machines</td>
+<td>Unplanned queries, joins</td>
+</tr>
+<tr>
+<td>A specialised store beside it</td>
+<td>One job done very well</td>
+<td>Simplicity, a single copy</td>
+</tr>
+<tr>
+<td>Managed service</td>
+<td>Less operating work</td>
+<td>Control, and money</td>
+</tr>
+</tbody></table></div>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Figma</strong> had months of headroom left on one PostgreSQL deployment when it needed to split its data. Its engineers <a href="https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/">looked at other databases</a>, including several distributed SQL and NoSQL options, and chose to shard PostgreSQL themselves. Their reasons were the ones in this chapter: the risk and time of a migration, the expertise they already had, and a relational data model that NoSQL interfaces did not serve.</p>
+<p><strong>Discord</strong> went the other way with its messages. It kept them in Cassandra, partitioned by channel and time, and later <a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">moved them to ScyllaDB</a>, checking the new store against the old by comparing reads.</p>
+<p><strong>Amazon</strong> built <a href="https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html">Dynamo</a> after finding that many services only needed access by primary key.</p>
+<p>The same method gave different answers, because the workloads, teams and deadlines differed. Copying another company&#39;s choice without its reasons is copying only the cost.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Choosing the product first</strong> and inventing the reasons after.</p>
+<p><strong>Designing for a scale that will not come.</strong> You pay the complexity every day from the start.</p>
+<p><strong>Ignoring the scale that will.</strong> A write rate or size you can calculate today should not surprise you next year.</p>
+<p><strong>Counting only speed.</strong> Backups, upgrades and recovery decide how good your nights are.</p>
+<p><strong>Trusting a vendor&#39;s benchmark,</strong> which measures their workload, tuned by them.</p>
+<p><strong>Dual writes with no repair.</strong> The stores drift and nobody knows.</p>
+<p><strong>A cache that became the only copy.</strong> Check what you would lose if it were emptied.</p>
+<p><strong>Never revisiting.</strong> Write down which measurement would reopen the decision.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-must-have-or-score">1. Must-have or score?</h3>
+<p>For a ticket-booking system, sort these: (a) no seat sold twice; (b) pleasant query language; (c) data stays in the country, by law; (d) low cost.</p>
+<details><summary>Solution</summary><p>(a) and (c) are <strong>must-haves</strong>: failing either rules a candidate out. (b) and (d) are <strong>scored</strong>. Cost can become a must-have if there is a hard budget, so write the number down if there is one.</p>
+</details><h3 id="2-estimate">2. Estimate</h3>
+<p>A service logs 2,000 events a second on average, 300 bytes each, kept for 30 days, with three copies. How much storage? Which database would you examine first?</p>
+<details><summary>Solution</summary><p>2,000 × 86,400 = 172.8 million events a day. × 300 bytes = 51.84 GB a day. × 30 = about 1.56 TB, × 3 copies = about <strong>4.7 TB</strong>, before indexes and compression. The data is append-only, read by time and expired in bulk, so a time-series or column-oriented store is worth examining, with partitioned PostgreSQL as the plain alternative. What the queries ask decides between them.</p>
+</details><h3 id="3-re-score">3. Re-score</h3>
+<p>In the chat table, the team hires two people who have run a wide-column cluster for years. Raise that score from 2 to 4. What happens?</p>
+<details><summary>Solution</summary><p>Running it is weighted 20, so the total rises by 2 × 20 = 40, to <strong>420</strong> against PostgreSQL&#39;s 370. With the changed weights (running it at 30, room to grow at 10), it is 350 + 2 × 30 = 410 against 390: still ahead, narrowly. People&#39;s skills are part of the design.</p>
+</details><h3 id="4-fool-the-benchmark">4. Fool the benchmark</h3>
+<p>In <code>bench.py</code>, change <code>customers = rows // 20</code> to <code>customers = 5</code>. Predict the indexed query&#39;s time on a million rows, then run it.</p>
+<details><summary>Solution</summary><p>Each customer now has about 200,000 orders. SQLite can still follow the index for that customer backwards by row id and stop after 5, so the indexed query stays fast. The query <strong>without</strong> an index becomes fast too: it reads the table backwards and finds 5 matching rows almost at once. A test with unrealistic data would tell you the index is not needed. The shape of the data, not only its size, decides the plan.</p>
+</details><h3 id="5-break-the-fix">5. Break the fix</h3>
+<p>In <code>dual.py</code>, delete the line <code>apply(&quot;kettle&quot;, 50, 7)</code>, as if that change had been lost on the way. What does the output show, and what does it prove?</p>
+<details><summary>Solution</summary><p>The last line shows <code>database=50 search=45  DISAGREE</code>. Version 6 is newer than what the index held, so it is applied, and the change to 50 never arrives. Versions protect against <strong>old</strong> changes, not <strong>missing</strong> ones. You also need delivery that retries until it succeeds (an outbox or CDC) and a check that compares.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<p>Choose from <strong>shape, access patterns, correctness, size and rate, survival, operations, skill and cost</strong>. Estimate before arguing. Start <strong>relational</strong> unless a measurement or calculation says otherwise. Apply <strong>must-haves</strong>, then weighted scores, and see whether a small change flips them. Benchmark at realistic size and shape. <strong>Polyglot persistence</strong> buys special strengths with real costs: keep one <strong>source of truth</strong>, avoid bare <strong>dual writes</strong>, and prefer an outbox or <strong>change data capture</strong>. Migrate in reversible steps.</p>
+<p>That closes Part 3. You began with <a href="../relational-sql/">tables and SQL</a>, then went underneath to <a href="../storage-engines/">storage engines</a>, <a href="../indexing/">indexes</a> and <a href="../query-optimization/">query plans</a>. You saw how data stays correct with <a href="../transactions/">transactions</a> and <a href="../isolation-locking/">isolation</a>, how it is copied with <a href="../replication/">replication</a> and split with <a href="../partitioning-sharding/">partitioning</a> and <a href="../consistent-hashing/">consistent hashing</a>, and what other shapes of database offer: <a href="../key-value-document/">key-value and document</a>, <a href="../specialized-databases/">wide-column, graph and time-series</a>.</p>
+<p>Yet the cheapest query is the one you never send to the database. Many systems answer most reads from a copy held close by and fast. That raises its own questions: what to keep, for how long, and what happens when it is wrong. Part 4 starts with <a href="../caching-basics/">why caching works</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can turn a product description into queries, rules and estimates</li><li>I can give the reasons for a relational default, and the signs against it</li><li>I can separate must-haves from scored qualities and test the result</li><li>I can name the ways a benchmark misleads</li><li>I can say which store is the source of truth and how the others follow</li><li>I can show two ways a dual write goes wrong</li><li>I can outline a migration whose steps can be undone</li><li>I can say which measurement would make me revisit a choice</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#choosing-a-vehicle">Choosing a vehicle</a></li><li><a href="#a-method-in-eight-questions">A method in eight questions</a></li><li><a href="#start-with-a-relational-default">Start with a relational default</a></li><li><a href="#scoring-candidates">Scoring candidates</a></li><li><a href="#test-with-a-small-benchmark">Test with a small benchmark</a></li><li><a href="#polyglot-persistence">Polyglot persistence</a></li><li><a href="#migrating-away-later">Migrating away later</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

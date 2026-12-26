@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abuse Prevention and DDoS · System Design Academy</title>
+<meta name="description" content="Rate limiting and abuse prevention, DDoS considerations. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Abuse Prevention and DDoS">
+<meta property="og:description" content="Rate limiting and abuse prevention, DDoS considerations. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/abuse-ddos/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/abuse-ddos/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Abuse Prevention and DDoS","learningResourceType":"Chapter","teaches":["Rate limiting and abuse prevention","DDoS considerations"],"url":"https://sanoy24.github.io/system-design-academy-site/abuse-ddos/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="abuse-ddos"><article class="page"><header class="ch-head"><p class="ch-part">Part 9: Reliability, Security and Observability</p><h1><span class="num">9.9</span> Abuse Prevention and DDoS</h1><p class="ch-meta"><span>Builds on <a href="../auth/">Authentication, Authorization, OAuth and JWT</a>, <a href="../rate-limiting/">Rate Limiting Algorithms</a>, <a href="../cdn-multilayer/">CDNs and Multi-Layer Caching</a></span></p></header>
+<div class="prose"><p>A shop&#39;s login page gets 2,000 attempts in ten minutes. Each is a well-formed request over TLS. Each sends a real email address and a password. No single one breaks a rule, no address sends more than five, and no account is tried twice. In the morning a few dozen customers report orders they did not place.</p>
+<p>Nothing was hacked in the usual sense. The code did exactly what it was written to do, many times, for someone with bad intentions. <strong>Abuse</strong> is the use of a system&#39;s real features against its owner or its users. A <strong>denial of service</strong> (DoS) attack stops others from using the system at all; when the traffic comes from many machines it is a <strong>distributed</strong> one (DDoS).</p>
+<p>The question for this chapter: how do you refuse the attacker when each request looks like a customer&#39;s?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Name the common kinds of abuse and say what the attacker gains from each.</li>
+<li>Choose what to count a limit by, and show with numbers how each choice is evaded or harms the innocent.</li>
+<li>Combine signals and step-up checks, and calculate how many honest users a detector will trouble.</li>
+<li>Sort DDoS attacks by the resource they exhaust, and match a defence to each.</li>
+<li>Say what rate limiters, CDNs, firewalls and autoscaling do not do.</li>
+<li>Prepare for an attack before it happens.</li>
+</ul>
+<p>You need <a href="../auth/">authentication</a>, <a href="../rate-limiting/">rate limiting</a> and <a href="../cdn-multilayer/">CDNs and caching</a>.</p>
+<h2 id="an-everyday-comparison">An everyday comparison</h2>
+<p>A shop can throw out a man who breaks a window. It has a harder time with a crowd of a thousand polite people who fill the aisles, ask long questions and buy nothing. Or with someone who tries one stolen voucher at each till, never twice at the same one.</p>
+<p>The shop responds with several things at once: a limit per customer, a guard who watches for patterns, a check of identity for large purchases, and a plan for when the queue reaches the street. It also accepts that a strict guard will sometimes stop an honest person.</p>
+<p>The comparison understates one thing. In a shop you can see that the thousand people are one gang. On a network one operator can look like a thousand unrelated strangers, and pay very little for it.</p>
+<h2 id="kinds-of-abuse">Kinds of abuse</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Abuse</th>
+<th>What happens</th>
+<th>The attacker gains</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Credential stuffing</strong></td>
+<td>Name and password pairs leaked from other sites are tried</td>
+<td>Accounts</td>
+</tr>
+<tr>
+<td><strong>Password spraying</strong></td>
+<td>A few common passwords, tried on very many accounts</td>
+<td>Accounts</td>
+</tr>
+<tr>
+<td>Fake account creation</td>
+<td>Sign-ups by script</td>
+<td>Free offers, spam senders</td>
+</tr>
+<tr>
+<td>Scraping</td>
+<td>Your catalogue or profiles are copied page by page</td>
+<td>Data, a rival&#39;s price list</td>
+</tr>
+<tr>
+<td>Coupon and gift card guessing</td>
+<td>Codes are tried until one works</td>
+<td>Money</td>
+</tr>
+<tr>
+<td><strong>SMS pumping</strong> (toll fraud)</td>
+<td>Your form is made to send texts to numbers that earn a fee</td>
+<td>A share of your SMS bill</td>
+</tr>
+<tr>
+<td>Free tier abuse</td>
+<td>Compute or storage given away is collected at scale</td>
+<td>Mining, hosting, relays</td>
+</tr>
+<tr>
+<td>Enumeration</td>
+<td>Responses reveal which accounts or records exist</td>
+<td>A target list</td>
+</tr>
+</tbody></table></div>
+<p>OWASP keeps a catalogue of such <a href="https://owasp.org/projects/automated-threats-to-web-applications">automated threats</a>. SMS pumping shows the pattern well: Twilio describes fraudsters who <a href="https://www.twilio.com/docs/glossary/what-is-sms-pumping-fraud">submit phone numbers into a form that sends one-time codes</a>, where the fees flow to a mobile operator that shares them. Your <em>send me a code</em> button spends money each time, so it needs limits of its own: per number, per number range, per account and in total, only the countries you actually serve, and an alarm when codes are sent but not used.</p>
+<p>The first two rows differ in what they defeat. Stuffing uses <strong>the right password for that person</strong>, if they reused it, so it needs very few tries per account. Spraying turns a limit per account on its head: one try each.</p>
+<h2 id="what-to-count-by">What to count by</h2>
+<p>Every <a href="../rate-limiting/">rate limiter</a> needs a <strong>limit key</strong>. Against abuse, the attacker chooses how their requests map to your keys.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>How it is evaded</th>
+<th>Who it hurts by mistake</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Account</td>
+<td>One try per account</td>
+<td>The owner, if others can use up the limit</td>
+</tr>
+<tr>
+<td>IP address</td>
+<td>Many addresses: botnets, proxy services</td>
+<td>Everyone sharing the address</td>
+</tr>
+<tr>
+<td>Device cookie or fingerprint</td>
+<td>Clear or forge it</td>
+<td>Privacy-minded users</td>
+</tr>
+<tr>
+<td>Network (ASN) or country</td>
+<td>Use proxies inside allowed ones</td>
+<td>All other users there</td>
+</tr>
+</tbody></table></div>
+<p><strong>IP addresses</strong> fail in both directions. An internet provider may put <a href="https://www.rfc-editor.org/rfc/rfc6888.txt">many subscribers behind one public IPv4 address</a> (carrier-grade NAT), so one block can cut off a neighbourhood. And attackers rent access to large pools of home connections, so that each address makes only a few requests. OWASP says blocking addresses <a href="https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html">should not be the sole or primary defense</a>.</p>
+<p><strong>IPv6</strong> needs a different rule. A limit per full address (/128) is useless: an ordinary network segment is a /64 with 2^64 addresses, and devices <a href="https://www.rfc-editor.org/rfc/rfc8981.txt">change theirs over time</a> for privacy. Count by <strong>prefix</strong>. Providers may give a home <a href="https://www.rfc-editor.org/rfc/rfc6177.txt">more than one /64</a>: a /56 holds 256 of them and a /48 holds 65,536. A common approach is to count per /64, with a second, looser limit per shorter prefix.</p>
+<p>An <strong>ASN</strong> (autonomous system number) identifies a network operator. It helps to tell a data centre from a home provider, since few customers log in from a rented server. Blocking a whole country or network is blunt: it stops travellers and leaves the attacker who uses a proxy inside. It can be a short emergency measure, or a sensible scope limit (no SMS to countries you do not serve).</p>
+<p>So use <strong>several keys at once</strong>, each catching what another misses, plus totals for the whole endpoint: failed logins per minute across the site is one number that no amount of spreading out can hide.</p>
+<h3 id="lockout-as-a-weapon">Lockout as a weapon</h3>
+<p>&quot;Lock the account after 5 failures&quot; lets anyone who knows your email address lock you out. If the window is 15 minutes, an attacker needs 5 requests every quarter of an hour, 480 a day, to keep you out for good.</p>
+<p>Ways to limit guessing without handing over that weapon:</p>
+<ul>
+<li>Slow down, rather than lock: a growing delay per account.</li>
+<li>Count <strong>known</strong> and <strong>unknown</strong> browsers separately. A signed cookie set at a successful login marks a known one. Guessing from unknown ones then cannot shut out the owner on their own laptop.</li>
+<li>Ask for more proof (a second factor or an emailed link) in place of refusing.</li>
+<li>Never let password reset be blocked by the same counter.</li>
+</ul>
+<p>The NIST limit of <a href="../auth/#what-to-ask-of-users">100 consecutive failures</a> disables only the authenticator concerned, and the account needs another way in.</p>
+<h2 id="make-the-attack-not-worth-it">Make the attack not worth it</h2>
+<p>An attack is a trade. It continues while what the attacker earns exceeds what it costs. You rarely need to stop every request. Raise <strong>their</strong> cost, lower their gain, and keep <strong>your</strong> cost per refusal small.</p>
+<p>Lower the gain: with <a href="../auth/#more-than-one-factor">MFA or passkeys</a> a correct password is not enough, which OWASP calls <a href="https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html">by far the best defense</a> against most password attacks. Refuse passwords already known from breaches. The Pwned Passwords service lets you check by sending <a href="https://haveibeenpwned.com/API/v3">only the first 5 characters of the password&#39;s hash</a>, so the password is not disclosed.</p>
+<p>Watch your own cost. A login request is tiny to send, and each one can make your server run a <a href="../auth/#store-a-slow-salted-hash">deliberately slow password hash</a>. Run the cheap checks (limits, known-bad signals) <strong>before</strong> the expensive work, and cap how many hashes run at once.</p>
+<h3 id="signals-scores-and-step-up">Signals, scores and step-up</h3>
+<p>A <strong>signal</strong> is a fact that makes abuse more or less likely: a known browser, a data-centre network, many accounts tried from one source, typing that takes no time, a password that is on a breach list. A <strong>risk score</strong> combines them, and the score picks a response:</p>
+<ol>
+<li>Collect cheap signals before doing expensive work.</li>
+<li>Score them by rules or a model.</li>
+<li>Low risk passes with no friction, which is most people.</li>
+<li>Medium risk gets a <strong>step-up challenge</strong>: an extra proof, such as a code, a passkey or a browser check.</li>
+<li>High risk is refused or delayed.</li>
+</ol>
+<p>Signals collected in the browser can be forged, and OWASP warns that <a href="https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html">fingerprinting and JavaScript challenges may be spoofed</a>. Treat them as evidence, not identity. Avoid telling the attacker which signal gave them away, and consider the privacy rules for what you collect.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Challenge</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>CAPTCHA</strong> (a puzzle for humans)</td>
+<td>Excludes people; often no longer effective</td>
+</tr>
+<tr>
+<td>Invisible browser check</td>
+<td>Depends on signals that can be faked; fails some honest browsers</td>
+</tr>
+<tr>
+<td>Emailed or app code</td>
+<td>Needs that channel; adds a delay</td>
+</tr>
+<tr>
+<td><strong>Proof of work</strong></td>
+<td>A botnet has free processors; slow phones suffer</td>
+</tr>
+</tbody></table></div>
+<p>The W3C&#39;s note on the subject says interactive CAPTCHAs <a href="https://www.w3.org/TR/turingtest/">inherently exclude many people with disabilities</a>, and that many popular kinds are no longer particularly effective or secure. If you challenge, offer a route that does not depend on sight, hearing or speed. <strong>Proof of work</strong> makes the client compute before it is served: cheap for one visitor, costly at volume. Tor uses it for onion services as a <a href="https://blog.torproject.org/introducing-proof-of-work-defense-for-onion-services/">priority queue that is off until the service is stressed</a>.</p>
+<h3 id="how-many-honest-users-will-you-stop">How many honest users will you stop?</h3>
+<p>Suppose, as an example, 1,000,000 logins a day, of which 1,000 are abuse. A detector catches 99% of abuse and wrongly flags 1% of honest logins.</p>
+<ul>
+<li>Abuse caught: 99% of 1,000 = 990.</li>
+<li>Honest logins flagged: 1% of 999,000 = 9,990.</li>
+<li>Of everything flagged, only 990 / 10,980 = <strong>9%</strong> is abuse.</li>
+</ul>
+<p>&quot;99% accurate&quot; means nine honest people stopped for each attacker. This is the <strong>base rate</strong> effect: when the thing you look for is rare, false alarms outnumber true ones. So the response to a weak signal must be mild (step up, not ban), and you must measure how many challenged users give up. During an attack the base rate moves. With 500,000 abusive logins on top of 999,000 honest ones, the same detector flags 495,000 + 9,990, of which 98% is abuse. A stricter setting that was wrong yesterday can be right tonight.</p>
+<h3 id="the-other-kinds-one-by-one">The other kinds, one by one</h3>
+<p>Logins get the most attention, but each row of the first table needs its own answer.</p>
+<ul>
+<li><strong>Fake accounts.</strong> Make an account worth little until it has earned trust: verify the email or phone, give new accounts small quotas, and delay benefits such as sending messages or claiming a bonus. Then look for groups: many sign-ups that share a device, a payment card, a name pattern or a minute. Remove the group, not one member.</li>
+<li><strong>Free tier abuse.</strong> The free allowance is the prize, so limit what it can do (no outbound mail, small machines, low quotas), require a payment method for the parts that cost you most, and watch for use that only an abuser needs, such as processors busy day and night.</li>
+<li><strong>Coupons and gift cards.</strong> Make guessing hopeless with long random codes, make each usable once, and check and spend it in one <a href="../transactions/">atomic step</a>, or two requests at once can both use it.</li>
+<li><strong>Scraping.</strong> Anything a visitor can read, a patient program can read. Decide which data is worth protecting. Limit pages per account and per source, give real partners an API with a key, and return less to strangers. Blocking every robot also blocks search engines you want.</li>
+<li><strong>Enumeration.</strong> Answer the same way whether the account or record exists, <a href="../auth/#do-not-reveal-who-has-an-account">including in timing</a>, use identifiers that cannot be counted through, and check ownership on every object.</li>
+</ul>
+<p>These share a pattern: limit <strong>the valuable action</strong> (a bonus claimed, a message sent, a record viewed), not only the HTTP requests, and count it against every key you have.</p>
+<h2 id="denial-of-service">Denial of service</h2>
+<p>Every system has something finite. A DDoS attack finds the one that is easiest to exhaust.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What runs out</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Volumetric</strong></td>
+<td>Bandwidth of your links</td>
+<td>UDP floods, reflection</td>
+</tr>
+<tr>
+<td><strong>Protocol</strong></td>
+<td>Connection tables, packet processing</td>
+<td>SYN floods</td>
+</tr>
+<tr>
+<td><strong>Application</strong></td>
+<td>CPU, threads, database, money</td>
+<td>HTTP floods, slow requests, costly queries</td>
+</tr>
+</tbody></table></div>
+<p>The first two hit <a href="../network-basics/">network and transport layers</a> and are recognisable by their shape. The third uses requests that look real.</p>
+<h3 id="reflection-and-amplification">Reflection and amplification</h3>
+<p>In a <strong>reflection</strong> attack the attacker sends requests to other people&#39;s servers with <strong>your</strong> address forged as the source. The replies go to you. It works over UDP, which needs no handshake. <strong>Amplification</strong> is when the reply is much bigger than the request.</p>
+<p>AWS gives an amplification factor for DNS of <a href="https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/udp-reflection-attacks.html">28 to 54</a>: a 64 byte request can produce over 3,400 bytes at the victim. Cloudflare reported <a href="https://blog.cloudflare.com/memcrashed-major-amplification-attacks-from-port-11211/">a 15 byte request to an exposed memcached server returning 750 kB</a>, a factor of 51,200. At a factor of 50, an attacker who can send 2 Gbps makes 100 Gbps arrive.</p>
+<p>The root fix lies with networks that refuse to send packets with forged source addresses, known as ingress filtering (<a href="https://www.rfc-editor.org/rfc/rfc2827.txt">BCP 38</a>). Your part is not to be a reflector: do not expose UDP services such as memcached or an open DNS resolver.</p>
+<p>Sizes keep growing. Cloudflare&#39;s report for late 2025 described a <a href="https://blog.cloudflare.com/ddos-threat-report-2025-q4/">record 31.4 Tbps attack</a>. Most are far smaller: in <a href="https://blog.cloudflare.com/ddos-threat-report-2026-q3/">its report for July to September 2026</a>, 98% of network-layer attacks stayed under 1 Gbps, which is still more than many single servers can take, and 96% ended in under 10 minutes.</p>
+<h3 id="syn-floods-and-syn-cookies">SYN floods and SYN cookies</h3>
+<p>In the <a href="../tcp-udp/">TCP handshake</a> the server, on receiving a SYN, normally remembers a half-open connection while it waits for the final ACK. A <strong>SYN flood</strong> sends many SYNs, often from forged addresses, and never answers. The queue fills and real clients are refused.</p>
+<p>A <strong>SYN cookie</strong> removes the memory. The server computes its starting sequence number from the connection details and a secret. A real client returns that number plus one in its ACK, and the server can check it and only then create the connection. A forged source never sees the reply, so it cannot answer. The <a href="../abuse-ddos/#syn-cookies">program below</a> shows the idea.</p>
+<p>It has costs. The number has only 32 bits, so information from the SYN, such as <a href="https://www.rfc-editor.org/rfc/rfc4987.txt">some TCP options, can be lost</a>. Linux enables cookies by default only for <a href="https://docs.kernel.org/networking/ip-sysctl.html">when the SYN queue overflows</a>, and its documentation warns that they are a fallback, not a way to serve heavy legitimate load. They save memory, not bandwidth: a flood that fills your link is untouched.</p>
+<h3 id="application-layer-attacks">Application-layer attacks</h3>
+<p><strong>HTTP floods</strong> send ordinary-looking requests. Aimed at cached pages they are cheap to absorb. So attackers look for what is expensive: a search, a report, a login, a large export. With an example of a search that holds a database connection for 2 seconds, only 10 requests a second keep 10 × 2 = <a href="../connections-timeouts/">20 connections</a> busy. A limit counted in requests misses this; count <strong>cost</strong>, and cap how many expensive operations run at once.</p>
+<p><strong>Cache busting</strong> adds a changing query string so that <a href="https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/application-layer-attacks.html">each request misses the CDN</a> and reaches your origin. Ignore parameters you do not use when building the <a href="../cdn-multilayer/">cache key</a>.</p>
+<p><strong>HTTP/2 Rapid Reset</strong> (CVE-2023-44487) used a protocol feature. A client may open many streams on one connection and cancel any of them. The attack opened a request and cancelled it at once, over and over. Cancelled streams stop counting against the limit of concurrent streams, but the server had already started work. Cloudflare saw a peak of <a href="https://blog.cloudflare.com/technical-breakdown-http2-rapid-reset-ddos-attack/">201 million requests per second from about 20,000 machines</a>, and noted that the concurrency limit alone could not stop it. Cloudflare expected web server vendors to ship patches. A server can, for example, count resets on each connection and close one that does it too much. The lesson: limit the <strong>rate of work a client causes</strong>, not only what is open at one moment, and patch the software that speaks to the internet.</p>
+<p><strong>Slow requests</strong> (the best-known tool is Slowloris) do the reverse of a flood. Many connections each send a request a few bytes at a time and hold a slot for a long time. A server with a <a href="../inside-a-server/">thread per connection</a> runs out first. Timeouts must be chosen with care. In nginx the header timeout covers the whole header, but the body timeout applies <a href="https://nginx.org/en/docs/http/ngx_http_core_module.html">only between two successive reads</a>, so a trickle can keep it alive. Apache&#39;s <code>mod_reqtimeout</code> can require a <a href="https://httpd.apache.org/docs/2.4/mod/mod_reqtimeout.html">minimum data rate</a>. Also cap connections per client and the body size.</p>
+<h2 id="defences">Defences</h2>
+<p>No single device covers the three layers. They are arranged so that each cheap filter protects the dearer thing behind it.</p>
+<ol>
+<li><strong>Spread and absorb.</strong> With <a href="../dns/">anycast</a>, one address is announced from many places, so a botnet&#39;s traffic is split among them. A <strong>scrubbing</strong> service takes your traffic, discards attack packets and forwards the rest. Both need far more capacity than you are likely to own, which is why this is bought from a provider.</li>
+<li><strong>Filter at the edge.</strong> Drop protocols and ports you do not serve. Apply rules and limits there. A <strong>web application firewall</strong> (WAF) matches requests against rules. It helps against known patterns. It cannot tell that a valid login is someone else&#39;s password.</li>
+<li><strong>Cache.</strong> A response served from the <a href="../cdn-multilayer/">edge</a> costs your origin nothing. Have a cacheable version of popular pages, even a slightly stale one.</li>
+<li><strong>Protect the origin.</strong> What gets through meets <a href="../async-overload/#the-least-important-first">load shedding with priorities</a>, so that checkout outlives recommendations, and <a href="../containing-failure/#graceful-degradation">degradation</a>.</li>
+</ol>
+<h3 id="hide-the-origin">Hide the origin</h3>
+<p>All of this is bypassed if the attacker can reach your servers directly. Old DNS records, mail headers and certificates can reveal the address. Cloudflare advises proxying DNS records, reviewing the others and <a href="https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/">changing the origin addresses after onboarding</a>, because history is kept. Hiding is not enough on its own: make the origin <strong>refuse</strong> traffic that does not come through the edge, by firewall rules, a private tunnel or <a href="../tls/">mutual TLS</a>. An address list shared by all the provider&#39;s customers admits traffic sent through another customer&#39;s account, so check something that identifies <strong>your</strong> configuration.</p>
+<h3 id="always-on-or-on-demand">Always on, or on demand</h3>
+<p><strong>On demand</strong> means traffic is diverted to the protection only when an attack is seen. It costs less and adds no delay in normal times, but detection plus switching takes minutes, and many attacks are shorter than that. Cloudflare&#39;s report argues that for the shortest ones there is <a href="https://blog.cloudflare.com/ddos-threat-report-2026-h1/">no practical window for human intervention</a>. <strong>Always on</strong> filters everything all the time: automatic, at the price of cost and a permanent dependency on the provider.</p>
+<h3 id="blackholing">Blackholing</h3>
+<p>Under a huge flood, a network operator can ask upstream networks to drop all traffic to the attacked address, called a <strong>remotely triggered black hole</strong> (RFC 7999 defines a <a href="https://www.rfc-editor.org/rfc/rfc7999.txt">signal for it</a>). It protects the rest of the network. For that address it <strong>completes the attack</strong>: the standard technique drops attack and <a href="https://www.rfc-editor.org/rfc/rfc5635.txt">legitimate traffic alike</a>, taking the target offline. It is a last resort for protecting neighbours.</p>
+<h3 id="have-the-plan-before-the-attack">Have the plan before the attack</h3>
+<p>Write down and rehearse: who decides, the provider&#39;s contacts, the steps to switch protection on, which features to turn off and in what order, what the status page says, and how to get in if your own login is under attack. Set up and test the protection in advance, since onboarding in the middle of a flood is slow. <a href="../slos-incidents/">SLOs and incidents</a> covers running the response.</p>
+<h3 id="when-autoscaling-pays-the-attacker-s-bill">When autoscaling pays the attacker&#39;s bill</h3>
+<p><a href="../stateless-scaling/">Autoscaling</a> sees an HTTP flood as demand and adds machines. The site stays up and the invoice grows, along with bandwidth, per-request and per-message charges. This is sometimes called <strong>economic denial of sustainability</strong>. Set a maximum fleet size, budgets and alarms on spend and on unit costs, and filter before the parts that bill per use. Some providers offer credit: AWS Shield Advanced customers can <a href="https://docs.aws.amazon.com/waf/latest/developerguide/ddos-request-service-credit.html">request it for certain charges, including instances added by autoscaling during an attack</a>, under conditions, and only as credit for Shield Advanced.</p>
+<h2 id="attack-or-popularity">Attack or popularity?</h2>
+<p>A sudden rise may be a news mention or a sale. Refusing those visitors does the attacker&#39;s work.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Look at</th>
+<th>Popular event</th>
+<th>More like an attack</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What is requested</td>
+<td>The new or promoted pages</td>
+<td>One costly URL, random queries</td>
+</tr>
+<tr>
+<td>Sessions</td>
+<td>Load assets, move around, some buy</td>
+<td>One request, repeated</td>
+</tr>
+<tr>
+<td>Sources</td>
+<td>Your usual networks and countries</td>
+<td>Unusual networks, data centres</td>
+</tr>
+<tr>
+<td>Success</td>
+<td>Normal ratios</td>
+<td>Failed logins or errors surge</td>
+</tr>
+</tbody></table></div>
+<p>No row is proof. Botnets use home connections and can imitate browsing. Ask marketing what is running, keep a baseline of normal ratios in your <a href="../observability/">metrics</a>, and prefer responses that are harmless if you are wrong: cache harder, queue, challenge, before blocking.</p>
+<h2 id="build-it">Build it</h2>
+<p>Two programs. Both simulate traffic in memory and send nothing over a network.</p>
+<h3 id="comparing-login-limits">Comparing login limits</h3>
+<p>Save this as <code>login_guard.py</code>. In each ten-minute run, 400 real people log in: 300 from home and 100 from one office address. One in eight mistypes once. Against them run 1,000 hostile guesses in one of four styles. The <code>layered</code> defence has a loose address limit, a separate account counter for known browsers, and, once the site has seen 100 failures, a step-up for unknown browsers that bots here cannot pass.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Ten minutes at a login endpoint. Every run is the same.
+from collections import Counter
+
+WINDOW = 600
+
+
+def legitimate():
+    &quot;&quot;&quot;300 people at home and 100 behind one office address.&quot;&quot;&quot;
+    for n in range(400):
+        ip = &quot;office&quot; if n &gt;= 300 else f&quot;home-{n}&quot;
+        t = (n * 7919) % WINDOW
+        known = n % 5 != 0                  # a browser seen before
+        if n % 8 == 0:                      # mistypes once first
+            yield (t, ip, f&quot;user{n}&quot;, False, known, &quot;real&quot;)
+        yield (t + 1, ip, f&quot;user{n}&quot;, True, known, &quot;real&quot;)
+
+
+def attack(kind):
+    &quot;&quot;&quot;1,000 guesses, spread over the window.&quot;&quot;&quot;
+    for n in range(1000):
+        t = n * WINDOW / 1000
+        if kind == &quot;stuffing, 1 address&quot;:
+            yield (t, &quot;bad&quot;, f&quot;leak{n}&quot;, n % 100 == 50, False, &quot;bad&quot;)
+        if kind == &quot;stuffing, 500 addresses&quot;:
+            yield (t, f&quot;bot{n % 500}&quot;, f&quot;leak{n}&quot;, n % 100 == 50,
+                   False, &quot;bad&quot;)
+        if kind == &quot;spraying, 200 addresses&quot;:
+            yield (t, f&quot;bot{n % 200}&quot;, f&quot;acct{n}&quot;, n % 200 == 60,
+                   False, &quot;bad&quot;)
+        if kind == &quot;guessing one account&quot;:
+            yield (t, f&quot;bot{n}&quot;, &quot;user7&quot;, n == 900, False, &quot;bad&quot;)
+
+
+def run(kind, ip_limit=None, account_limit=None, layered=False):
+    fails = Counter()
+    got_in, taken, challenged = set(), 0, set()
+    for t, ip, user, right, known, who in sorted(
+            list(legitimate()) + list(attack(kind))):
+        # Layered: known browsers have their own account counter.
+        account = (user, known) if layered else user
+        if ip_limit and fails[&quot;ip&quot;, ip] &gt;= ip_limit:
+            continue
+        if account_limit and (
+                fails[&quot;account&quot;, account] &gt;= account_limit):
+            continue
+        if layered and not known and fails[&quot;site&quot;] &gt;= 100:
+            if who == &quot;bad&quot;:
+                continue                    # cannot pass the step-up
+            challenged.add(user)
+        if not right:
+            fails[&quot;ip&quot;, ip] += 1
+            fails[&quot;account&quot;, account] += 1
+            fails[&quot;site&quot;] += 1
+        elif who == &quot;real&quot;:
+            got_in.add(user)
+        else:
+            taken += 1
+    return taken, 400 - len(got_in), len(challenged)
+
+
+DEFENCES = {
+    &quot;no limit&quot;: {},
+    &quot;per address (10)&quot;: {&quot;ip_limit&quot;: 10},
+    &quot;per account (5)&quot;: {&quot;account_limit&quot;: 5},
+    &quot;both&quot;: {&quot;ip_limit&quot;: 10, &quot;account_limit&quot;: 5},
+    &quot;layered&quot;: {&quot;ip_limit&quot;: 100, &quot;account_limit&quot;: 5, &quot;layered&quot;: True},
+}
+for kind in [&quot;stuffing, 1 address&quot;, &quot;stuffing, 500 addresses&quot;,
+             &quot;spraying, 200 addresses&quot;, &quot;guessing one account&quot;]:
+    print(f&quot;{kind}\n  {'defence':18}{'taken':&gt;6}{'locked out':&gt;12}&quot;
+          f&quot;{'challenged':&gt;12}&quot;)
+    for name, settings in DEFENCES.items():
+        taken, blocked, asked = run(kind, **settings)
+        print(f&quot;  {name:18}{taken:6}{blocked:12}{asked:12}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>stuffing, 1 address
+  defence            taken  locked out  challenged
+  no limit              10           0           0
+  per address (10)       0          19           0
+  per account (5)       10           0           0
+  both                   0          19           0
+  layered                1           0          79
+stuffing, 500 addresses
+  defence            taken  locked out  challenged
+  no limit              10           0           0
+  per address (10)      10          19           0
+  per account (5)       10           0           0
+  both                  10          19           0
+  layered                1           0          79
+spraying, 200 addresses
+  defence            taken  locked out  challenged
+  no limit               5           0           0
+  per address (10)       5          19           0
+  per account (5)        5           0           0
+  both                   5          19           0
+  layered                1           0          79
+guessing one account
+  defence            taken  locked out  challenged
+  no limit               1           0           0
+  per address (10)       1          19           0
+  per account (5)        0           1           0
+  both                   0          20           0
+  layered                0           0           0</code></pre></figure>
+<p><code>taken</code> counts accounts the attacker entered, <code>locked out</code> the real users who never got in, and <code>challenged</code> those asked for extra proof.</p>
+<ul>
+<li><strong>Per address</strong> stops the single noisy source and nothing else. In every run it locked out 19 office workers, whose typing mistakes shared one counter.</li>
+<li><strong>Per account</strong> stops guessing at one account and nothing else, and there it locked out the victim.</li>
+<li><strong>Both</strong> adds the harms together.</li>
+<li><strong>Layered</strong> did best, and was not perfect. In the two stuffing runs and the spraying run one account fell before the site-wide alarm triggered. It also challenged 79 honest people in those runs.</li>
+</ul>
+<p>This is a model with invented traffic, so its numbers prove nothing about your site. Its bots cannot pass the step-up and do not forge a known browser. Real ones may do either.</p>
+<h3 id="syn-cookies">SYN cookies</h3>
+<p>Save this as <code>syn_cookie.py</code>. It shows the idea, not the Linux format.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># The idea of a SYN cookie, not the real Linux encoding.
+import hashlib
+import hmac
+
+SECRET = b&quot;known only to the server&quot;
+
+
+def cookie(client, port, client_seq, minute):
+    &quot;&quot;&quot;The server's starting number, computed instead of stored.&quot;&quot;&quot;
+    text = f&quot;{client}|{port}|{client_seq}|{minute}&quot;.encode()
+    mac = hmac.new(SECRET, text, hashlib.sha256).digest()
+    return int.from_bytes(mac[:4], &quot;big&quot;)
+
+
+def on_ack(client, port, client_seq, ack, minute):
+    for m in (minute, minute - 1):          # allow one minute of age
+        if ack == (cookie(client, port, client_seq, m) + 1) % 2**32:
+            return &quot;connection opened&quot;
+    return &quot;ignored&quot;
+
+
+BACKLOG = 1024                              # room for half-open ones
+remembered = {}
+
+
+def ordinary_syn(client, port, client_seq):
+    &quot;&quot;&quot;A server that must store each half-open connection.&quot;&quot;&quot;
+    if len(remembered) &gt;= BACKLOG:
+        return &quot;refused, queue full&quot;
+    remembered[client, port] = client_seq
+    return &quot;stored, waiting for the ACK&quot;
+
+
+for n in range(100_000):                    # spoofed SYNs, no ACK
+    ordinary_syn(f&quot;10.0.{n % 250}.{n % 199}&quot;, 40000, n)
+print(&quot;ordinary server, entries held:&quot;, len(remembered))
+print(&quot;  real client:   &quot;, ordinary_syn(&quot;203.0.113.5&quot;, 51000, 1234))
+
+print(&quot;with SYN cookies, nothing is stored&quot;)
+real = (&quot;203.0.113.5&quot;, 51000, 1234)
+reply = cookie(*real, minute=7)
+right = (reply + 1) % 2**32
+print(&quot;  real client:   &quot;, on_ack(*real, right, 7))
+print(&quot;  guessed ACK:   &quot;, on_ack(*real, 42, 7))
+print(&quot;  5 minutes late:&quot;, on_ack(*real, right, 12))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ordinary server, entries held: 1024
+  real client:    refused, queue full
+with SYN cookies, nothing is stored
+  real client:    connection opened
+  guessed ACK:    ignored
+  5 minutes late: ignored</code></pre></figure>
+<p>The ordinary server filled its 1,024 places after about 1% of the flood, and then refused a real client. (A real one also frees old entries after a timeout, which a steady flood fills again.) With cookies there is no queue to fill: <code>on_ack</code> works out the expected number again from the packet and the secret. A guess failed, and so did a correct answer that came too late.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The shop from the opening, and its search page, under attack.</p>
+<p><strong>The login.</strong> The team adds, in this order: MFA offered and required when the browser is new; a breached-password check at login, forcing a reset; an account counter split by known and unknown browser; a per-address limit set loosely (100 failures in 10 minutes); and an alarm on the site-wide failure rate. Normal is, say, 20 failures a minute. The alarm at 100 a minute turns on step-up for unknown browsers. Accounts that were entered are found in the <a href="../security-basics/#supply-chain-audit-logs-and-private-data">audit log</a>, signed out, reset and told.</p>
+<p><strong>The coupons.</strong> Codes get 12 random characters from 32 symbols, about 10^18 possibilities. With a million valid codes, one guess succeeds about once in a million million. That is a better control than any limiter. A limit of attempts per account and per order stays, to catch scripts.</p>
+<p><strong>The flood.</strong> A week later, 30,000 requests a second hit <code>/search?q=</code> with random words. Normal is 300. Capacity is 1,000.</p>
+<ol>
+<li>The edge challenges search requests from unknown browsers. Home, product and checkout stay open.</li>
+<li>Search results are cached for 60 seconds by the normalised query. Random words still miss, so this is not enough alone.</li>
+<li>At the origin, at most 50 searches run at once; the rest get a quick <code>503</code> with <code>Retry-After</code>.</li>
+<li>Autoscaling stops at its maximum of 20 machines.</li>
+</ol>
+<p>Search is degraded, and checkout works. Some real visitors see the challenge. The team removes the rules when the traffic ends, because a forgotten emergency rule becomes next month&#39;s mystery.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Gains</th>
+<th>Pays with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Strict limits</td>
+<td>Fewer guesses</td>
+<td>Honest users behind shared addresses</td>
+</tr>
+<tr>
+<td>MFA</td>
+<td>Stolen passwords stop working</td>
+<td>Sign-up and recovery friction</td>
+</tr>
+<tr>
+<td>CAPTCHA or checks</td>
+<td>Raises cost of automation</td>
+<td>Accessibility, abandoned sessions</td>
+</tr>
+<tr>
+<td>Always-on provider</td>
+<td>Fast, automatic</td>
+<td>Fee, dependency, it sees your traffic</td>
+</tr>
+<tr>
+<td>Generous autoscaling</td>
+<td>Rides out peaks</td>
+<td>You pay for attack traffic</td>
+</tr>
+</tbody></table></div>
+<p>A small internal tool behind a VPN needs none of the DDoS machinery. A small public site is usually well served by a CDN with protection switched on, sensible limits and MFA. Buy more when the threat model says an outage or a taken account is worth more than the price.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<ul>
+<li><strong>GitHub</strong> was hit on 28 February 2018 by a memcached reflection attack that <a href="https://github.blog/news-insights/company-news/ddos-incident-report/">peaked at 1.35 Tbps and 126.9 million packets per second</a>. Monitoring raised an alert, and the team moved traffic to Akamai&#39;s larger edge network.</li>
+<li><strong>Cloudflare</strong> built its mitigation to <a href="https://blog.cloudflare.com/ddos-threat-report-2026-q3/">act without human intervention</a>, and offers <a href="https://developers.cloudflare.com/turnstile/">Turnstile</a>, a check that works without showing a CAPTCHA.</li>
+<li><strong>AWS</strong> advises serving from its edge services, such as CloudFront and Route 53, to get <a href="https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/mitigation-techniques.html">protection against infrastructure layer attacks</a>.</li>
+<li><strong>Tor</strong> added <a href="https://blog.torproject.org/introducing-proof-of-work-defense-for-onion-services/">proof of work</a> that gives priority to clients that do more work, only under stress.</li>
+<li><strong>Twilio</strong> offers fraud blocking for verification messages and advises <a href="https://www.twilio.com/docs/glossary/what-is-sms-pumping-fraud">switching off countries you do not send to</a>.</li>
+</ul>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>One limit, on one key.</strong> The attacker picks the direction you did not count.</p>
+<p><strong>Locking accounts after a few failures.</strong> You have given strangers a button that locks out your customers.</p>
+<p><strong>Trusting <code>X-Forwarded-For</code> from the client.</strong> It can say anything. Take the address from <a href="../proxies-load-balancers/">the last proxy you control</a>.</p>
+<p><strong>&quot;We have a WAF.&quot;</strong> It does not absorb a flood larger than your link, and does not know a stolen password from a real one.</p>
+<p><strong>Protection in front, origin still open.</strong> The attacker goes round.</p>
+<p><strong>Unlimited endpoints that cost money.</strong> Text messages, email, AI calls and exports spend it.</p>
+<p><strong>Blocking without watching the blocked.</strong> You learn about false positives from angry customers, or never.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-name-it">1. Name it</h3>
+<p>Which kind of abuse, and which first control? (a) One IP tries <code>Summer2026!</code> on 40,000 accounts. (b) Sign-up sends 9,000 texts an hour to one country with no users. (c) A script reads every product page hourly.</p>
+<details><summary>Solution</summary><p>(a) Password spraying: a site-wide failure alarm and a per-source limit on <strong>distinct accounts</strong>, plus MFA. (b) SMS pumping: disable that country, cap sends per range and in total. (c) Scraping: decide whether it harms; serve from cache, limit per source, offer an API, challenge only if needed.</p>
+</details><h3 id="2-break-the-layered-defence">2. Break the layered defence</h3>
+<p>In <code>login_guard.py</code>, the attacker buys cookies that make bots look like known browsers. In the loop over <code>attack(kind)</code>, that means <code>known</code> is true. Predict <code>taken</code> for the distributed stuffing run under <code>layered</code>, then try it by changing the <code>False</code> in that attack&#39;s tuple.</p>
+<details><summary>Solution</summary><p><code>taken</code> becomes 10. The step-up applies only to unknown browsers, each bot address makes 2 attempts and each account 1, so nothing stops them. The bots&#39; failures still trigger the alarm, so 79 honest people are challenged, for no benefit. So the &quot;known&quot; mark must be bound to <strong>that account</strong> (a cookie set after a successful login to it), not to the browser in general. The program&#39;s per-user <code>known</code> flag skips that detail.</p>
+</details><h3 id="3-base-rate">3. Base rate</h3>
+<p>A bot detector flags 0.5% of honest requests and catches 90% of bot requests. Of 10 million requests, 1% are bots. What share of flagged requests are honest?</p>
+<details><summary>Solution</summary><p>Bots: 100,000, caught 90,000. Honest: 9,900,000, flagged 49,500. Flagged in total 139,500, of which 49,500 / 139,500 = <strong>35%</strong> are honest. Blocking outright would refuse almost 50,000 real requests a day, so use a challenge.</p>
+</details><h3 id="4-which-layer">4. Which layer?</h3>
+<p>For each, name the layer and one defence: (a) 80 Gbps of DNS replies you never asked for; (b) 500,000 SYNs a second from random addresses; (c) 3,000 connections each sending one header line every 30 seconds.</p>
+<details><summary>Solution</summary><p>(a) Volumetric: upstream capacity, anycast or scrubbing; a server cannot help once the link is full. (b) Protocol: SYN cookies, or a proxy or edge that completes handshakes for you. (c) Application: a header timeout or minimum rate, connection caps per source, an event-driven proxy in front.</p>
+</details><h3 id="5-design-challenge">5. Design challenge</h3>
+<p>A ticket seller releases 50,000 seats at noon. Scalpers use bots, and half a million people arrive at once. Design the defence.</p>
+<details><summary>Solution</summary><p>Cache the event page at the edge. Require accounts created before the sale, with a verified phone or a payment method, which makes mass accounts costly. A <strong>waiting room</strong> at the edge admits people at the rate the booking system can serve, in random order among those present at noon, so speed gives bots no advantage. Limit seats per account, card and device. Score signals and step up, never silently ban. Review orders afterwards and cancel linked groups. Reserve capacity in advance instead of relying on autoscaling. State the costs: friction, some bots still win, and honest people sharing a card or address may be caught, so give them a way to appeal.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Abuse</strong> uses real features with bad intent; <strong>DDoS</strong> exhausts something finite.</li>
+<li>Every <strong>limit key</strong> can be evaded and can hurt the innocent. Combine several, watch site-wide totals, and do not let <strong>lockout</strong> become a weapon.</li>
+<li>Change the economics: <strong>MFA</strong> lowers the gain, step-ups raise the cost, cheap checks come before expensive work.</li>
+<li>The <strong>base rate</strong> means most flags can be false, so respond gently.</li>
+<li>Attacks are <strong>volumetric</strong>, <strong>protocol</strong> or <strong>application</strong> layer. Absorb the first with someone else&#39;s capacity, handle the second with techniques like <strong>SYN cookies</strong>, and meet the third with cost limits, caching and shedding.</li>
+<li>Protect the origin, decide <strong>always on or on demand</strong>, cap autoscaling, and rehearse the plan.</li>
+</ul>
+<p>This closes the chapters on running a system that stays up and stays safe. The next part goes inside agreement between machines, starting with <a href="../raft-paxos/">Raft in depth and Paxos</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can tell credential stuffing from password spraying and say which limit each one avoids.</li><li>I can choose limit keys, including for IPv6, and say whom each may wrongly block.</li><li>I can limit guessing without letting strangers lock users out.</li><li>I can calculate the share of flagged requests that are honest.</li><li>I can name the resource each kind of DDoS attack exhausts and a matching defence.</li><li>I can explain SYN cookies and their costs, and why HTTP/2 Rapid Reset beat a concurrency limit.</li><li>I can protect an origin, plan for an attack and limit what it can cost.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#an-everyday-comparison">An everyday comparison</a></li><li><a href="#kinds-of-abuse">Kinds of abuse</a></li><li><a href="#what-to-count-by">What to count by</a></li><li><a href="#make-the-attack-not-worth-it">Make the attack not worth it</a></li><li><a href="#denial-of-service">Denial of service</a></li><li><a href="#defences">Defences</a></li><li><a href="#attack-or-popularity">Attack or popularity?</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

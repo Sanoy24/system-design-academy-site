@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cache Invalidation and Consistency · System Design Academy</title>
+<meta name="description" content="Cache invalidation, Cache consistency, stale-write races. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cache Invalidation and Consistency">
+<meta property="og:description" content="Cache invalidation, Cache consistency, stale-write races. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/invalidation-consistency/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/invalidation-consistency/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Cache Invalidation and Consistency","learningResourceType":"Chapter","teaches":["Cache invalidation","Cache consistency","stale-write races"],"url":"https://sanoy24.github.io/system-design-academy-site/invalidation-consistency/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="invalidation-consistency"><article class="page"><header class="ch-head"><p class="ch-part">Part 4: Caching Systems</p><h1><span class="num">4.5</span> Cache Invalidation and Consistency</h1><p class="ch-meta"><span>Builds on <a href="../caching-patterns/">Caching Patterns</a>, <a href="../replication/">Database Replication</a>, <a href="../isolation-locking/">Isolation Levels, Locking and MVCC</a></span></p></header>
+<div class="prose"><p>A shop changes the price of a kettle from 30 to 25. The code does everything the last chapter asked: it commits to the database, and then it deletes the cache entry. There is no error anywhere. Yet for the next ten minutes customers see 30, and the checkout charges 25.</p>
+<p>The delete ran. It ran at the right moment. And still an old price went back into the cache <strong>after</strong> it. How is that possible, and what would make it impossible?</p>
+<p>A cache holds a copy, and a copy can be <strong>stale</strong>: older than the source. This chapter is about removing stale copies, the races that defeat the obvious methods, and what a cache can honestly promise.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Compare invalidation by TTL, by delete on write, by events from the database, and by versioned keys.</li>
+<li>Draw the interleavings that leave a cache stale, and reproduce them on purpose.</li>
+<li>Say why the order of commit and delete matters, and what a failed delete leaves behind.</li>
+<li>Apply version checks and leases, and say what each still cannot do.</li>
+<li>Handle replica lag and read-your-writes with a cache in front.</li>
+<li>State what consistency your cached system offers, in plain words.</li>
+</ul>
+<p>You need <a href="../caching-patterns/">caching patterns</a>, <a href="../replication/">replication</a> and <a href="../isolation-locking/">isolation and locking</a>. The examples use cache-aside, where the application reads the cache, loads from the database on a miss, and deletes the entry after a write.</p>
+<h2 id="start-with-a-printed-price-list">Start with a printed price list</h2>
+<p>A shop prints a price list and pins it by the door. Prices live in the manager&#39;s book. You can keep the list right in several ways. Print a new one every morning, whatever happened. Or tear it down each time a price changes. Or have someone watch the book and replace the list after each entry. Or number each edition, and tell staff which number is current.</p>
+<p>Now picture an assistant who copies the book by hand. They copy the old price, are called away, and the manager changes the price and tears down the old list. The assistant returns and pins up their copy. The list is wrong, everyone followed the rules, and nobody will tear it down again.</p>
+<p>The comparison holds well. What it hides is speed: in software, thousands of assistants are copying at once, so a one-in-a-million accident happens every few minutes.</p>
+<h2 id="four-ways-to-invalidate">Four ways to invalidate</h2>
+<p><strong>Invalidation</strong> means making a cached copy unusable, so that the next read gets a fresh one.</p>
+<h3 id="by-time-ttl">By time (TTL)</h3>
+<p>Give every entry a lifetime. No writer has to know the cache exists. The data may be wrong for up to the TTL, so the TTL is a product decision: how old may this be? A short TTL means fresher data and more misses.</p>
+<p>Spread the lifetimes with <a href="../eviction/">jitter</a>, a random extra, so that entries written together do not expire together.</p>
+<h3 id="by-delete-on-write">By delete on write</h3>
+<p>After changing the database, the writer deletes the entry. Changes show at once in the normal case. But <strong>every</strong> writer must remember, including scripts, admin tools and other services, and each must know every key that the change affects. A product&#39;s name may sit in the product entry, a category list and a search page.</p>
+<h3 id="by-events-from-the-database">By events from the database</h3>
+<p>Instead of trusting each writer, watch the database. With <strong>change data capture</strong> (CDC), met in <a href="../choosing-a-database/">choosing a database</a>, a program reads the database&#39;s log of committed changes and deletes the affected keys.</p>
+<ol>
+<li>Any writer, including a person typing SQL, changes the database.</li>
+<li>The committed change appears in the database&#39;s log.</li>
+<li>The invalidator reads the log, works out the keys, and deletes them.</li>
+<li>If it crashes, it resumes from its saved position.</li>
+</ol>
+<p>Its strengths: no writer can forget, only committed changes are seen, and a failed delete can be retried until it works. Its costs: one more system to run, a delay between commit and delete, and a mapping from rows to keys. Changes may be delivered twice. PostgreSQL&#39;s documentation says that after a crash a logical replication slot <a href="https://www.postgresql.org/docs/current/logicaldecoding-explanation.html">may send recent changes again</a>, and Debezium, a widely used CDC tool, tells consumers to <a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">expect duplicates</a>. Deletes do not mind.</p>
+<p>Facebook built this: a daemon on each database read the committed statements and <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">broadcast the deletes</a> to their caches, and it could replay them after a fault.</p>
+<p>A related method is the <a href="../outbox-sagas/">transactional outbox</a>: the application writes the change and an &quot;invalidate these keys&quot; message in one transaction.</p>
+<h3 id="by-versioned-key">By versioned key</h3>
+<p>Never change an entry. Give the data a version, and put it in the key: <code>product:42:v7</code>. A change makes version 8, and readers who know that ask for <code>product:42:v8</code>. The old entry is never read again and leaves through eviction or TTL.</p>
+<p>This removes the races below, with one catch: <strong>how does the reader learn the current version?</strong> If it asks the database every time, the cache saves only the expensive part of the query. If it caches the version number, that small entry now needs invalidating. It works very well where something fresh already carries the version, such as a page that names its own script files, as <a href="../cdn-multilayer/">CDN caching</a> shows.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Stale for</th>
+<th>Writers must cooperate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TTL only</td>
+<td>Up to the TTL</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Delete on write</td>
+<td>Usually very briefly</td>
+<td>Yes, every one</td>
+</tr>
+<tr>
+<td>CDC events</td>
+<td>The pipeline&#39;s delay</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Versioned key</td>
+<td>Not at all, with a fresh version</td>
+<td>Yes, to raise the version</td>
+</tr>
+</tbody></table></div>
+<p>These combine. A sensible system deletes on write or by CDC <strong>and</strong> sets a TTL, because the TTL catches whatever the other method missed.</p>
+<h2 id="the-race-that-survives-delete-on-write">The race that survives delete on write</h2>
+<p>Here is the story from the top of the page. The reader is a request that only wants to show the price. The writer changes it.</p>
+<ol>
+<li>The reader misses and queries the database. It gets 30, which is right at that moment.</li>
+<li>The reader is now slow: a pause, a busy processor, a slow network.</li>
+<li>The writer commits 25 and deletes the entry. There is nothing to delete.</li>
+<li>The reader stores 30. <strong>The cache is now wrong, and nothing will correct it</strong> until the TTL ends.</li>
+</ol>
+<p>Call it a <strong>late fill</strong>. It needs an entry to be missing at the same time as a write happens, and a read that takes longer than the whole write. Each is uncommon. On a busy key that is deleted by every write, both are not.</p>
+<p>Note that no database isolation level helps. The reader&#39;s query was correct. The mistake is made between two systems that share no transaction.</p>
+<h2 id="two-writers-one-cache">Two writers, one cache</h2>
+<p>If writers <strong>set</strong> the new value instead of deleting, there is a second race.</p>
+<ol>
+<li>Writer 1 commits 31.</li>
+<li>Writer 2 commits 32. The database now holds 32.</li>
+<li>Writer 2 sets 32 in the cache.</li>
+<li>Writer 1, which was delayed, sets 31.</li>
+</ol>
+<p>The cache holds the older value for good. This is one reason the last chapter preferred delete: two deletes in any order leave the same result.</p>
+<h2 id="before-or-after-the-commit">Before or after the commit?</h2>
+<p><strong>Delete, then commit</strong> is wrong. Between the two, a reader can miss, read the old row (the new one is not committed yet) and store it. The window is as long as the whole transaction.</p>
+<p><strong>Commit, then delete</strong> is the right order. The race left is the late fill, which needs much worse luck.</p>
+<p>But the delete can fail: the cache is unreachable, or the program stops just after the commit. Then the database is new and the cache is old. The write <strong>did</strong> happen, so reporting failure to the user would be a lie. You can:</p>
+<ul>
+<li>retry the delete, for example from a queue,</li>
+<li>record the intention in the same transaction (the outbox), or</li>
+<li>use CDC, which delivers it from the log,</li>
+</ul>
+<p>and in every case keep a TTL, so that the worst case has an end.</p>
+<p>Deleting <strong>both</strong> before and after the commit does no harm, but the second delete is the one that matters.</p>
+<h2 id="remedies-for-the-late-fill">Remedies for the late fill</h2>
+<h3 id="a-short-ttl">A short TTL</h3>
+<p>The stale entry lives at most one TTL from the moment it was stored. With a TTL of 30 seconds, a lost race costs 30 seconds of wrong data. Cheap, and enough for much data. It does not prevent anything.</p>
+<h3 id="compare-and-set-with-versions">Compare and set, with versions</h3>
+<p>Give each row a version number that every update raises. Make the cache accept a value only if it is <strong>not older</strong> than what it has. The check and the write must be one atomic step. Redis runs a Lua script <a href="https://redis.io/docs/latest/develop/programmability/eval-intro/">atomically</a>, so no other command can come between. (From version 8.4, <code>SET</code> also has <a href="https://redis.io/docs/latest/commands/set/">conditions such as <code>IFEQ</code></a> for comparing a value.)</p>
+<p>There is a trap. If the writer <strong>deletes</strong> the key, the version goes with it, and the late reader finds nothing to compare against. So the writer must leave a <strong>tombstone</strong>: an entry that holds the new version and no value. It needs a lifetime longer than the slowest possible read. If the tombstone is evicted to free memory, the protection goes with it.</p>
+<h3 id="leases">Leases</h3>
+<p>A <strong>lease</strong> is a token the cache gives to a reader that missed, meaning: you may fill this key. An invalidation removes the token. A fill is accepted only with a token that is still there.</p>
+<ol>
+<li>The reader misses and receives a token.</li>
+<li>It reads the database.</li>
+<li>A writer invalidates the key. The cache drops any value <strong>and</strong> the token.</li>
+<li>The reader&#39;s fill carries a dead token and is refused. The next reader starts again and reads 25.</li>
+</ol>
+<p>This comes from Facebook&#39;s paper <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">Scaling Memcache</a>, where the token is part of the memcached server. The same paper uses leases to slow down <a href="../distributed-caching/">stampedes</a>. Redis has no such feature built in, but a script can do it, as below.</p>
+<p>A real implementation gives a lease only if nobody else holds it, and a reader that gets none waits and reads again. The lease must be taken <strong>before</strong> the database is read.</p>
+<p>Leases need no version column. They do need the writer&#39;s invalidation to arrive. If the writer&#39;s delete is lost, a lease protects nothing. They also trust what the reader loaded: a reader that takes its lease <strong>after</strong> the invalidation and then reads a lagging replica stores the old value with a valid token. A version check refuses that fill, because the tombstone holds the newer version.</p>
+<h3 id="delayed-double-delete">Delayed double delete</h3>
+<p>The writer deletes, waits a moment, and deletes again, to remove any late fill that landed in between. It is easy to add and needs no support from the cache.</p>
+<p>It only <strong>narrows</strong> the window. The second delete must come after the slowest reader has finished its fill, and there is no such thing as a known slowest reader. A process paused for ten seconds beats a delay of one. And a delayed delete that lives only in the writer&#39;s memory is lost if the writer stops.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Remedy</th>
+<th>Stops the late fill</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Short TTL</td>
+<td>No, limits it</td>
+<td>More misses</td>
+</tr>
+<tr>
+<td>Version check</td>
+<td>Yes, while the tombstone lives</td>
+<td>A version column, a script</td>
+</tr>
+<tr>
+<td>Lease</td>
+<td>Yes, if the invalidation arrives</td>
+<td>Tokens, a script</td>
+</tr>
+<tr>
+<td>Double delete</td>
+<td>Sometimes</td>
+<td>A delayed second job</td>
+</tr>
+</tbody></table></div>
+<h2 id="replicas-fill-the-cache-with-the-past">Replicas fill the cache with the past</h2>
+<p>Many systems send reads to a <a href="../replication/">replica</a>, and a replica is usually a little behind. Now add a cache.</p>
+<ol>
+<li>The writer commits 25 on the primary and deletes the cache entry.</li>
+<li>A reader misses and queries a replica that has not applied the change. It gets 30.</li>
+<li>The reader stores 30.</li>
+</ol>
+<p>No unlucky pause is needed. It is enough that the next read arrives sooner than the change reaches the replica, which on a popular key is very likely. And the lag, a few milliseconds perhaps, has been turned into staleness for a whole TTL.</p>
+<p>Ways out:</p>
+<ul>
+<li><strong>Fill from the primary</strong> for data that must be fresh. The cache already removes most of the read load.</li>
+<li><strong>Invalidate from the replica&#39;s side:</strong> delete the key when the replica has applied the change, for example by CDC that reads from it. With several replicas, wait for all that serve fills.</li>
+<li><strong>Remember recent writes.</strong> The writer records &quot;this key changed&quot; for a few seconds, and a miss on such a key goes to the primary. Facebook used such <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">remote markers</a> between regions, and noted that they reduce the chance of stale data but do not remove it.</li>
+</ul>
+<h2 id="read-your-own-writes">Read your own writes</h2>
+<p>A user changes their display name and reloads. Seeing the old name, they change it again, and file a bug. <strong>Read-your-writes</strong> means you always see your own changes, even if others see them a little later. A cache can break it through any race above. Options:</p>
+<ul>
+<li>After a write, let <strong>that user&#39;s</strong> reads go past the cache to the primary for a few seconds. A cookie or session field can carry &quot;I wrote at this time&quot;.</li>
+<li>Return the new version number from the write. The client sends it with later reads, and the server rejects any cached copy with a lower version.</li>
+<li>Keep the user&#39;s own, freshly saved values in their session and show those.</li>
+</ul>
+<p>A related surprise is going <strong>backwards</strong>: a user sees 25, then 30, because two requests reached two copies, such as two in-process caches. One shared cache, or keeping a user on one copy, avoids it.</p>
+<h2 id="copies-left-behind-by-a-membership-change">Copies left behind by a membership change</h2>
+<p><a href="../consistent-hashing/">Consistent hashing</a> moves some keys when a cache node joins or leaves. The old copy is not moved and not deleted.</p>
+<ol>
+<li>Node B holds key K with price 30.</li>
+<li>Node D joins and now owns K. Writes delete K <strong>on D only</strong>.</li>
+<li>The price becomes 25. D is filled correctly.</li>
+<li>D is removed. K belongs to B again, and B still holds 30.</li>
+</ol>
+<p>No race is involved. Deletes simply went elsewhere. The same happens while some clients have the new node list and others the old one. A TTL bounds the damage. Stronger measures are to empty a node&#39;s affected entries when it regains a range, to send deletes to both old and new owners during a change, and to give the node list a version so that a node can refuse requests made with an old one.</p>
+<h2 id="what-a-cache-can-promise">What a cache can promise</h2>
+<p>Be precise, because &quot;consistent&quot; means several things, a subject that returns as <a href="../consistency-models/">consistency models</a>.</p>
+<p>A cache-aside system <strong>can</strong> promise:</p>
+<ul>
+<li><strong>Eventual agreement</strong>, if every entry has a TTL: once writes stop, every copy becomes correct within about a TTL.</li>
+<li><strong>Bounded staleness</strong>, in the simple case: a value is at most about one TTL old. Count from when it was <em>stored</em>, and add replica lag if fills come from replicas. An entry filled just before a write lives a full TTL after it.</li>
+</ul>
+<p>It <strong>cannot</strong> promise, without real coordination between cache and database:</p>
+<ul>
+<li>That a read after a write returns the new value, for every reader.</li>
+<li>That two keys are from the same moment. A page may show a new order count beside an old order list.</li>
+<li>That a value once seen never goes back.</li>
+</ul>
+<p>So sort your data. Anything a decision depends on, such as stock, balance or permission, is read from the database <strong>inside the transaction</strong> that acts on it. The cache serves what may be slightly old. A permission that was removed five minutes ago and is still cached is a security fault, not a display fault, so decide that TTL with care.</p>
+<h2 id="build-it">Build it</h2>
+<p>These programs use the <code>resp.py</code> client from <a href="../caching-patterns/#a-very-small-redis-client">caching patterns</a> and need a Redis server. Skip this if it is still running from the last chapter:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --rm -d --name cache-redis -p 127.0.0.1:6379:6379 redis:8</code></pre></figure>
+<p>A race cannot be produced reliably by starting threads and hoping. So each client here is a <strong>generator</strong>, a Python function that pauses at every <code>yield</code>. The program chooses who takes the next step, and the interleaving is the same every time. The commands to Redis and SQLite are real.</p>
+<h3 id="reproducing-the-races">Reproducing the races</h3>
+<p>Save as <code>races.py</code>, beside <code>resp.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+from resp import Redis
+
+cache = Redis()
+db = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)  # autocommit
+replica = sqlite3.connect(&quot;:memory:&quot;, isolation_level=None)
+for store in (db, replica):
+    store.execute(&quot;CREATE TABLE product &quot;
+                  &quot;(price INTEGER, version INTEGER)&quot;)
+    store.execute(&quot;INSERT INTO product VALUES (30, 1)&quot;)
+KEY = &quot;race:price&quot;
+
+def read(store):
+    return store.execute(&quot;SELECT price FROM product&quot;).fetchone()[0]
+
+def write(price):
+    db.execute(&quot;UPDATE product SET price=?, version=version+1&quot;,
+               (price,))
+
+def reader(source=db):
+    cache(&quot;GET&quot;, KEY)
+    yield &quot;reader: miss&quot;
+    price = read(source)
+    yield f&quot;reader: reads {price}&quot;
+    cache(&quot;SET&quot;, KEY, price, &quot;EX&quot;, 60)
+    yield f&quot;reader: stores {price}&quot;
+
+def writer(price):                       # commit, then delete
+    write(price)
+    yield f&quot;writer: commits {price}&quot;
+    cache(&quot;DEL&quot;, KEY)
+    yield &quot;writer: deletes the key&quot;
+
+def deleting_first(price):
+    cache(&quot;DEL&quot;, KEY)
+    yield &quot;writer: deletes the key&quot;
+    write(price)
+    yield f&quot;writer: commits {price}&quot;
+
+def updating(name, price):
+    write(price)
+    yield f&quot;{name}: commits {price}&quot;
+    cache(&quot;SET&quot;, KEY, price, &quot;EX&quot;, 60)
+    yield f&quot;{name}: stores {price}&quot;
+
+def losing_the_delete(price):
+    write(price)
+    yield f&quot;writer: commits {price}&quot;
+    try:
+        Redis(&quot;127.0.0.1:1&quot;)(&quot;DEL&quot;, KEY)     # nothing listens there
+    except OSError:
+        yield &quot;writer: the delete fails&quot;
+
+def reset():
+    cache(&quot;DEL&quot;, KEY)
+    for store in (db, replica):
+        store.execute(&quot;UPDATE product SET price=30, version=1&quot;)
+
+def play(title, order, **clients):
+    print(title)
+    for name in order.split():
+        print(&quot;   &quot;, next(clients[name]))
+    held = cache(&quot;GET&quot;, KEY)
+    held = held.decode() if held else &quot;nothing&quot;
+    verdict = &quot;ok&quot; if held in (&quot;nothing&quot;, str(read(db))) else &quot;STALE&quot;
+    print(f&quot;    database {read(db)}, cache {held}: {verdict}\n&quot;)
+
+if __name__ == &quot;__main__&quot;:
+    reset()
+    play(&quot;1. Late fill after the delete&quot;, &quot;r r w w r&quot;,
+         r=reader(), w=writer(25))
+    reset()
+    play(&quot;2. Two writers update the cache&quot;, &quot;a b b a&quot;,
+         a=updating(&quot;writer 1&quot;, 31), b=updating(&quot;writer 2&quot;, 32))
+    reset()
+    play(&quot;3. Delete before commit&quot;, &quot;w r r r w&quot;,
+         r=reader(), w=deleting_first(25))
+    reset()
+    cache(&quot;SET&quot;, KEY, 30, &quot;EX&quot;, 60)
+    play(&quot;4. The delete fails&quot;, &quot;w w&quot;, w=losing_the_delete(25))
+    reset()
+    play(&quot;5. Fill from a lagging replica&quot;, &quot;w w r r r&quot;,
+         r=reader(replica), w=writer(25))
+    cache(&quot;DEL&quot;, KEY)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>1. Late fill after the delete
+    reader: miss
+    reader: reads 30
+    writer: commits 25
+    writer: deletes the key
+    reader: stores 30
+    database 25, cache 30: STALE
+
+2. Two writers update the cache
+    writer 1: commits 31
+    writer 2: commits 32
+    writer 2: stores 32
+    writer 1: stores 31
+    database 32, cache 31: STALE
+
+3. Delete before commit
+    writer: deletes the key
+    reader: miss
+    reader: reads 30
+    reader: stores 30
+    writer: commits 25
+    database 25, cache 30: STALE
+
+4. The delete fails
+    writer: commits 25
+    writer: the delete fails
+    database 25, cache 30: STALE
+
+5. Fill from a lagging replica
+    writer: commits 25
+    writer: deletes the key
+    reader: miss
+    reader: reads 30
+    reader: stores 30
+    database 25, cache 30: STALE</code></pre></figure>
+<p>Five different ways, one result. Note case 5: every step is in the natural order, with nobody delayed. The <code>replica</code> here is a second database that simply never receives the change, standing in for one that is behind.</p>
+<h3 id="trying-the-remedies">Trying the remedies</h3>
+<p>Now replay the late fill against three defences. Save as <code>remedies.py</code>, beside the other two:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from races import (KEY, cache, db, play, read, reader, reset,
+                   write)
+
+LEASE = KEY + &quot;:lease&quot;
+ENTRY = KEY + &quot;:entry&quot;           # a hash: version, and maybe a value
+
+PUT_IF_NEWER = &quot;&quot;&quot;
+local old = redis.call('HGET', KEYS[1], 'version')
+if old and tonumber(old) &gt; tonumber(ARGV[1]) then return 0 end
+redis.call('DEL', KEYS[1])
+redis.call('HSET', KEYS[1], 'version', ARGV[1])
+if ARGV[2] then redis.call('HSET', KEYS[1], 'value', ARGV[2]) end
+redis.call('EXPIRE', KEYS[1], 60)
+return 1
+&quot;&quot;&quot;
+
+FILL_IF_LEASED = &quot;&quot;&quot;
+if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', 60)
+redis.call('DEL', KEYS[2])
+return 1
+&quot;&quot;&quot;
+
+def row():
+    return db.execute(&quot;SELECT price, version FROM product&quot;).fetchone()
+
+def versioned_reader():
+    cache(&quot;HGET&quot;, ENTRY, &quot;value&quot;)
+    yield &quot;reader: miss&quot;
+    price, version = row()
+    yield f&quot;reader: reads {price}, version {version}&quot;
+    done = cache(&quot;EVAL&quot;, PUT_IF_NEWER, 1, ENTRY, version, price)
+    yield f&quot;reader: fill {'accepted' if done else 'refused'}&quot;
+
+def versioned_writer(price):
+    write(price)
+    version = row()[1]
+    yield f&quot;writer: commits {price}, version {version}&quot;
+    cache(&quot;EVAL&quot;, PUT_IF_NEWER, 1, ENTRY, version)     # tombstone
+    yield f&quot;writer: leaves a tombstone, version {version}&quot;
+
+def leased_reader():
+    cache(&quot;GET&quot;, KEY)
+    token = &quot;token-7&quot;                  # real code: a random value
+    cache(&quot;SET&quot;, LEASE, token, &quot;NX&quot;, &quot;EX&quot;, 10)
+    yield f&quot;reader: miss, takes lease {token}&quot;
+    price = read(db)
+    yield f&quot;reader: reads {price}&quot;
+    done = cache(&quot;EVAL&quot;, FILL_IF_LEASED, 2, KEY, LEASE, token, price)
+    yield f&quot;reader: fill {'accepted' if done else 'refused'}&quot;
+
+def leased_writer(price):
+    write(price)
+    yield f&quot;writer: commits {price}&quot;
+    cache(&quot;DEL&quot;, KEY, LEASE)
+    yield &quot;writer: deletes the key and the lease&quot;
+
+def double_delete(price):
+    write(price)
+    yield f&quot;writer: commits {price}&quot;
+    cache(&quot;DEL&quot;, KEY)
+    yield &quot;writer: first delete&quot;
+    cache(&quot;DEL&quot;, KEY)
+    yield &quot;writer: second delete, after a pause&quot;
+
+reset()
+cache(&quot;DEL&quot;, ENTRY, LEASE)
+price, version = row()
+print(&quot;Version check&quot;)
+steps = {&quot;r&quot;: versioned_reader(), &quot;w&quot;: versioned_writer(25)}
+for name in &quot;rrwwr&quot;:
+    print(&quot;   &quot;, next(steps[name]))
+print(&quot;    value in cache:&quot;, cache(&quot;HGET&quot;, ENTRY, &quot;value&quot;))
+print()
+
+reset()
+play(&quot;Lease&quot;, &quot;r r w w r&quot;, r=leased_reader(), w=leased_writer(25))
+
+reset()
+r, w = &quot;r&quot;, &quot;w&quot;
+play(&quot;Double delete, reader slower than the pause&quot;, &quot;r r w w w r&quot;,
+     r=reader(), w=double_delete(25))
+cache(&quot;DEL&quot;, KEY, ENTRY, LEASE)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Version check
+    reader: miss
+    reader: reads 30, version 1
+    writer: commits 25, version 2
+    writer: leaves a tombstone, version 2
+    reader: fill refused
+    value in cache: None
+
+Lease
+    reader: miss, takes lease token-7
+    reader: reads 30
+    writer: commits 25
+    writer: deletes the key and the lease
+    reader: fill refused
+    database 25, cache nothing: ok
+
+Double delete, reader slower than the pause
+    reader: miss
+    reader: reads 30
+    writer: commits 25
+    writer: first delete
+    writer: second delete, after a pause
+    reader: stores 30
+    database 25, cache 30: STALE</code></pre></figure>
+<ul>
+<li><strong>Version check:</strong> the fill carried version 1, and the tombstone said 2. Refused. The next reader reads 25 with version 2, which is not older, and is accepted.</li>
+<li><strong>Lease:</strong> the writer removed the token, so the old fill had no right to land.</li>
+<li><strong>Double delete:</strong> both deletes happened before the slow reader stored. Had the reader been a little faster, the second delete would have saved us. That is the whole problem: it depends on timing.</li>
+</ul>
+<p>The token is fixed so the output repeats. Real code must use a fresh random value for every lease, or one reader could use another&#39;s. Both scripts name their keys in <code>KEYS</code>, which a Redis cluster needs, and the two keys of a lease would need the same <a href="../consistent-hashing/">hash tag</a> to live on one node.</p>
+<h2 id="worked-example-how-often-does-the-late-fill-happen">Worked example: how often does the late fill happen?</h2>
+<p>Example numbers for one popular product. It is read 500 times a second. It is written once a minute, for stock changes. After each delete, the next reads miss. A database query takes 5 ms, but 1 query in 1,000 takes 200 ms because of a pause.</p>
+<p>A late fill needs a write to land while a fill is running. After a delete, about 500 × 0.005 = 2.5 reads arrive during one 5 ms query, so the entry is filled again almost at once. Then nothing happens until the next write, a minute later. Fills run for only about 5 ms in each minute, so with random timing the chance that a write lands inside one is around 0.005 ÷ 60, or 1 in 12,000 writes. At one write a minute, that is roughly once in eight days. A slow 200 ms fill widens the window forty times for that one query.</p>
+<p>Now take the same key written 20 times a second, a write every 50 ms. Fills follow each delete and take 5 ms, so about one write in ten lands while one is running. Not every such overlap leaves a stale value, but many do, many times a minute. Each lasts until the next write deletes it, about 50 ms on average.</p>
+<p>So the busy key is wrong <strong>often but briefly</strong>, and the quiet key is wrong <strong>rarely but for a whole TTL</strong>, because no further write comes to clear it. The second is the one that reaches support.</p>
+<p>This is a rough estimate that assumes independent, random timing. Real pauses come in clusters and arrive with load, so do not rely on the rarity. Protect the data according to what a wrong value costs.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Facebook</strong> deletes after writing, drives deletes from database commit logs, uses <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">leases against stale sets</a>, and accepts that readers may briefly see slightly old data.</p>
+<p><strong>Microsoft&#39;s</strong> <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside">cache-aside guidance</a> says to update the store before removing the item, and states that the pattern does not guarantee consistency.</p>
+<p><strong>Debezium</strong> reads the change logs of several databases, so it can feed an invalidator without changing application code. It is described as giving <a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">at-least-once delivery</a> after faults.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Deleting before the commit</strong>, or inside the transaction, which is the same thing.</p>
+<p><strong>Trusting delete on write alone.</strong> Without a TTL, one lost race is permanent.</p>
+<p><strong>Deleting when you meant to fence.</strong> A version check with a plain delete has nothing to check.</p>
+<p><strong>Filling from a replica</strong> right after an invalidation.</p>
+<p><strong>Forgetting other writers:</strong> a migration, a support tool, a second service.</p>
+<p><strong>Forgetting derived keys.</strong> The product entry is deleted and the category page still shows the old price.</p>
+<p><strong>Caching permissions or stock for the decision itself.</strong></p>
+<p><strong>Testing only one request at a time</strong>, which can never show a race.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-find-the-window">1. Find the window</h3>
+<p>A writer does: begin, update, <code>DEL</code> the cache key, three more queries, commit. Explain the flaw and how long the window is.</p>
+<details><summary>Solution</summary><p>The delete is before the commit. Any reader that misses between the <code>DEL</code> and the commit reads the old row, because the change is not yet visible, and stores it. The window is the time of the three queries plus the commit, which may be long, and longer if a lock is waited for. Move the delete after the commit.</p>
+</details><h3 id="2-does-the-order-of-two-deletes-matter">2. Does the order of two deletes matter?</h3>
+<p>Two writers commit 31, then 32, and each deletes. Their deletes arrive in the opposite order. Is the cache stale? What if a reader filled between them?</p>
+<details><summary>Solution</summary><p>No. Two deletes in either order leave no entry, so the next read loads 32. A reader that filled between them is also harmless: whatever it stored, the later delete removes it. The remaining danger is only the late fill: a read that saw old data and stores it after <strong>all</strong> the deletes.</p>
+</details><h3 id="3-break-the-version-check">3. Break the version check</h3>
+<p>In <code>remedies.py</code>, change <code>versioned_writer</code> to run <code>cache(&quot;DEL&quot;, ENTRY)</code> instead of leaving a tombstone. Predict the result.</p>
+<details><summary>Solution</summary><p>The reader&#39;s fill is <strong>accepted</strong>, and the value in the cache is <code>b&#39;30&#39;</code>. With the key deleted there is no version to compare with, so any version is welcome. The check only works if the new version stays behind.</p>
+</details><h3 id="4-choose-a-method">4. Choose a method</h3>
+<p>For each, pick a way to invalidate: (a) the site&#39;s logo file; (b) a user&#39;s permission list; (c) a &quot;number of likes&quot; figure; (d) a product catalogue also edited by a nightly SQL script.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) A versioned name, such as a hash in the file name, with a very long TTL.</li>
+<li>(b) Delete on change plus a short TTL, or do not cache it where the decision is made. Ask how long a removed permission may still work.</li>
+<li>(c) A TTL alone. Nobody is harmed by a figure that is a minute old.</li>
+<li>(d) CDC, since it sees the script&#39;s changes too, with a TTL as the backstop. Delete on write in the application would miss the script.</li>
+</ul>
+</details><h3 id="5-state-the-promise">5. State the promise</h3>
+<p>Your service caches order status for 30 seconds, fills from a replica with up to 2 seconds of lag, and deletes on write. Write one sentence you could honestly give the support team.</p>
+<details><summary>Solution</summary><p>&quot;An order&#39;s status on screen is normally current within a moment, but can be out of date by up to about half a minute (32 seconds in the worst expected case, more if the replica falls further behind); refresh after that, and trust the order system, not the page, for any decision.&quot; The point is to include the replica lag and to say that the bound depends on it.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Invalidate by <strong>TTL</strong>, <strong>delete on write</strong>, <strong>change data capture</strong>, or <strong>versioned keys</strong>. Combine one with a TTL as the backstop.</li>
+<li>A <strong>late fill</strong> puts old data back after a delete. Two writers that set values can cross. Deleting before commit opens a wide window.</li>
+<li><strong>Commit, then delete</strong>, and retry a failed delete from somewhere durable.</li>
+<li><strong>Version checks</strong> with tombstones and <strong>leases</strong> stop late fills. A <strong>double delete</strong> only makes them rarer.</li>
+<li>Lagging <strong>replicas</strong> and cache <strong>membership changes</strong> leave stale data without any unlucky timing.</li>
+<li>A cache can promise staleness that is bounded and temporary, not that every read is current. Decide from data whose truth you read in the database.</li>
+</ul>
+<p>So far the cache has been one box. Real caches are spread over many machines, and they fail in their own ways: a thousand requests miss at the same instant, or ask for keys that do not exist. That is <a href="../distributed-caching/">distributed caching and its failure modes</a>, next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can compare the four ways to invalidate a cache entry</li><li>I can draw the late fill step by step and name what it needs</li><li>I can explain why the delete comes after the commit</li><li>I can say what a failed delete leaves and how to repair it</li><li>I can explain version checks, tombstones and leases, and their limits</li><li>I can explain how replicas and membership changes create stale entries</li><li>I can state what my cached system promises, and what it does not</li><li>I ran the two programs and can explain every case</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-printed-price-list">Start with a printed price list</a></li><li><a href="#four-ways-to-invalidate">Four ways to invalidate</a></li><li><a href="#the-race-that-survives-delete-on-write">The race that survives delete on write</a></li><li><a href="#two-writers-one-cache">Two writers, one cache</a></li><li><a href="#before-or-after-the-commit">Before or after the commit?</a></li><li><a href="#remedies-for-the-late-fill">Remedies for the late fill</a></li><li><a href="#replicas-fill-the-cache-with-the-past">Replicas fill the cache with the past</a></li><li><a href="#read-your-own-writes">Read your own writes</a></li><li><a href="#copies-left-behind-by-a-membership-change">Copies left behind by a membership change</a></li><li><a href="#what-a-cache-can-promise">What a cache can promise</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-how-often-does-the-late-fill-happen">Worked example: how often does the late fill happen?</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

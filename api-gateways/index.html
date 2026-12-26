@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API Gateways and Backend-for-Frontend · System Design Academy</title>
+<meta name="description" content="API gateways, Backend-for-Frontend. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="API Gateways and Backend-for-Frontend">
+<meta property="og:description" content="API gateways, Backend-for-Frontend. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/api-gateways/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/api-gateways/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"API Gateways and Backend-for-Frontend","learningResourceType":"Chapter","teaches":["API gateways","Backend-for-Frontend"],"url":"https://sanoy24.github.io/system-design-academy-site/api-gateways/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="api-gateways"><article class="page"><header class="ch-head"><p class="ch-part">Part 7: Architecture and Service Design</p><h1><span class="num">7.6</span> API Gateways and Backend-for-Frontend</h1><p class="ch-meta"><span>Builds on <a href="../service-communication/">Service Discovery and Communication</a></span></p></header>
+<div class="prose"><p>The shop&#39;s phone app is on a customer&#39;s handset, on a train. It wants to show a product page. It cannot look up your Pods, because it is outside your network. It should not know that the catalogue is now a separate service while orders and stock still live in one program, because next year that may change and old app versions will still be in people&#39;s pockets. And if it sends <code>X-User: ben</code>, nothing about that line proves it is Ben.</p>
+<p>So the app gets one address. Behind it something decides where each request goes, who is asking and how often they may ask. That something is easy to add and easy to get badly wrong. This chapter is about what it should do, what it must not be trusted to do alone, and how much of the system should be allowed to depend on it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Tell an API gateway apart from a load balancer and a reverse proxy.</li>
+<li>Authenticate at the edge and explain why services must still authorise.</li>
+<li>Stop clients from forging identity headers or walking round the gateway.</li>
+<li>Combine several services&#39; answers under one deadline, honestly reporting gaps.</li>
+<li>Decide what does not belong in a gateway, and who should own it.</li>
+<li>Choose between no gateway, one shared gateway and a Backend-for-Frontend.</li>
+</ul>
+<p>It builds on <a href="../proxies-load-balancers/">proxies and load balancers</a> and <a href="../service-communication/">service communication</a>.</p>
+<h2 id="the-front-desk">The front desk</h2>
+<p>A large office building has a front desk. A visitor does not need to know which floor accounts moved to. They ask at the desk. The desk checks their identity, gives them a badge, sends them the right way, and turns away someone who calls every five minutes.</p>
+<p>The desk does not decide whether this visitor may open a particular filing cabinet. The person who keeps the cabinet does. And the desk is useless if there is an unlocked side door.</p>
+<p>The comparison is weak in one way. A person at a desk recognises a face. A gateway sees only bytes that anybody can type.</p>
+<h2 id="what-an-api-gateway-is">What an API gateway is</h2>
+<p>An <strong>API gateway</strong> is a server that stands between outside clients and your services, and handles each request according to what API is being asked for and who is asking. It is a <a href="../proxies-load-balancers/">reverse proxy</a> with more opinions.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Its main question</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Reverse proxy</td>
+<td>How do I receive this on the server&#39;s behalf?</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Which <strong>copy</strong> of one service takes it?</td>
+</tr>
+<tr>
+<td>API gateway</td>
+<td><strong>Which service</strong>, for <strong>which caller</strong>, under what limits?</td>
+</tr>
+</tbody></table></div>
+<p>The borders are blurred. One product can do all three, and many gateways balance load too. Name the job, not the product.</p>
+<ol>
+<li>The app sends <code>GET /orders/17</code> with proof of who the user is, to one public address.</li>
+<li>The gateway ends TLS, checks the proof and applies limits.</li>
+<li>It matches the path against its routes and picks the service.</li>
+<li>It forwards a new request inward, adding who the user is, and returns the reply.</li>
+</ol>
+<p>This chapter adds a small <strong>reviews</strong> service to the shop, so that there is something to combine.</p>
+<h3 id="routing">Routing</h3>
+<p><strong>Routing</strong> maps a request to a service, usually by host name, path and method: <code>/products/*</code> to catalogue, <code>/orders/*</code> to the shop. This hides the split. If orders moves out of the shop program next year, a route changes and the app does not.</p>
+<p>Routing also lets one path be served by old code for most users and new code for a few, which the <a href="../strangler/">strangler pattern</a> and <a href="../safe-delivery/">gradual releases</a> rely on.</p>
+<p>The public paths become a <a href="../service-communication/#contracts-between-services">contract</a> that old app versions depend on for years. Do not let it mirror your internal service names, or renaming a service breaks phones.</p>
+<h2 id="who-is-calling">Who is calling?</h2>
+<p><strong>Authentication</strong> establishes who the caller is. <strong>Authorisation</strong> decides what that caller may do. The gateway is a good place for the first and a poor place for all of the second.</p>
+<p>The app usually sends a <strong>token</strong>: a short string issued at login, sent with each request. A common format is the <strong>JWT</strong> (JSON Web Token), a set of signed statements called <strong>claims</strong>. <a href="../auth/">Authentication and authorization</a> teaches how they are issued. A gateway that accepts one must check more than the signature:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Without it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Signature, with an accepted algorithm and key</td>
+<td>Anybody can write any claim</td>
+</tr>
+<tr>
+<td>Issuer (<code>iss</code>): who made it</td>
+<td>A token from someone else&#39;s login passes</td>
+</tr>
+<tr>
+<td>Audience (<code>aud</code>): who it is for</td>
+<td>A token meant for the mail service works here</td>
+</tr>
+<tr>
+<td>Expiry (<code>exp</code>)</td>
+<td>A stolen token works for ever</td>
+</tr>
+</tbody></table></div>
+<p>The JWT best-practice document requires <a href="https://www.rfc-editor.org/rfc/rfc8725.html">validating the issuer and, where one issuer serves several applications, the audience</a>, and the standard says a token <a href="https://www.rfc-editor.org/rfc/rfc7519.html">must not be accepted on or after its expiry time</a>.</p>
+<p>With a shared-secret signature (<strong>HMAC</strong>), compare the expected and received values in <strong>constant time</strong>, meaning the time taken does not reveal how much matched. Python&#39;s <a href="https://docs.python.org/3/library/hmac.html"><code>hmac.compare_digest</code> exists for this</a>. Use a tested library for real tokens. Public-key signatures are usually the better fit, because then a service that only verifies cannot create tokens.</p>
+<p>A token that passes all checks can still have been withdrawn: the user logged out a minute ago. Short lifetimes limit that, and <a href="../auth/">authentication</a> covers the alternatives.</p>
+<h3 id="why-the-service-must-still-authorise">Why the service must still authorise</h3>
+<p>The gateway can check that the caller is Ana. It usually cannot know whether order 18 belongs to Ana, because that fact lives in the shop&#39;s data. If the gateway lets any signed-in user through and the shop trusts that, Ana reads Ben&#39;s orders by changing a number.</p>
+<p>So divide the work. The <strong>gateway</strong> answers &quot;is this a valid user, and may users use this route at all?&quot; The <strong>service</strong> answers &quot;may this user do this to this record?&quot;</p>
+<h2 id="identity-headers-and-how-they-are-forged">Identity headers, and how they are forged</h2>
+<p>Once the gateway knows the user, it tells the service, often in a header such as <code>X-User: ana</code>. The service believes it. That belief is safe only if <strong>nothing a client sends can reach the service under that name</strong>.</p>
+<p>The obvious code deletes <code>X-User</code> from the incoming request and adds its own. It has holes:</p>
+<ul>
+<li><strong>Case.</strong> Header names are case-insensitive: <code>x-user</code> is the same header. A plain dictionary lookup misses it.</li>
+<li><strong>Repeats.</strong> A header can appear twice. Code that removes the first one leaves the second.</li>
+<li><strong>Underscores.</strong> <code>X_User</code> is a different name in HTTP. But some server interfaces turn names into variables: CGI, for one, <a href="https://www.rfc-editor.org/rfc/rfc3875.txt">upper-cases them and replaces <code>-</code> with <code>_</code></a>, so <code>X-User</code> and <code>X_User</code> both become <code>HTTP_X_USER</code>. The service cannot tell which was which.</li>
+</ul>
+<p>Defaults differ between proxies. nginx <a href="https://nginx.org/en/docs/http/ngx_http_core_module.html">drops client headers with underscores unless <code>underscores_in_headers</code> is on</a>, while Envoy&#39;s setting for them <a href="https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/core/v3/protocol.proto">defaults to <code>ALLOW</code></a>.</p>
+<p>The sound method is an <strong>allowlist</strong>: build the onward request from nothing, copy only the headers you know the service needs, and set identity yourself. A <strong>denylist</strong>, which copies everything except known bad names, must be right about every spelling, for ever.</p>
+<h2 id="walking-round-the-gateway">Walking round the gateway</h2>
+<p>All of this protects nothing if a client, or a compromised program inside, can call the shop directly and send its own <code>X-User</code>. The header is only a sentence. The service needs a reason to believe who wrote it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Defence</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Network rules</td>
+<td>Only the gateway can open a connection to the service</td>
+</tr>
+<tr>
+<td><a href="../service-communication/#service-identity-and-mutual-tls">Mutual TLS</a></td>
+<td>The service accepts only the gateway&#39;s identity</td>
+</tr>
+<tr>
+<td>Signed internal token</td>
+<td>The user&#39;s identity is signed, so a forger cannot make one</td>
+</tr>
+</tbody></table></div>
+<p>Network rules need checking. In Kubernetes, <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">by default all inbound connections to a Pod are allowed</a>; a NetworkPolicy restricts them, and has no effect without a network plugin that enforces it.</p>
+<p>Mutual TLS proves the caller is the gateway, or another allowed service. A signed internal token goes further: even a permitted but compromised service cannot invent a user, if only the gateway or the login service can sign. It costs verification in every service. In the program below, a shared secret in a header stands in for these. It is the weakest of them: it must travel on every request, any service that receives it could replay it, and it must be kept out of logs.</p>
+<h2 id="aggregation-one-request-out-several-in">Aggregation: one request out, several in</h2>
+<p>A product page needs the product, its stock and its reviews. Over a mobile network, three round trips are slow. <strong>Aggregation</strong> lets the app ask once; the gateway calls the three services, which are close by, and joins the answers.</p>
+<ol>
+<li>The gateway sets <strong>one deadline</strong> for the whole request, here 1 second.</li>
+<li>It calls all three at once, giving each only the time that remains.</li>
+<li>When all have answered, or the deadline arrives, it builds the page from what it has.</li>
+<li>If a required part is missing, the request fails. If an optional part is missing, the reply <strong>says which</strong>.</li>
+</ol>
+<p>Three details decide whether this is honest.</p>
+<p><strong>One deadline, not one timeout per call.</strong> Three calls in a row with 1-second timeouts can take 3 seconds. Parallel calls help only if they do not depend on each other. If stock needs a warehouse number from the catalogue, those two are a chain and share the budget.</p>
+<p><strong>Unknown is not empty.</strong> &quot;No reviews&quot; and &quot;the review service did not answer&quot; are different facts. If the gateway returns <code>[]</code> for both, the app tells customers a good product has no reviews. Worse, returning <code>0</code> for unknown stock says &quot;sold out&quot;. Send <code>null</code> and name the missing part.</p>
+<p><strong>Required or optional is a product decision.</strong> A page without reviews is useful. A page without a price is not.</p>
+<p>Availability follows. If all three are required and each is up 99.9% of the time, independently, the page is up about 99.7%. Making stock and reviews optional brings it back to about the catalogue&#39;s 99.9%, as far as the services are concerned.</p>
+<h2 id="protocol-translation">Protocol translation</h2>
+<p>Clients and services need not speak the same way. A gateway can accept HTTP with JSON outside and call <a href="../rpc-graphql/#grpc">gRPC</a> inside, or serve <a href="../rpc-graphql/#browsers-and-grpc-web">gRPC-Web</a> to browsers.</p>
+<p>Translation is never perfect. Status codes must be mapped, field names and large integers may change form, and streaming may not fit at all. Decide the mapping deliberately: a &quot;not found&quot; turned into a <code>500</code> makes clients retry something that will never appear.</p>
+<h2 id="rate-limiting-at-the-edge">Rate limiting at the edge</h2>
+<p>The gateway sees every outside request, so it can refuse a client that sends too many, usually with <code>429</code>, before any service does work. The algorithms are the subject of <a href="../rate-limiting/">rate limiting</a>.</p>
+<p>One point belongs here. You will run several copies of the gateway. If each counts in its own memory, a client limited to 10 a minute can get 10 from <strong>each</strong>. Dividing the limit by the number of copies is wrong in the other direction when a client&#39;s requests all land on one copy. An exact limit needs a <strong>shared counter</strong>, for example in <a href="../redis/">Redis</a>, which adds a network call and a new thing that can fail. Decide what happens then: refuse everything, or allow everything.</p>
+<p>Managed products make similar trades. AWS says its API Gateway throttles and quotas are applied <a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html">on a best-effort basis and are targets, not guaranteed ceilings</a>.</p>
+<h2 id="retries-at-the-edge">Retries at the edge</h2>
+<p>A gateway can retry a failed call. Two rules keep that from hurting.</p>
+<p>First, <strong>retries multiply</strong>. If the gateway makes 2 attempts and the service behind makes 3 to its database, one request can cause 6 queries, or 18 if the app also tries 3 times. <a href="../service-communication/#deadlines-and-retries-across-hops">Service communication</a> gave the rule: retry in one layer.</p>
+<p>Second, <strong>do not repeat a write unless it is safe</strong>. A lost reply looks like a failure after the order was saved. Retry only reads, or writes that carry an <a href="../connections-timeouts/#idempotency-keys">idempotency key</a> which the <strong>service</strong> stores. The gateway passes the key through unchanged and must not invent a new one per attempt.</p>
+<h2 id="what-does-not-belong-in-a-gateway">What does not belong in a gateway</h2>
+<p>A gateway is tempting, because a change there affects everything at once. Keep to work that is the same for many APIs.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Belongs</th>
+<th>Does not belong</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TLS, routing, authentication</td>
+<td>Who may refund which order</td>
+</tr>
+<tr>
+<td>Rate limits, size limits, timeouts</td>
+<td>Prices, discounts, tax</td>
+</tr>
+<tr>
+<td>Request IDs, access logs, measurements</td>
+<td>Multi-step workflows and compensation</td>
+</tr>
+<tr>
+<td>Simple shape changes for one client</td>
+<td>A database of its own business data</td>
+</tr>
+</tbody></table></div>
+<p>A discount rule in the gateway is a rule in two places. Internal jobs that bypass the gateway will not apply it, and the team that owns pricing cannot change it alone.</p>
+<h3 id="one-point-of-failure-and-one-queue">One point of failure, and one queue</h3>
+<p>Every request passes through, so a gateway that is down means the whole shop is down. Run at least two copies behind a <a href="../proxies-load-balancers/">load balancer</a>, keep them stateless, and set limits so that one slow service cannot use up every connection; see <a href="../containing-failure/">containing failure</a>. Copies do not protect against a <strong>bad configuration</strong>, which reaches all of them at once. Roll route changes out gradually and keep a fast way back.</p>
+<p>The second single point is human. If one platform team must write every route, every service team waits in its queue, and you have rebuilt the shared release that <a href="../microservices/">microservices</a> were meant to remove. Let each team own its routes, in its own repository, with automatic checks that a change cannot capture another team&#39;s paths or skip authentication.</p>
+<h2 id="backend-for-frontend">Backend-for-Frontend</h2>
+<p>One API for every client gets pulled in all directions. The phone wants small replies and few calls. The web page wants more. Partners want stability for years.</p>
+<p>A <strong>Backend-for-Frontend</strong> (<strong>BFF</strong>) is a separate backend for each kind of client, with the API that client needs. Sam Newman&#39;s description is that it is <a href="https://samnewman.io/patterns/architectural/bff/">tightly coupled to one user experience and typically maintained by the same team as the user interface</a>, and he quotes the guideline &quot;one experience, one BFF&quot;.</p>
+<ol>
+<li>Each client talks only to its own BFF.</li>
+<li>Each BFF calls the shared services and shapes the result for its client.</li>
+<li>The mobile team changes its BFF and app together, without asking the web team.</li>
+</ol>
+<p>The pattern was named at SoundCloud. Phil Calçado, who worked there, recounts that their <a href="https://philcalcado.com/2015/09/18/the_back_end_for_front_end_pattern_bff.html">generic public API made one screen need many requests and that changing it needed much coordination</a>. He also reports the cost: code to fetch and merge data was copied across BFFs, which showed that a service was missing.</p>
+<p>So the warning is precise. <strong>Presentation</strong> may be duplicated between BFFs. <strong>Business rules and authorisation must not</strong>, or they drift apart. When two BFFs hold the same rule, move it into a service below them.</p>
+<p>A BFF can sit behind a shared gateway that does TLS and authentication, or do that work itself. <a href="../rpc-graphql/#graphql">GraphQL</a> is another answer to &quot;clients want different shapes&quot;: one schema from which each client selects fields. It needs no backend per client, and brings its own work on query cost and caching.</p>
+<h2 id="choosing">Choosing</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>You have</th>
+<th>Start with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One application, one or two clients</td>
+<td>A reverse proxy or load balancer</td>
+</tr>
+<tr>
+<td>Several services, clients with similar needs</td>
+<td>One shared gateway</td>
+</tr>
+<tr>
+<td>Clients with very different needs and their own teams</td>
+<td>A BFF per experience</td>
+</tr>
+<tr>
+<td>Only internal service-to-service calls</td>
+<td>No gateway; see <a href="../service-communication/#service-mesh">service mesh</a></td>
+</tr>
+</tbody></table></div>
+<p>Buy or configure a gateway for the generic work. Write code, a BFF, for the part that is shaped by one client.</p>
+<h3 id="kubernetes-ingress-and-gateway-api">Kubernetes: Ingress and Gateway API</h3>
+<p>In Kubernetes the entrance is configured with resources. The older <strong>Ingress</strong> API is <a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">frozen: it stays available, gets no new features, and the project recommends Gateway API instead</a>. The popular <strong>Ingress NGINX</strong> controller, a different thing from the API, was <a href="https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/">retired in March 2026, with no further releases or security fixes after that</a>, and <a href="https://github.com/kubernetes/ingress-nginx">its repository</a> is archived. Existing installations keep running, which is exactly why they are easy to forget.</p>
+<p><strong>Gateway API</strong> is an <a href="https://kubernetes.io/docs/concepts/services-networking/gateway/">add-on with resources such as <code>GatewayClass</code>, <code>Gateway</code> and <code>HTTPRoute</code></a>: the first names the implementation, the second is the entrance, and routes attach to it, so that a platform team can own the entrance and application teams their routes. Despite its name, it describes traffic routing. Whether you also get token checks or rate limits depends on the implementation.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="a-gateway-that-routes-checks-and-combines">A gateway that routes, checks and combines</h3>
+<p>Save this as <code>gateway.py</code>. It starts a gateway and three small HTTP services on four local ports. They run as threads of one program to keep it short, but they share no data: each learns about a request only from what arrives on its port. The <code>settings</code> switches let the story turn protections off.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import base64, hashlib, hmac, json, os, threading, time
+from concurrent.futures import ThreadPoolExecutor, wait
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORTS = {&quot;gateway&quot;: 7277, &quot;catalogue&quot;: 7278,
+         &quot;shop&quot;: 7279, &quot;reviews&quot;: 7280}
+TOKEN_KEY = b&quot;example key of the login service&quot;
+GATEWAY_KEY = &quot;example secret shared by gateway and shop&quot;
+ISSUER, AUDIENCE = &quot;https://login.shop.test&quot;, &quot;shop-api&quot;
+BUDGET = 1.0                     # seconds for one whole request
+OWNERS = {&quot;17&quot;: &quot;ana&quot;, &quot;18&quot;: &quot;ben&quot;}      # order -&gt; customer
+settings = {&quot;allowlist&quot;: True, &quot;check_key&quot;: True,
+            &quot;reviews&quot;: &quot;ok&quot;}
+
+
+# ---------- tokens: simplified and signed, not real JWTs ----------
+def sign(claims, key=TOKEN_KEY):
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode())
+    mac = hmac.new(key, body, hashlib.sha256).hexdigest()
+    return body.decode() + &quot;.&quot; + mac
+
+
+def token(sub, iss=ISSUER, aud=AUDIENCE, lasts=60):
+    return sign({&quot;sub&quot;: sub, &quot;iss&quot;: iss, &quot;aud&quot;: aud,
+                 &quot;exp&quot;: time.time() + lasts})
+
+
+def check(value):
+    &quot;&quot;&quot;Return (user, None) or (None, reason).&quot;&quot;&quot;
+    body, _, mac = value.partition(&quot;.&quot;)
+    good = hmac.new(TOKEN_KEY, body.encode(), hashlib.sha256)
+    expected = good.hexdigest().encode()
+    if not hmac.compare_digest(mac.encode(), expected):
+        return None, &quot;bad signature&quot;
+    claims = json.loads(base64.urlsafe_b64decode(body))
+    if claims[&quot;iss&quot;] != ISSUER:
+        return None, &quot;wrong issuer&quot;
+    if claims[&quot;aud&quot;] != AUDIENCE:
+        return None, &quot;wrong audience&quot;
+    if time.time() &gt;= claims[&quot;exp&quot;]:
+        return None, &quot;expired&quot;
+    return claims[&quot;sub&quot;], None
+
+
+# ---------- plumbing ----------
+def send(service, path, headers=(), timeout=BUDGET):
+    &quot;&quot;&quot;One GET. headers is a list, so a name may appear twice.&quot;&quot;&quot;
+    c = HTTPConnection(&quot;127.0.0.1&quot;, PORTS[service], timeout=timeout)
+    try:
+        c.putrequest(&quot;GET&quot;, path)
+        for name, value in headers:
+            c.putheader(name, value)
+        c.endheaders()
+        reply = c.getresponse()
+        return reply.status, json.loads(reply.read())
+    finally:
+        c.close()
+
+
+def start(service, handle):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            status, body = handle(self.path, self.headers)
+            data = json.dumps(body).encode()
+            try:
+                self.send_response(status)
+                self.send_header(&quot;Content-Length&quot;, str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except OSError:
+                pass             # the caller gave up and left
+
+        def log_message(self, *args):
+            pass
+
+    ThreadingHTTPServer.allow_reuse_address = os.name != &quot;nt&quot;
+    address = (&quot;127.0.0.1&quot;, PORTS[service])
+    server = ThreadingHTTPServer(address, Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+# ---------- the services behind the gateway ----------
+def catalogue(path, headers):
+    return 200, {&quot;name&quot;: &quot;Kettle&quot;, &quot;price&quot;: 30}
+
+
+def reviews(path, headers):
+    if settings[&quot;reviews&quot;] == &quot;slow&quot;:
+        time.sleep(2)
+    return 200, []               # this product has no reviews yet
+
+
+def cgi_user(headers):
+    &quot;&quot;&quot;Some servers turn X-User and X_User into HTTP_X_USER.&quot;&quot;&quot;
+    for name, value in headers.items():
+        if name.upper().replace(&quot;-&quot;, &quot;_&quot;) == &quot;X_USER&quot;:
+            return value         # the first one wins here
+    return None
+
+
+def shop(path, headers):
+    if settings[&quot;check_key&quot;]:
+        sent = headers.get(&quot;X-Gateway-Key&quot;, &quot;&quot;).encode()
+        if not hmac.compare_digest(sent, GATEWAY_KEY.encode()):
+            return 403, {&quot;error&quot;: &quot;not from the gateway&quot;}
+    if path.startswith(&quot;/stock/&quot;):
+        return 200, {&quot;units&quot;: 7}
+    user, order = cgi_user(headers), path.split(&quot;/&quot;)[-1]
+    if OWNERS.get(order) != user:      # the shop still authorises
+        return 403, {&quot;error&quot;: f&quot;{user} may not see order {order}&quot;}
+    return 200, {&quot;order&quot;: order, &quot;seen_user&quot;: user}
+
+
+# ---------- the gateway ----------
+def forwarded_headers(incoming, user):
+    identity = [(&quot;X-User&quot;, user), (&quot;X-Gateway-Key&quot;, GATEWAY_KEY)]
+    if settings[&quot;allowlist&quot;]:    # copy only what is known to be safe
+        keep = [(n, v) for n, v in incoming.items()
+                if n.lower() in (&quot;accept&quot;, &quot;accept-language&quot;)]
+    else:                        # copy all except the known bad name
+        keep = [(n, v) for n, v in incoming.items()
+                if n.lower() not in (&quot;x-user&quot;, &quot;x-gateway-key&quot;,
+                                     &quot;authorization&quot;, &quot;host&quot;)]
+    return keep + identity
+
+
+def product_page(product, headers):
+    end = time.monotonic() + BUDGET
+    pool = ThreadPoolExecutor(3)
+
+    def ask(service, path):
+        left = end - time.monotonic()
+        extra = [(&quot;X-Deadline-Ms&quot;, str(int(left * 1000)))]
+        status, body = send(service, path, headers + extra, left)
+        if status != 200:
+            raise OSError(f&quot;status {status}&quot;)
+        return body
+
+    parts = {&quot;product&quot;: (&quot;catalogue&quot;, f&quot;/products/{product}&quot;),
+             &quot;stock&quot;: (&quot;shop&quot;, f&quot;/stock/{product}&quot;),
+             &quot;reviews&quot;: (&quot;reviews&quot;, f&quot;/reviews/{product}&quot;)}
+    calls = {part: pool.submit(ask, *where)
+             for part, where in parts.items()}
+    wait(calls.values(), timeout=end - time.monotonic())
+    pool.shutdown(wait=False)
+
+    page, missing = {}, []
+    for part, call in calls.items():
+        if call.done() and call.exception() is None:
+            page[part] = call.result()
+        else:
+            page[part] = None            # unknown, NOT empty or zero
+            missing.append(part)
+    if &quot;product&quot; in missing:             # no page without the product
+        return 503, {&quot;error&quot;: &quot;catalogue unavailable&quot;}
+    return 200, page | {&quot;missing&quot;: missing}
+
+
+def gateway(path, headers):
+    scheme, _, value = headers.get(&quot;Authorization&quot;, &quot;&quot;).partition(&quot; &quot;)
+    if scheme != &quot;Bearer&quot;:
+        return 401, {&quot;error&quot;: &quot;no token&quot;}
+    user, reason = check(value)
+    if reason:
+        return 401, {&quot;error&quot;: reason}
+    onward = forwarded_headers(headers, user)
+    first, _, rest = path.strip(&quot;/&quot;).partition(&quot;/&quot;)
+    if first == &quot;product-page&quot;:
+        return product_page(rest, onward)
+    routes = {&quot;products&quot;: &quot;catalogue&quot;, &quot;orders&quot;: &quot;shop&quot;}
+    if first not in routes:
+        return 404, {&quot;error&quot;: &quot;no route&quot;}
+    return send(routes[first], path, onward)
+
+
+# ---------- the story ----------
+def call(path, user_token=None, extra=(), service=&quot;gateway&quot;):
+    headers = list(extra)
+    if user_token:
+        headers.append((&quot;Authorization&quot;, &quot;Bearer &quot; + user_token))
+    status, body = send(service, path, headers, timeout=3)
+    if &quot;missing&quot; in body:       # one part per line
+        return &quot;\n  &quot;.join(
+            [str(status)] + [f&quot;  {k}: {json.dumps(v)}&quot;
+                             for k, v in body.items()])
+    return f&quot;{status} {json.dumps(body)}&quot;
+
+
+def show(what, result):
+    print(f&quot;{what}\n  {result}&quot;)
+
+
+def main():
+    for service, handle in [(&quot;gateway&quot;, gateway), (&quot;shop&quot;, shop),
+                            (&quot;catalogue&quot;, catalogue)]:
+        start(service, handle)
+    review_server = start(&quot;reviews&quot;, reviews)
+    ana = token(&quot;ana&quot;)
+
+    print(&quot;== identity&quot;)
+    show(&quot;no token&quot;, call(&quot;/orders/17&quot;))
+    show(&quot;ana reads her order&quot;, call(&quot;/orders/17&quot;, ana))
+    show(&quot;ana reads ben's order&quot;, call(&quot;/orders/18&quot;, ana))
+    for what, bad in [
+        (&quot;changed signature&quot;, ana[:-1] + &quot;x&quot;),
+        (&quot;expired&quot;, token(&quot;ana&quot;, lasts=-1)),
+        (&quot;for another service&quot;, token(&quot;ana&quot;, aud=&quot;mail-api&quot;)),
+        (&quot;another issuer&quot;, token(&quot;ana&quot;, iss=&quot;https://evil.test&quot;)),
+    ]:
+        show(what, call(&quot;/orders/17&quot;, bad))
+
+    print(&quot;== spoofed headers: ana claims to be ben&quot;)
+    forged = [(&quot;x-user&quot;, &quot;ben&quot;), (&quot;X_User&quot;, &quot;ben&quot;),
+              (&quot;X_User&quot;, &quot;ben&quot;)]
+    settings[&quot;allowlist&quot;] = False
+    result = call(&quot;/orders/18&quot;, ana, forged)
+    show(&quot;gateway removes X-User only&quot;, result)
+    settings[&quot;allowlist&quot;] = True
+    result = call(&quot;/orders/18&quot;, ana, forged)
+    show(&quot;gateway copies an allowlist&quot;, result)
+
+    print(&quot;== going round the gateway&quot;)
+    fake = [(&quot;X-User&quot;, &quot;ben&quot;)]
+    settings[&quot;check_key&quot;] = False
+    show(&quot;shop trusts the header&quot;,
+         call(&quot;/orders/18&quot;, extra=fake, service=&quot;shop&quot;))
+    settings[&quot;check_key&quot;] = True
+    show(&quot;shop wants the gateway key&quot;,
+         call(&quot;/orders/18&quot;, extra=fake, service=&quot;shop&quot;))
+
+    print(&quot;== product page, one deadline of 1 s&quot;)
+    for what, state in [(&quot;all answer&quot;, &quot;ok&quot;),
+                        (&quot;reviews slow&quot;, &quot;slow&quot;),
+                        (&quot;reviews down&quot;, &quot;down&quot;)]:
+        settings[&quot;reviews&quot;] = state
+        if state == &quot;down&quot;:
+            review_server.shutdown()
+            review_server.server_close()
+        began = time.monotonic()
+        result = call(&quot;/product-page/5&quot;, ana)
+        in_time = time.monotonic() - began &lt; 1.5
+        show(f&quot;{what} (under 1.5 s: {in_time})&quot;, result)
+
+
+if __name__ == &quot;__main__&quot;:
+    main()</code></pre></figure>
+<p>Run <code>python gateway.py</code>. It takes a few seconds:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>== identity
+no token
+  401 {&quot;error&quot;: &quot;no token&quot;}
+ana reads her order
+  200 {&quot;order&quot;: &quot;17&quot;, &quot;seen_user&quot;: &quot;ana&quot;}
+ana reads ben's order
+  403 {&quot;error&quot;: &quot;ana may not see order 18&quot;}
+changed signature
+  401 {&quot;error&quot;: &quot;bad signature&quot;}
+expired
+  401 {&quot;error&quot;: &quot;expired&quot;}
+for another service
+  401 {&quot;error&quot;: &quot;wrong audience&quot;}
+another issuer
+  401 {&quot;error&quot;: &quot;wrong issuer&quot;}
+== spoofed headers: ana claims to be ben
+gateway removes X-User only
+  200 {&quot;order&quot;: &quot;18&quot;, &quot;seen_user&quot;: &quot;ben&quot;}
+gateway copies an allowlist
+  403 {&quot;error&quot;: &quot;ana may not see order 18&quot;}
+== going round the gateway
+shop trusts the header
+  200 {&quot;order&quot;: &quot;18&quot;, &quot;seen_user&quot;: &quot;ben&quot;}
+shop wants the gateway key
+  403 {&quot;error&quot;: &quot;not from the gateway&quot;}
+== product page, one deadline of 1 s
+all answer (under 1.5 s: True)
+  200
+    product: {&quot;name&quot;: &quot;Kettle&quot;, &quot;price&quot;: 30}
+    stock: {&quot;units&quot;: 7}
+    reviews: []
+    missing: []
+reviews slow (under 1.5 s: True)
+  200
+    product: {&quot;name&quot;: &quot;Kettle&quot;, &quot;price&quot;: 30}
+    stock: {&quot;units&quot;: 7}
+    reviews: null
+    missing: [&quot;reviews&quot;]
+reviews down (under 1.5 s: True)
+  200
+    product: {&quot;name&quot;: &quot;Kettle&quot;, &quot;price&quot;: 30}
+    stock: {&quot;units&quot;: 7}
+    reviews: null
+    missing: [&quot;reviews&quot;]</code></pre></figure>
+<p>Read the four parts.</p>
+<p><strong>Identity.</strong> Five bad requests are refused at the gateway and never reach a service. &quot;Ana reads ben&#39;s order&quot; passes the gateway, correctly, because Ana is a real user. The <strong>shop</strong> refuses it.</p>
+<p><strong>Spoofed headers.</strong> With a denylist, the gateway removed <code>x-user</code>, whatever its case, and still let <code>X_User: ben</code> through. The shop reads <code>X_User</code> and <code>X-User</code> as one name, took the first, and gave Ana Ben&#39;s order. With an allowlist none of the forgeries leave the gateway.</p>
+<p><strong>Going round.</strong> Calling the shop&#39;s port directly with <code>X-User: ben</code> works when the shop believes any header. Requiring the gateway key stops it.</p>
+<p><strong>Product page.</strong> Reviews that answer with none give <code>[]</code> and nothing missing. Reviews that are slow or down give <code>null</code> and are named. The page arrives within the budget in all three cases.</p>
+<p>The program&#39;s limits: tokens are not real JWTs, there is one key, traffic is plain HTTP, only <code>GET</code> is handled, and a thread waiting on a slow service stays busy after the reply has gone. A real gateway also cancels that call and limits how many can wait. And if the shop is down, this gateway just drops the connection on <code>/orders/17</code>. A real one answers <code>502</code> when a service cannot be reached and <code>504</code> when it is too slow.</p>
+<h3 id="rate-limits-and-repeated-writes">Rate limits and repeated writes</h3>
+<p>Save this as <code>edge.py</code>. It is a simulation without a network.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Two things that go wrong at a gateway. A simulation: no network.
+
+# ---------- 1. a rate limit on several copies ----------
+LIMIT, COPIES, SENT = 10, 3, 60      # per client, in one minute
+
+
+def passed(per_counter, choose, shared=False):
+    counters = [0] * COPIES
+    total = 0
+    for i in range(SENT):
+        c = 0 if shared else choose(i)
+        if counters[c] &lt; per_counter:
+            counters[c] += 1
+            total += 1
+    return total
+
+
+def in_turn(i):                      # requests spread over the copies
+    return i % COPIES
+
+
+def same_copy(i):                    # one long-lived connection
+    return 0
+
+
+print(f&quot;limit {LIMIT}, {COPIES} gateway copies, {SENT} requests&quot;)
+print(f&quot;{'design':&lt;22}{'spread':&gt;8}{'one copy':&gt;10}&quot;)
+for name, per_counter, shared in [
+    (&quot;each counts to 10&quot;, LIMIT, False),
+    (&quot;each counts to 3&quot;, LIMIT // COPIES, False),
+    (&quot;one shared counter&quot;, LIMIT, True),
+]:
+    a = passed(per_counter, in_turn, shared)
+    b = passed(per_counter, same_copy, shared)
+    print(f&quot;{name:&lt;22}{a:&gt;8}{b:&gt;10}&quot;)
+
+
+# ---------- 2. a retried write ----------
+def place_order(attempts, key):
+    orders, seen = [], set()
+    for _ in range(attempts):
+        if key is None or key not in seen:
+            orders.append(&quot;kettle&quot;)  # the shop saves the order
+            seen.add(key)
+        # ...and the first reply is lost, so the gateway may try again
+    return len(orders)
+
+
+print(&quot;\nthe reply to the first POST is lost&quot;)
+for name, attempts, key in [
+    (&quot;gateway does not retry&quot;, 1, None),
+    (&quot;gateway retries&quot;, 2, None),
+    (&quot;retries with same key&quot;, 2, &quot;k-81&quot;),
+]:
+    print(f&quot;{name:&lt;24}{place_order(attempts, key)} order(s) saved&quot;)</code></pre></figure>
+<p>Run <code>python edge.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>limit 10, 3 gateway copies, 60 requests
+design                  spread  one copy
+each counts to 10           30        10
+each counts to 3             9         3
+one shared counter          10        10
+
+the reply to the first POST is lost
+gateway does not retry  1 order(s) saved
+gateway retries         2 order(s) saved
+retries with same key   1 order(s) saved</code></pre></figure>
+<p>The same &quot;10 per minute&quot; means 30, 10, 9 or 3 depending on how requests reach the copies and how they count. Only the shared counter gives 10 in both cases. In the second half, the key works because the shop remembers it. A real shop stores the key in the same transaction as the order.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>The shop&#39;s product page is slow on phones. The app makes three requests one after another: product, stock, reviews. Example figures: each round trip over the mobile network costs 150 ms, and inside the data centre the services take 40 ms, 30 ms and 120 ms, plus about 1 ms of network.</p>
+<p><strong>Today.</strong> 3 × 150 + 40 + 30 + 120 = <strong>640 ms</strong>.</p>
+<p><strong>Aggregated, one after another at the gateway.</strong> One mobile round trip and three services in turn: 150 + 41 + 31 + 121 = <strong>343 ms</strong>.</p>
+<p><strong>Aggregated, in parallel.</strong> 150 + the slowest, 121 = <strong>271 ms</strong>.</p>
+<p><strong>With a deadline.</strong> Reviews sometimes take 2 s. Give the whole server-side work 300 ms. In a normal request nothing changes. In a bad one, the phone gets product and stock after 450 ms in total, with <code>&quot;missing&quot;: [&quot;reviews&quot;]</code>, and may ask for reviews separately.</p>
+<p><strong>Is a gateway enough, or do we want a BFF?</strong> The web team is happy with separate requests on fast connections and wants fields the phone does not. A mobile BFF owned by the app team holds this combined endpoint. A shared gateway in front keeps TLS, token checks and limits. Nobody writes pricing rules in either.</p>
+<p><strong>What must be true before release?</strong> The shop refuses calls that did not come from the gateway or BFF. Orders are authorised in the shop. Retries happen in one layer. The gateway has two copies, and a route change can be undone quickly.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gain</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No gateway</td>
+<td>Fewer parts and hops</td>
+<td>Each service exposed, and repeats the work</td>
+</tr>
+<tr>
+<td>One shared gateway</td>
+<td>One place for edge rules</td>
+<td>A shared failure point and possible queue</td>
+</tr>
+<tr>
+<td>BFF per client</td>
+<td>Each client&#39;s API fits it</td>
+<td>More services, some duplication</td>
+</tr>
+<tr>
+<td>Aggregation</td>
+<td>Fewer client round trips</td>
+<td>Partial failure handled at the edge</td>
+</tr>
+<tr>
+<td>Shared rate counters</td>
+<td>Accurate limits</td>
+<td>A call and a dependency per request</td>
+</tr>
+</tbody></table></div>
+<p>The simplest sound choice is often enough. A monolith with a load balancer in front needs no API gateway: it can check tokens itself.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>SoundCloud</strong> wrote in 2021 that it ran dozens of BFFs, which <a href="https://developers.soundcloud.com/blog/service-architecture-1">provide gateway duties such as rate limiting, authentication, header sanitisation and cache control, with all external traffic passing through one</a>. The same post describes feature logic drifting into BFFs and being duplicated with inconsistent results, most seriously for authorisation rules.</p>
+<p><strong>Netflix Zuul</strong> is the company&#39;s open-source <a href="https://github.com/Netflix/zuul">application gateway, for dynamic routing, monitoring, resiliency and security</a>.</p>
+<p><strong>AWS API Gateway</strong> can check JWTs itself for HTTP APIs, <a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html">matching the issuer and audience and requiring an expiry after the current time</a>. The same page notes that public keys can be cached for up to two hours, so plan key rotation with that in mind. An HTTP API also has a <a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">maximum integration timeout of 30 seconds</a>, which decides how long work may take before it needs an <a href="../async-communication/#answering-when-the-work-is-not-finished">asynchronous design</a>.</p>
+<p><strong>Kubernetes</strong> users have Gateway API for the entrance, with many implementations to choose from.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Trusting identity headers.</strong> Any client can type one. Build onward requests from an allowlist, and make services reject callers that are not the gateway.</p>
+<p><strong>Authorising only at the edge.</strong> Every signed-in user can then read every record whose number they can guess.</p>
+<p><strong>Checking the signature and nothing else.</strong> A real token for another service, or an old one, is accepted.</p>
+<p><strong>One timeout per call.</strong> The total grows with the number of calls, and the client gives up while the gateway works on.</p>
+<p><strong>Returning an empty list for a failed call.</strong> Users and programs act on a lie.</p>
+<p><strong>Retrying writes at the edge.</strong> A lost reply becomes two orders.</p>
+<p><strong>Counting rate limits in each copy</strong> and believing the number.</p>
+<p><strong>Putting business rules in the gateway.</strong> It becomes a monolith that owns no data and that everyone must queue to change.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-component">1. Which component?</h3>
+<p>For each need, name a load balancer, an API gateway or a BFF. (a) Spread requests over 8 identical catalogue instances. (b) Refuse calls without a valid token and send <code>/orders</code> to the shop. (c) Give the TV app one reply shaped for its home screen.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a)</strong> A load balancer: a choice between copies of one service.</li>
+<li><strong>(b)</strong> An API gateway: identity and routing by API.</li>
+<li><strong>(c)</strong> A BFF owned by the TV team, or an aggregation route if the need is tiny and stable.</li>
+</ul>
+</details><h3 id="2-forge-it">2. Forge it</h3>
+<p>In <code>gateway.py</code>, the allowlist copies <code>accept</code> and <code>accept-language</code>. A developer adds <code>x-user-region</code> using <code>n.lower().startswith(&quot;x-user&quot;)</code>. What can a client now do? Fix it.</p>
+<details><summary>Solution</summary><p>A prefix test admits every name that starts with <code>x-user</code>, including <code>X-User</code> itself. It is copied before the gateway&#39;s own <code>X-User</code>, and this shop takes the first. The client chooses the identity again. An allowlist must match <strong>whole names</strong>:</p>
+<p><code>if n.lower() in (&quot;accept&quot;, &quot;accept-language&quot;, &quot;x-user-region&quot;)</code></p>
+<p>Also ask whether a client should set its own region at all, if anything important depends on it.</p>
+</details><h3 id="3-change-the-product-page">3. Change the product page</h3>
+<p>In <code>gateway.py</code>, make <code>catalogue</code> sleep 2 seconds. Predict the status and the time. Then explain why returning the stock and reviews alone would be wrong.</p>
+<details><summary>Solution</summary><p>Add <code>time.sleep(2)</code> as the first line of <code>catalogue</code>. The product page returns <strong>503</strong> with &quot;catalogue unavailable&quot; after about 1 second, the budget, not 2. The catalogue is required: a page with stock and reviews but no name or price is not a product page, and a <code>200</code> would tell the app, and any cache, that this is a good answer.</p>
+</details><h3 id="4-add-up-the-limits">4. Add up the limits</h3>
+<p>A gateway has 4 copies. Each allows 100 requests a minute per client, counted locally. A client opens many connections spread evenly. What can it send? What if the autoscaler adds 4 copies?</p>
+<details><summary>Solution</summary><p>4 × 100 = <strong>400</strong> a minute, and <strong>800</strong> after scaling out. The real limit moves with the number of copies, and it rises during the traffic peaks when you least want it to. Use a shared counter, or accept and document a rough limit that only stops extreme abuse, with a tighter check in the service that needs one.</p>
+</details><h3 id="5-design-challenge-partners-phones-and-web">5. Design challenge: partners, phones and web</h3>
+<p>A company sells through a web shop, a phone app and 30 partner companies that call its API. Partners need stable versions for two years. The app and web change weekly. There are six services. Design the entrance.</p>
+<details><summary>Solution</summary><p>One reasonable design: a shared gateway for TLS, routing, token checks and limits. Behind it, a <strong>web BFF</strong> and a <strong>mobile BFF</strong>, each owned by its client team and changed freely with its client. A separate <strong>partner API</strong>, versioned and documented, owned by a team that guards compatibility, with per-partner limits and keys.</p>
+<p>Services authorise every record themselves, so that a partner sees only its own orders whichever door it used. Services accept calls only from known identities. Shared rules live in services, never in the three front layers. Run the gateway redundantly, release its routes gradually, and measure each front separately.</p>
+<p>If one small team builds web and app, start with one BFF for both and split when their needs diverge.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>An <strong>API gateway</strong> gives outside clients one address and decides by <strong>API and caller</strong>: routing, authentication, limits, translation.</li>
+<li><strong>Authenticate at the edge, authorise in the service</strong> that owns the data. Check signature, <strong>issuer, audience and expiry</strong>.</li>
+<li>Build onward requests from an <strong>allowlist</strong>, and give services a reason to believe the gateway: network rules, <strong>mTLS</strong> or a signed token.</li>
+<li><strong>Aggregation</strong> needs one <strong>deadline</strong>, parallel calls where possible, and replies that say what is <strong>missing</strong>.</li>
+<li>Retry in one layer, never repeat a write without a key, and remember that local counters multiply rate limits.</li>
+<li>Keep business rules out. The gateway is a shared point of failure and can become a team queue.</li>
+<li>A <strong>Backend-for-Frontend</strong> gives each experience its own backend, owned with its client.</li>
+</ul>
+<p>The gateway lets the outside world see one shop. Inside, the catalogue now keeps its own data, while orders still need product names and prices that they no longer own. Who owns which data, and what happens to a change that spans two databases, is the subject of <a href="../service-data/">data ownership across services</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can say what an API gateway decides that a load balancer does not.</li><li>I can list the checks a token needs besides its signature.</li><li>I can explain why authentication at the edge does not replace authorisation.</li><li>I can forward identity so that no client header can imitate it.</li><li>I can say what stops a caller from going round the gateway.</li><li>I can aggregate under one deadline and report missing parts honestly.</li><li>I can work out what a per-copy rate limit really allows.</li><li>I can choose between one gateway and a BFF, and say who owns it.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-front-desk">The front desk</a></li><li><a href="#what-an-api-gateway-is">What an API gateway is</a></li><li><a href="#who-is-calling">Who is calling?</a></li><li><a href="#identity-headers-and-how-they-are-forged">Identity headers, and how they are forged</a></li><li><a href="#walking-round-the-gateway">Walking round the gateway</a></li><li><a href="#aggregation-one-request-out-several-in">Aggregation: one request out, several in</a></li><li><a href="#protocol-translation">Protocol translation</a></li><li><a href="#rate-limiting-at-the-edge">Rate limiting at the edge</a></li><li><a href="#retries-at-the-edge">Retries at the edge</a></li><li><a href="#what-does-not-belong-in-a-gateway">What does not belong in a gateway</a></li><li><a href="#backend-for-frontend">Backend-for-Frontend</a></li><li><a href="#choosing">Choosing</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

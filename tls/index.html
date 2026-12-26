@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS and Certificates · System Design Academy</title>
+<meta name="description" content="TLS and certificates, symmetric and asymmetric encryption, hashes and signatures. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TLS and Certificates">
+<meta property="og:description" content="TLS and certificates, symmetric and asymmetric encryption, hashes and signatures. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/tls/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/tls/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"TLS and Certificates","learningResourceType":"Chapter","teaches":["TLS and certificates","symmetric and asymmetric encryption","hashes and signatures"],"url":"https://sanoy24.github.io/system-design-academy-site/tls/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="tls"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.5</span> TLS and Certificates</h1><p class="ch-meta"><span>Builds on <a href="../http/">HTTP: The Request Lifecycle</a></span></p></header>
+<div class="prose"><p>You sit in a café, join the free Wi-Fi and log in to your bank. Every byte you send passes through the café&#39;s router, then through equipment owned by companies you have never heard of. Any of them could keep a copy. Any of them could change a byte. One of them could answer in your bank&#39;s place.</p>
+<p>Yet banking from a café is normally fine. In one round trip, two computers that have never met agree on a secret while others listen to every word, and your browser becomes satisfied that the other end really is the bank.</p>
+<p>The protocol that does this is <strong>TLS</strong>, Transport Layer Security. It is the &quot;S&quot; in HTTPS, and it also protects database connections, email and most traffic between services. It is also one of the more common causes of sudden, total outages, because a certificate has a date after which it stops working.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what symmetric encryption, asymmetric cryptography, hashes, MACs and signatures each do, and which problem each solves.</li>
+<li>Follow the TLS 1.3 handshake and say what every step is for.</li>
+<li>Explain what a certificate proves, how a chain of trust works, and what a client checks.</li>
+<li>Explain forward secrecy, session resumption, and why 0-RTT data can be replayed.</li>
+<li>Diagnose the common certificate errors, and plan renewal so that nothing expires.</li>
+</ul>
+<p>You need <a href="../http/">HTTP</a> and, from <a href="../tcp-udp/">TCP and UDP</a>, the idea of a handshake and a round trip. No mathematics beyond remainders after division.</p>
+<h2 id="three-separate-problems">Three separate problems</h2>
+<p>Suppose you must exchange letters with someone through a postman you do not trust. You want three things, and they are different:</p>
+<ol>
+<li><strong>Confidentiality.</strong> The postman cannot read the letter.</li>
+<li><strong>Integrity.</strong> If the postman changes a word, the recipient notices.</li>
+<li><strong>Authentication.</strong> The recipient is sure who wrote it, and you are sure who you are writing to.</li>
+</ol>
+<p>It is easy to get one and believe you have all three. A locked box keeps a letter private, but if the postman sent you the box and kept a key, you have locked your secret up for the postman. An encrypted conversation with an impostor is perfectly private and completely useless. <strong>Without authentication, encryption protects nothing</strong>, because someone in the middle can hold one private conversation with you and another with the server, and pass messages between them. This is called a <strong>man-in-the-middle</strong> attack.</p>
+<p>TLS solves all three. It does it by combining a few small tools.</p>
+<h2 id="the-tools">The tools</h2>
+<p>The rule for all of them: the method is public and studied by many people, and only the <strong>keys</strong> are secret. A key is a long random number.</p>
+<h3 id="symmetric-encryption">Symmetric encryption</h3>
+<p><strong>Symmetric encryption</strong> uses the same key to scramble (encrypt) and unscramble (decrypt). It is like a box with one key that both of you hold. AES and ChaCha20 are the usual methods. They are very fast, often helped by instructions built into the processor.</p>
+<p>Its problem is obvious: how do the two sides get the same key, when everything they send can be read?</p>
+<h3 id="asymmetric-encryption">Asymmetric encryption</h3>
+<p><strong>Asymmetric</strong> (or public-key) cryptography uses a <strong>pair</strong> of keys that belong together: a <strong>public key</strong>, which you may give to anyone, and a <strong>private key</strong>, which never leaves you. What one does, only the other can undo or check.</p>
+<p>In <strong>asymmetric encryption</strong>, anyone can encrypt with your public key and only you can decrypt. It is like handing out open padlocks: anyone can snap one shut on a box, and only you have the key that opens it.</p>
+<p>It is far slower than symmetric encryption and handles only small amounts, so no protocol encrypts your video stream this way. Public-key methods are used briefly at the start, to set up symmetric keys and to prove identity. TLS 1.3, as it happens, uses public keys for two jobs that are not &quot;encrypt this message&quot;: key exchange and signatures.</p>
+<h3 id="key-exchange">Key exchange</h3>
+<p>A <strong>key exchange</strong> lets two parties arrive at the same secret by sending each other only public values. The classic method is <strong>Diffie-Hellman</strong>. A common picture is mixing paint:</p>
+<ol>
+<li>You both agree, in the open, on a starting colour.</li>
+<li>Each of you privately picks a secret colour, mixes it into the start, and sends the mixture.</li>
+<li>Each adds their own secret colour to the mixture received.</li>
+</ol>
+<p>You both end with the same three colours mixed. A watcher saw the two mixtures, but cannot unmix them. In the real method the &quot;mixing&quot; is arithmetic that is easy to do and, as far as anyone knows, practically impossible to undo at the sizes used. You will run a toy version below.</p>
+<p>A key exchange on its own gives confidentiality against a listener, and nothing against an impostor: you have a shared secret with <em>someone</em>.</p>
+<h3 id="hash">Hash</h3>
+<p>A <strong>hash function</strong> turns any amount of data into a short, fixed-size fingerprint, such as 32 bytes for SHA-256. The same input always gives the same output, a changed input gives an unrecognisably different one, and you cannot practically work backwards or find two inputs with the same output.</p>
+<p>A hash needs no key, so it proves nothing about <em>who</em>. Anyone who changes a message can compute the new hash.</p>
+<h3 id="mac-and-authenticated-encryption">MAC and authenticated encryption</h3>
+<p>A <strong>message authentication code</strong> (MAC) is a fingerprint computed from the data <strong>and a shared key</strong>. Only someone with the key can make a correct one, so it shows that the message came from a key holder and was not altered. HMAC builds one from a hash function.</p>
+<p>Encryption alone does not stop an attacker from flipping bits in the scrambled data. So modern protocols use <strong>authenticated encryption</strong> (the usual term is AEAD): one operation that encrypts and also produces a tag, and refuses to decrypt if anything was altered. AES-GCM and ChaCha20-Poly1305 are the common ones.</p>
+<h3 id="digital-signature">Digital signature</h3>
+<p>A <strong>digital signature</strong> is made with a private key and checked with the matching public key. Anyone can check it; only the holder of the private key could have made it.</p>
+<p>That is the difference from a MAC. With a MAC, whoever can check can also create, so it cannot show a third party who wrote something. A signature can, and that is what lets a stranger trust a statement.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Answers</th>
+<th>Used in TLS for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Symmetric encryption (one shared key)</td>
+<td>Can others read it?</td>
+<td>All your data</td>
+</tr>
+<tr>
+<td>Key exchange (fresh values on each side)</td>
+<td>How do we share a key?</td>
+<td>Agreeing the secret</td>
+</tr>
+<tr>
+<td>Hash (no key)</td>
+<td>Has it changed? Not <em>who</em></td>
+<td>Fingerprints of the handshake</td>
+</tr>
+<tr>
+<td>MAC or AEAD tag (shared key)</td>
+<td>Was it altered by someone without the key?</td>
+<td>Every encrypted record</td>
+</tr>
+<tr>
+<td>Signature (private signs, public checks)</td>
+<td>Who vouches for this?</td>
+<td>Proving identity</td>
+</tr>
+</tbody></table></div>
+<h2 id="certificates-whose-public-key-is-this">Certificates: whose public key is this?</h2>
+<p>A signature lets a server prove it holds a private key. But an impostor has private keys too. What the client needs is a trustworthy link between a <strong>name</strong> and a <strong>public key</strong>.</p>
+<p>A <strong>certificate</strong> is that link. It is a small file that says, in effect:</p>
+<blockquote>
+<p>This public key belongs to the holder of <code>example.com</code>. Valid from this date to that date. May be used to identify a server. Signed by <em>so-and-so</em>.</p>
+</blockquote>
+<p>It contains nothing secret. A server sends it to everyone who connects. The secret is the matching private key, which stays on the server.</p>
+<p>The signer is a <strong>certificate authority</strong> (CA): an organisation that checks that whoever asks for a certificate controls the name, then signs it. It is the same arrangement as a passport. A border officer has never met you, but trusts the government that issued the document and can check that it is genuine.</p>
+<h3 id="chain-of-trust">Chain of trust</h3>
+<p>Why trust the CA&#39;s signature? Because its key is also in a certificate, signed by another CA, and so on up to a <strong>root certificate</strong>, which signs itself. Your operating system or browser ships with a list of root certificates it has decided to trust, called the <strong>trust store</strong>.</p>
+<ol>
+<li>The server sends its own certificate (the <strong>leaf</strong>) and the <strong>intermediate</strong> certificates above it.</li>
+<li>The client checks that the leaf&#39;s signature was made by the intermediate&#39;s key, and the intermediate&#39;s by a root that the client already holds.</li>
+<li>Trust flows downwards from something you had before the connection began.</li>
+</ol>
+<p>The root&#39;s private key is precious: whoever holds it can create a certificate for any name. So it is kept offline and used rarely, to sign intermediates. The intermediates do the daily work, and if one is compromised it can be withdrawn without replacing the root in billions of devices.</p>
+<p>Here is a real chain, as printed by <code>openssl s_client -connect example.com:443 -servername example.com</code> in December 2026, shortened to names (<code>s:</code> is the subject, <code>i:</code> the issuer):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> 0 s:CN=example.com
+   i:CN=Cloudflare TLS Issuing ECC CA 3
+ 1 s:CN=Cloudflare TLS Issuing ECC CA 3
+   i:CN=SSL.com TLS Transit ECC CA R2
+ 2 s:CN=SSL.com TLS Transit ECC CA R2
+   i:CN=SSL.com TLS ECC Root CA 2022
+ 3 s:CN=SSL.com TLS ECC Root CA 2022
+   i:CN=AAA Certificate Services</code></pre></figure>
+<p>Each line&#39;s issuer is the next line&#39;s subject. The last entry lets old devices that do not yet trust the newer root reach an older one. A newer device stops as soon as it meets a certificate it trusts.</p>
+<h3 id="what-the-client-checks">What the client checks</h3>
+<p>A valid signature is not enough. The client checks, and refuses the connection if any check fails:</p>
+<ul>
+<li><strong>The chain</strong> leads to a trusted root, and every certificate above the leaf is marked as allowed to act as a CA.</li>
+<li><strong>The dates</strong> of every certificate include now. This relies on the client&#39;s clock being roughly right.</li>
+<li><strong>The name</strong> you asked for appears in the certificate&#39;s <em>subject alternative names</em>. A certificate for <code>example.com</code> does not cover <code>api.example.com</code> unless it says so, either by listing it or with a wildcard such as <code>*.example.com</code>, which covers one level.</li>
+<li><strong>The purpose</strong>: this certificate may be used by a server.</li>
+<li><strong>Revocation</strong>, to a varying degree: whether the CA has withdrawn it early, for example after a key leak.</li>
+</ul>
+<p>Revocation is the weak point. Certificate lists are large, clients differ in how strictly they check, and a lookup that fails is often ignored so that the web does not break when a CA&#39;s service is down. The practical answer has been to make certificates <strong>short-lived</strong>, so that a stolen key stops being useful soon anyway.</p>
+<p>A certificate tells you that you have reached the holder of the name. It says nothing about whether that holder is trustworthy.</p>
+<h2 id="the-tls-1-3-handshake">The TLS 1.3 handshake</h2>
+<p>TLS 1.3 is the current version. The handshake has to agree on algorithms and keys, and authenticate the server, using as few round trips as possible. It uses one.</p>
+<p><strong>1. ClientHello.</strong> The client sends the versions and encryption methods it supports, a random number, and its half of a key exchange (the <strong>key share</strong>). It guesses which method the server will pick, so the exchange does not need an extra trip. (If it guesses wrong, the server asks it to try again, and that costs a round trip.) It also names the site it wants, in a field called <strong>SNI</strong> (server name indication), so that a server hosting many sites can choose the right certificate. It lists the application protocols it speaks, such as HTTP/2, in a field called <strong>ALPN</strong>.</p>
+<p><strong>2. ServerHello.</strong> The server chooses, and sends its own key share. Both sides can now compute the same shared secret, and derive symmetric keys from it. <strong>Everything after this message is encrypted.</strong></p>
+<p><strong>3. Certificate.</strong> The server sends its chain. Because it is already encrypted, a listener cannot see it.</p>
+<p><strong>4. CertificateVerify.</strong> The server signs a hash of <strong>the whole handshake so far</strong> with its private key. This is the step that proves identity. A certificate is public and could be copied by anyone; only the real owner can sign with its key. And because the signature covers this handshake, including both key shares, an impostor cannot replay an old one or swap in a key share of their own.</p>
+<p><strong>5. Finished.</strong> Each side sends a MAC over the handshake, made with the new keys. If anyone altered anything in flight, such as removing the stronger options from the ClientHello to force a weaker choice, the MACs do not match and the connection is dropped.</p>
+<p>The client verifies, sends its Finished, and can send its request immediately behind it. So the encrypted request leaves <strong>one round trip</strong> after the ClientHello.</p>
+<p>What did an observer learn? The IP addresses, the sizes and timing of messages, and what was in the ClientHello, including the server name in SNI. Not the certificate, not the URL path, not the headers, not the content. (An extension to hide the server name exists, but do not assume it is in use.)</p>
+<p>Two further points. In TLS 1.3 the server&#39;s long-term private key is used <strong>only to sign</strong>. It never encrypts your data or the shared secret. And the handshake above authenticates only the server. The server can also ask the client for a certificate, which is called <strong>mutual TLS</strong> (mTLS) and is used between services; users on the web usually prove who they are inside the connection instead.</p>
+<p>A newer key exchange, <code>X25519MLKEM768</code> (<a href="https://www.rfc-editor.org/rfc/rfc10024">RFC 10024</a>), combines Diffie-Hellman with a method designed to resist quantum computers, so that traffic recorded today stays protected even if one of the two is broken later. It changes the size of the key shares, not the shape of the handshake.</p>
+<h2 id="forward-secrecy">Forward secrecy</h2>
+<p>Imagine an attacker records your encrypted traffic for a year, and then steals the server&#39;s private key. Can they read the recordings?</p>
+<p>In an older style of TLS, the client encrypted the secret with the server&#39;s public key and sent it. Whoever later obtained the private key could decrypt that secret from the recording, and then everything else.</p>
+<p>TLS 1.3 removed that. The shared secret comes from a key exchange whose private values are <strong>created fresh for the connection and then thrown away</strong>. The long-term key only signs. Stealing it later reveals nothing about past traffic; it lets the thief <em>impersonate</em> the server from now on, until the certificate is revoked or expires. This property is <strong>forward secrecy</strong>.</p>
+<p>It limits damage; it does not remove it. Someone who is inside your server while the connections are open can read them, and plaintext in your logs is as readable as ever.</p>
+<h2 id="resumption-and-0-rtt">Resumption and 0-RTT</h2>
+<h3 id="session-resumption">Session resumption</h3>
+<p>After a handshake, a server may send the client a <strong>session ticket</strong>: a secret, usable later, that stands for &quot;we have already authenticated each other&quot;. TLS 1.3 lets a ticket live for at most seven days.</p>
+<p>On the next connection the client presents it, and the server can skip the certificate and signature. That saves computation and bytes. It usually still does a fresh key exchange, so forward secrecy is kept, and it still takes <strong>one round trip</strong>.</p>
+<p>A detail for server farms: the ticket must be readable by whichever server gets the next connection. If each server keeps its own ticket key, resumption mostly fails behind a load balancer. If they share one, that key becomes a sensitive secret that must be rotated.</p>
+<h3 id="0-rtt">0-RTT</h3>
+<p>With a ticket, the client can go further and send application data <strong>in the very first packet</strong>, encrypted with a key derived from the ticket. This is <strong>0-RTT</strong> or <em>early data</em>: the request arrives with no handshake delay at all (over TCP, the TCP handshake still costs its round trip; over QUIC, the request really is in the first flight).</p>
+<p>The price is serious. Early data is not tied to anything fresh from the server, so <strong>an attacker who copies that first packet can send it again</strong>, and the server may accept it as a new request. This is a <strong>replay</strong>. The attacker cannot read it, and does not need to. If it says &quot;pay 20&quot;, replaying it pays again. Early data also has no forward secrecy by default.</p>
+<p>So the rule is: <strong>only requests that are safe to repeat may go in early data.</strong> For HTTP, <a href="https://www.rfc-editor.org/rfc/rfc8470">RFC 8470</a> says clients must not send unsafe methods that way, and gives servers the status code <code>425 Too Early</code> to say &quot;send this again after the handshake&quot;. Recall that a method is <a href="../http/#methods-what-you-are-asking-for">safe</a> if it only reads, and remember that a <code>GET</code> which changes data breaks this rule silently. Servers can reduce replays, for example by allowing each ticket to be used once, but that is hard to do across many machines. Many sites leave 0-RTT off, or allow it only for static content.</p>
+<h2 id="certificate-lifetimes-expiry-and-renewal">Certificate lifetimes, expiry and renewal</h2>
+<p>Every certificate has an end date. One second after it, every client that checks refuses to connect. There is no gradual degradation: the service works, and then it does not.</p>
+<p>Public certificates keep getting shorter. The rules that public CAs must follow, the CA/Browser Forum&#39;s <a href="https://cabforum.org/working-groups/server/baseline-requirements/requirements/">Baseline Requirements</a>, set the maximum validity of a server certificate at:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Issued from</th>
+<th>Longest allowed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>15 March 2026</td>
+<td>200 days</td>
+</tr>
+<tr>
+<td>15 March 2027</td>
+<td>100 days</td>
+</tr>
+<tr>
+<td>15 March 2029</td>
+<td>47 days</td>
+</tr>
+</tbody></table></div>
+<p><a href="https://letsencrypt.org/2025/12/02/from-90-to-45">Let&#39;s Encrypt</a>, a free CA, issues 90-day certificates by default as of December 2026, and has announced 64 days from February 2027 and 45 days from February 2028.</p>
+<p>With lifetimes like these, renewing by hand is not a plan. The <strong>ACME</strong> protocol (<a href="https://www.rfc-editor.org/rfc/rfc8555">RFC 8555</a>) lets a program prove control of a name and fetch a certificate with no person involved. Proof is usually by serving a given file on the website over port 80, or by creating a given DNS record; the DNS way is the one that works for wildcard certificates.</p>
+<p>A renewal setup that holds up has four parts:</p>
+<ol>
+<li><strong>Renew early</strong>, with a good part of the lifetime left, so there is time to fix a failure. About two thirds of the way through is a common choice.</li>
+<li><strong>Load the new certificate into the running servers.</strong> A new file on disk changes nothing until the process reads it.</li>
+<li><strong>Monitor what the server actually serves</strong>, from outside, and alert on days left. Monitoring the renewal job alone misses a job that succeeds but never deploys.</li>
+<li><strong>Keep an inventory.</strong> The certificate that expires is usually the forgotten one: an internal service, a payment callback, a mail server, or a CA certificate of your own.</li>
+</ol>
+<h2 id="tls-termination-in-brief">TLS termination, in brief</h2>
+<p>Someone has to hold the private key and do the handshake. Often it is not your application but a proxy, <a href="../scalability/">load balancer</a> or CDN in front of it. The encrypted connection ends there, which is called <strong>TLS termination</strong>.</p>
+<ol>
+<li>The client&#39;s TLS connection ends at the proxy, which can now read the request and decide where it goes.</li>
+<li>From there to the application is a second connection. It may be encrypted again, or not.</li>
+</ol>
+<p>Termination puts certificates in one place and lets the proxy route on paths and headers. The cost is that the proxy sees everything, and that the second hop is unprotected unless you protect it. &quot;It is inside our network&quot; is a weak argument: networks are shared, and one compromised machine can listen. <a href="../proxies-load-balancers/">Reverse proxies and load balancers</a> covers the choices.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="the-tools-in-python-s-standard-library">The tools, in Python&#39;s standard library</h3>
+<p>Save as <code>primitives.py</code>. The last two parts use numbers small enough to follow, which also makes them trivially breakable. Never build your own cryptography for real use.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+import hmac
+import secrets
+
+# 1. A hash: a short fingerprint. Change a letter, all of it changes.
+for text in [b&quot;pay Amina 10&quot;, b&quot;pay Amina 90&quot;]:
+    print(text.decode(), &quot;-&gt;&quot;, hashlib.sha256(text).hexdigest()[:32])
+
+# 2. A MAC: a fingerprint that only holders of the key can make.
+key = secrets.token_bytes(32)
+message = b&quot;pay Amina 10&quot;
+tag = hmac.new(key, message, hashlib.sha256).digest()
+
+def accept(msg, t):
+    good = hmac.new(key, msg, hashlib.sha256).digest()
+    return hmac.compare_digest(good, t)
+
+print(&quot;untouched accepted:&quot;, accept(message, tag))
+print(&quot;altered accepted:  &quot;, accept(b&quot;pay Amina 90&quot;, tag))
+
+# 3. Key exchange (Diffie-Hellman) with toy numbers. NOT secure.
+p, g = 2087, 5                        # public: everyone may see these
+a = secrets.randbelow(p - 2) + 1      # client's secret, never sent
+b = secrets.randbelow(p - 2) + 1      # server's secret, never sent
+A = pow(g, a, p)                      # client sends this
+B = pow(g, b, p)                      # server sends this
+print(&quot;sent in the open:&quot;, A, &quot;and&quot;, B)
+print(&quot;client computes: &quot;, pow(B, a, p))
+print(&quot;server computes: &quot;, pow(A, b, p))
+
+# 4. A signature (textbook RSA) with toy numbers. NOT secure.
+n, e, d = 3233, 17, 2753              # (n, e) public, d private
+
+def digest(msg):
+    return int.from_bytes(hashlib.sha256(msg).digest()) % n
+
+signature = pow(digest(message), d, n)          # needs the private key
+print(&quot;signature:&quot;, signature)
+print(&quot;verifies: &quot;, pow(signature, e, n) == digest(message))
+forged = (signature + 1) % n
+print(&quot;forged:   &quot;, pow(forged, e, n) == digest(message))</code></pre></figure>
+<p>One run (the key exchange numbers change every time):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>pay Amina 10 -&gt; 9e6ee3777a8df9e63e62bc245c18f818
+pay Amina 90 -&gt; 98750d83326491c625ab582ca275ba79
+untouched accepted: True
+altered accepted:   False
+sent in the open: 591 and 1750
+client computes:  802
+server computes:  802
+signature: 2610
+verifies:  True
+forged:    False</code></pre></figure>
+<p><code>pow(g, a, p)</code> is &quot;g to the power a, keeping the remainder after dividing by p&quot;. Both sides reach the same number because raising to <code>a</code> and then <code>b</code> gives the same result as <code>b</code> and then <code>a</code>. <code>compare_digest</code> compares two tags in a way whose timing does not reveal how many bytes matched.</p>
+<h3 id="your-own-certificate-authority">Your own certificate authority</h3>
+<p>Now build a real chain: a root, an intermediate and a server certificate. You need the <code>openssl</code> command. In Git Bash on Windows, first run <code>export MSYS_NO_PATHCONV=1</code>, or the <code>/CN=...</code> arguments are mistaken for file paths. Save as <code>make_certs.sh</code>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>set -e
+ec=&quot;-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes&quot;
+
+# The root signs itself. Clients will be told to trust it.
+openssl req -x509 $ec -days 3650 -subj &quot;/CN=Course Root&quot; \
+  -addext &quot;keyUsage=critical,keyCertSign,cRLSign&quot; \
+  -keyout root.key -out root.crt
+
+# The intermediate: a CA whose certificate the root signs.
+openssl req $ec -subj &quot;/CN=Course Intermediate&quot; \
+  -keyout int.key -out int.csr
+printf '%s\n' &quot;basicConstraints=critical,CA:TRUE,pathlen:0&quot; \
+  &quot;keyUsage=critical,keyCertSign,cRLSign&quot; &gt; int.ext
+openssl x509 -req -in int.csr -CA root.crt -CAkey root.key \
+  -CAcreateserial -days 365 -extfile int.ext -out int.crt
+
+# The server's certificate: name &quot;localhost&quot;, valid for 30 days.
+openssl req $ec -subj &quot;/CN=localhost&quot; \
+  -keyout server.key -out server.csr
+printf '%s\n' &quot;basicConstraints=critical,CA:FALSE&quot; \
+  &quot;keyUsage=critical,digitalSignature&quot; \
+  &quot;extendedKeyUsage=serverAuth&quot; \
+  &quot;subjectAltName=DNS:localhost&quot; &gt; server.ext
+openssl x509 -req -in server.csr -CA int.crt -CAkey int.key \
+  -CAcreateserial -days 30 -extfile server.ext -out server.crt
+
+# What a server should send: its certificate, then the intermediate.
+cat server.crt int.crt &gt; chain.crt</code></pre></figure>
+<p>A <strong>CSR</strong> (certificate signing request) is what you send to a CA: your public key and the name you want, signed to show you hold the private key. Run <code>sh make_certs.sh</code>. The <code>.key</code> files are private keys: delete them when you finish, and never trust this root on a real machine.</p>
+<p>Save the server as <code>tls_server.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import ssl
+import sys
+
+certfile = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;chain.crt&quot;
+
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(certfile, &quot;server.key&quot;)
+
+with socket.create_server((&quot;127.0.0.1&quot;, 9153)) as listener:
+    print(&quot;serving&quot;, certfile, flush=True)
+    while True:
+        raw, _ = listener.accept()
+        try:
+            with context.wrap_socket(raw, server_side=True) as conn:
+                conn.recv(100)
+                conn.sendall(b&quot;hello over TLS&quot;)
+        except OSError:                  # the client refused us
+            print(&quot;a handshake failed&quot;, flush=True)</code></pre></figure>
+<p>And the client as <code>tls_client.py</code>. It connects three times: correctly, asking for the wrong name, and without trusting our root.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import ssl
+import time
+
+ADDRESS = (&quot;127.0.0.1&quot;, 9153)
+
+def connect(label, name=&quot;localhost&quot;, trust=&quot;root.crt&quot;):
+    context = ssl.create_default_context(cafile=trust)
+    try:
+        with socket.create_connection(ADDRESS, timeout=5) as raw:
+            with context.wrap_socket(raw, server_hostname=name) as conn:
+                conn.sendall(b&quot;hi&quot;)
+                print(f&quot;{label}: OK, {conn.recv(100).decode()}&quot;)
+                show(conn)
+    except ssl.SSLCertVerificationError as error:
+        print(f&quot;{label}: REFUSED, {error.verify_message}&quot;)
+
+def show(conn):
+    cert = conn.getpeercert()
+    ends = ssl.cert_time_to_seconds(cert[&quot;notAfter&quot;])
+    print(&quot;   version:  &quot;, conn.version())
+    print(&quot;   cipher:   &quot;, conn.cipher()[0])
+    print(&quot;   issuer:   &quot;, cert[&quot;issuer&quot;][0][0][1])
+    print(&quot;   names:    &quot;, [v for k, v in cert[&quot;subjectAltName&quot;]])
+    print(f&quot;   days left: {(ends - time.time()) / 86400:.1f}&quot;)
+
+connect(&quot;right name, trusted root&quot;)
+connect(&quot;wrong name&quot;, name=&quot;shop.example&quot;)
+connect(&quot;root not trusted&quot;, trust=None)</code></pre></figure>
+<p><code>create_default_context</code> is the important line: it turns on certificate and name checking. Run <code>python tls_server.py</code> in one terminal and <code>python tls_client.py</code> in another:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>right name, trusted root: OK, hello over TLS
+   version:   TLSv1.3
+   cipher:    TLS_AES_256_GCM_SHA384
+   issuer:    Course Intermediate
+   names:     ['localhost']
+   days left: 30.0
+wrong name: REFUSED, Hostname mismatch, certificate is not valid for 'shop.example'.
+root not trusted: REFUSED, unable to get local issuer certificate</code></pre></figure>
+<p>The cipher name says what protects the data: AES-GCM with a 256-bit key, and SHA-384 as the hash.</p>
+<h3 id="see-it-expire">See it expire</h3>
+<p>You cannot wait 30 days, but <code>openssl verify</code> can be told what time it is. These two commands check the certificate now, and as if 31 days had passed:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>openssl verify -CAfile root.crt -untrusted int.crt server.crt
+openssl verify -CAfile root.crt -untrusted int.crt \
+  -attime $(($(date +%s) + 31*86400)) server.crt</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>server.crt: OK
+CN=localhost
+error 10 at 0 depth lookup: certificate has expired
+error server.crt: verification failed</code></pre></figure>
+<p>The same bytes, the same signatures, and the answer changes because the clock did. (<code>-untrusted</code> means &quot;here is an intermediate you may use, but do not trust it for its own sake&quot;.)</p>
+<h3 id="see-a-session-resumed">See a session resumed</h3>
+<p>Save as <code>resume.py</code>, keep the server running, and run it:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import ssl
+
+context = ssl.create_default_context(cafile=&quot;root.crt&quot;)
+
+def connect(session=None):
+    address = (&quot;127.0.0.1&quot;, 9153)
+    with socket.create_connection(address, timeout=5) as raw:
+        with context.wrap_socket(raw, server_hostname=&quot;localhost&quot;,
+                                 session=session) as conn:
+            conn.sendall(b&quot;hi&quot;)
+            conn.recv(100)       # the server's ticket arrives by now
+            print(&quot;resumed:&quot;, conn.session_reused)
+            return conn.session
+
+ticket = connect()
+connect(ticket)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>resumed: False
+resumed: True</code></pre></figure>
+<p>Python&#39;s <code>ssl</code> module can resume a session but does not send early data.</p>
+<h2 id="worked-example-it-works-in-the-browser-and-fails-from-the-server">Worked example: it works in the browser and fails from the server</h2>
+<p>A team installs a new certificate. The site loads in everyone&#39;s browser. An hour later, the partner whose server calls their API reports every call failing with <code>unable to get local issuer certificate</code>.</p>
+<p>Reason from the error. &quot;Local issuer&quot; means: the client holds a certificate and cannot find the certificate of whoever signed it. The possible causes are that the root is not trusted, or that a link in the chain is missing.</p>
+<p>The CA is a well-known one, so the root is probably trusted. That points to the intermediate. Check what the server sends, with <code>openssl s_client -connect host:443 -servername host</code>: if the chain shows only entry <code>0</code>, the server is sending the leaf alone.</p>
+<p>Why did browsers work? Some browsers can find a missing intermediate anyway, from a cache of ones seen before or by downloading it from an address written in the certificate. Many HTTP libraries do neither. So the mistake hides from the people most likely to test it.</p>
+<p>You can reproduce it with the programs above. Restart the server with <code>python tls_server.py server.crt</code>, which leaves out the intermediate, and run the client:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>right name, trusted root: REFUSED, unable to get local issuer certificate
+wrong name: REFUSED, unable to get local issuer certificate
+root not trusted: REFUSED, unable to get local issuer certificate</code></pre></figure>
+<p>Even the correct client now refuses. The fix is on the server: configure the <strong>full chain</strong> file. The fix that must <em>not</em> be applied is on the client: turning verification off (<code>verify=False</code> and its relatives). That removes authentication, and with it the protection against a man in the middle.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>One side</th>
+<th>The other side</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Terminate at the edge, or all the way to the application</td>
+<td>One place for certificates; the proxy can route on content</td>
+<td>Encrypted on every hop; more certificates to issue and renew</td>
+</tr>
+<tr>
+<td>0-RTT on or off</td>
+<td>A round trip saved for returning clients</td>
+<td>Replay risk, which your application must handle</td>
+</tr>
+<tr>
+<td>Short or long certificate lifetime</td>
+<td>A stolen key dies soon; renewal is exercised often</td>
+<td>Automation must work, and the CA must be reachable</td>
+</tr>
+<tr>
+<td>Wildcard or one certificate per name</td>
+<td>One to manage for every subdomain</td>
+<td>One stolen key impersonates them all</td>
+</tr>
+<tr>
+<td>Public CA or your own</td>
+<td>Trusted everywhere with no setup</td>
+<td>Your own CA can name internal services and demand client certificates, and you must guard its key and distribute its root</td>
+</tr>
+</tbody></table></div>
+<p><strong>What TLS costs.</strong> A round trip on each new connection, which <a href="../connections-timeouts/">connection reuse</a> spreads over many requests, and some processor time, mostly in the handshake&#39;s signature and key exchange. Encrypting the data itself is cheap on modern hardware. If TLS looks expensive in your system, check first whether you are opening a new connection for every request.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Short lifetimes are forcing automation.</strong> The timeline above is the industry deciding that certificates must be renewed by machines. Let&#39;s Encrypt&#39;s <a href="https://letsencrypt.org/2025/12/02/from-90-to-45">announcement</a> warns that renewal on a fixed 60-day interval will stop being safe once certificates last 45 days.</p>
+<p><strong>Revocation is changing too.</strong> The online protocol for asking a CA &quot;is this certificate revoked?&quot; (OCSP) told the CA which sites each visitor was looking at. Let&#39;s Encrypt <a href="https://letsencrypt.org/2025/08/06/ocsp-service-has-reached-end-of-life">switched its OCSP service off in 2025</a>, citing privacy and the cost of running it, and publishes revocation lists only.</p>
+<p>The protocol itself is specified in <a href="https://www.rfc-editor.org/rfc/rfc9846">RFC 9846</a>, which in 2026 replaced RFC 8446, the original description of TLS 1.3. Certificate checking is in <a href="https://www.rfc-editor.org/rfc/rfc5280">RFC 5280</a> and <a href="https://www.rfc-editor.org/rfc/rfc9525">RFC 9525</a>.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Turning verification off to make an error go away.</strong> The connection is still encrypted, to whoever answered.</p>
+<p><strong>Believing HTTPS hides which site you visit.</strong> The server name is normally visible at the start of the handshake, and the IP address always is.</p>
+<p><strong>Believing the padlock means the site is honest.</strong> It means the name and the channel are what they claim.</p>
+<p><strong>Committing private keys to a repository.</strong> Treat the key as a password for your name. If it leaks, replace the certificate and ask the CA to revoke the old one.</p>
+<p><strong>Renewing without reloading.</strong> The new file is on disk, the old certificate is still in memory, and it expires on schedule.</p>
+<p><strong>Hard-coding one certificate in a client</strong> (&quot;pinning&quot;) without a plan. When the server renews, the client breaks.</p>
+<p><strong>Forgetting clocks.</strong> A machine whose clock is far off sees valid certificates as expired or not yet valid.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-tool">1. Which tool?</h3>
+<p>For each need, name the tool: (a) check that a downloaded file matches the one published on a trusted page; (b) two of your own services, sharing a secret, want to detect altered messages; (c) a stranger must be able to check that a software release came from you; (d) encrypt a large file between two machines that already share a key.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) A <strong>hash</strong>. The trust comes from the page that publishes it: an attacker who can change both the file and the page defeats it.</li>
+<li>(b) A <strong>MAC</strong>, or authenticated encryption if the content should also be private.</li>
+<li>(c) A <strong>digital signature</strong>. A MAC would require giving the stranger your key, which would let them forge releases.</li>
+<li>(d) <strong>Symmetric</strong> authenticated encryption. Public-key encryption is far too slow for this and unnecessary.</li>
+</ul>
+</details><h3 id="2-what-can-the-attacker-do">2. What can the attacker do?</h3>
+<p>An attacker copies your server&#39;s certificate, but not its private key, and tricks a victim&#39;s traffic into reaching the attacker&#39;s machine. Where does the handshake fail?</p>
+<details><summary>Solution</summary><p>At <strong>CertificateVerify</strong>. The attacker can send the certificate, since it is public, but cannot produce a signature over this handshake without the private key. The client&#39;s check fails and it closes the connection before any request is sent.</p>
+</details><h3 id="3-move-the-point-of-trust">3. Move the point of trust</h3>
+<p>Using the files from this chapter, make the client trust <code>int.crt</code> and not <code>root.crt</code>, by calling <code>connect</code> with <code>trust=&quot;int.crt&quot;</code>. Predict the result, then try it.</p>
+<details><summary>Solution</summary><p>With Python 3.13 the connection <strong>succeeds</strong>. The client is willing to end the chain at any certificate you have told it to trust, even one that does not sign itself (the flag is <code>VERIFY_X509_PARTIAL_CHAIN</code>, on by default since 3.13). Older Python versions, and other libraries with other settings, insist on reaching a self-signed root and refuse.</p>
+<p>Two lessons. &quot;Trusted&quot; means whatever is in this client&#39;s trust store, nothing more. And two clients can disagree about the same server, so test with the clients your users actually have.</p>
+</details><h3 id="4-plan-the-renewals">4. Plan the renewals</h3>
+<p>You have 40 services with 90-day certificates renewed by a script 10 days before expiry. The lifetime is about to drop to 45 days. What do you change?</p>
+<details><summary>Solution</summary><p>&quot;10 days before expiry&quot; still works arithmetically, but it gives little time: a failure on a Friday before a holiday leaves days to notice and fix. Renew at about two thirds of the lifetime, day 30 of 45, which leaves 15 days, and retry daily. Better, let an ACME client that asks the CA when to renew decide.</p>
+<p>Then check the rest of the loop: that new certificates are loaded without a manual restart, that an external check alerts on days remaining for all 40, and that the inventory really has 40 and not 43. Spread the renewal times, so 40 services do not all ask the CA, or restart, at the same moment.</p>
+</details><h3 id="5-decide-about-0-rtt">5. Decide about 0-RTT</h3>
+<p>A news site with an API wants 0-RTT. Its API includes <code>GET /articles/7</code>, <code>GET /articles/7/like?add=1</code> and <code>POST /comments</code>. What do you allow?</p>
+<details><summary>Solution</summary><p><code>GET /articles/7</code> only reads: it can be allowed.</p>
+<p><code>POST /comments</code> must not be: a replay posts the comment again.</p>
+<p>The &quot;like&quot; request is the trap. It is a <code>GET</code>, so a rule of &quot;allow GET in early data&quot; would let replays add likes. The real fix is to make it a <code>POST</code>, because a <code>GET</code> that changes data is wrong anyway. Until then, exclude it, or have the server answer <code>425 Too Early</code>.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>TLS provides <strong>confidentiality, integrity and authentication</strong>. Encryption without authentication protects nothing.</li>
+<li><strong>Symmetric</strong> encryption carries the data. A <strong>key exchange</strong> creates the shared secret. <strong>Signatures</strong> prove identity. <strong>Hashes and MACs</strong> detect change.</li>
+<li>A <strong>certificate</strong> binds a name to a public key and is signed by a <strong>CA</strong>. Clients follow the <strong>chain</strong> to a root they already trust, and check dates and names.</li>
+<li>The TLS 1.3 handshake takes <strong>one round trip</strong>, and the server&#39;s signature over it is what proves who it is.</li>
+<li>Fresh key exchange per connection gives <strong>forward secrecy</strong>. <strong>Resumption</strong> saves work; <strong>0-RTT</strong> saves a round trip and allows <strong>replay</strong>.</li>
+<li>Certificates <strong>expire</strong>, sooner every year. Automate renewal, reload, and watch what is actually served.</li>
+</ul>
+<p>You now know the whole price of a new connection: a TCP handshake, then a TLS handshake, with certificates to verify, before one byte of your request moves. Paying that once and using the connection many times is the obvious move. It raises its own questions: how many connections to keep, what to do when they run out, and how long to wait when the other side says nothing. That is <a href="../connections-timeouts/">the next chapter</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can say which of confidentiality, integrity and authentication each cryptographic tool provides</li><li>I can explain why encryption alone does not protect against an impostor</li><li>I can draw the chain from a root to a server certificate and list what the client checks</li><li>I can walk through the TLS 1.3 handshake and say what an observer still sees</li><li>I can explain forward secrecy to someone who thinks a stolen key reveals everything</li><li>I can say which requests may be sent as early data, and why</li><li>I built the certificate chain and produced a name, trust and expiry error</li><li>I can describe a renewal setup that would not let a certificate expire unnoticed</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#three-separate-problems">Three separate problems</a></li><li><a href="#the-tools">The tools</a></li><li><a href="#certificates-whose-public-key-is-this">Certificates: whose public key is this?</a></li><li><a href="#the-tls-1-3-handshake">The TLS 1.3 handshake</a></li><li><a href="#forward-secrecy">Forward secrecy</a></li><li><a href="#resumption-and-0-rtt">Resumption and 0-RTT</a></li><li><a href="#certificate-lifetimes-expiry-and-renewal">Certificate lifetimes, expiry and renewal</a></li><li><a href="#tls-termination-in-brief">TLS termination, in brief</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-it-works-in-the-browser-and-fails-from-the-server">Worked example: it works in the browser and fails from the server</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

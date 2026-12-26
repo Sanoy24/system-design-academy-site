@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Is System Design? · System Design Academy</title>
+<meta name="description" content="What is system design, How software systems are structured, clients, servers and state. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="What Is System Design?">
+<meta property="og:description" content="What is system design, How software systems are structured, clients, servers and state. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/what-is-system-design/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/what-is-system-design/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"What Is System Design?","learningResourceType":"Chapter","teaches":["What is system design","How software systems are structured","clients, servers and state"],"url":"https://sanoy24.github.io/system-design-academy-site/what-is-system-design/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="what-is-system-design"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.1</span> What Is System Design?</h1></header>
+<div class="prose"><p>You press Like under a friend&#39;s photo, and the number goes from 41 to 42. Your friend, on another phone in another country, now sees 42 too.</p>
+<p>It looks like one small action on one screen. But your phone and your friend&#39;s phone have never spoken to each other. Something between them received your tap, changed a number, kept it safe, and told everyone who asked. What is that something? How many machines is it? Where exactly does the number 42 live? And what happens to it if someone trips over a power cable?</p>
+<p><strong>System design</strong> is the work of answering those questions on purpose, before the power cable does it for you.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>This chapter gives you the picture that every later chapter adds to: clients, servers, and the data they share. Every large system in this course, from a chat app to a payment service, grows out of it.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Say what system design is, and how it differs from writing the code.</li>
+<li>Follow one request from a client to a server and back, and say what each part does.</li>
+<li>Find the <strong>state</strong> in a system, and say what happens to it when a machine stops.</li>
+<li>Explain why adding a second server can break a program that was correct with one.</li>
+<li>Explain why a client that gets no answer cannot know whether its request worked.</li>
+<li>Choose where state should live, and defend the choice.</li>
+</ul>
+<p>You need no earlier chapter. You do need to be able to read a short program. The code here is Python, and I explain the parts that are not ordinary Python.</p>
+<h2 id="start-with-a-cafe">Start with a café</h2>
+<p>Imagine a small café with one person behind the counter. You ask for a coffee. The barista makes it and hands it over. You don&#39;t know how the machine works, and the barista doesn&#39;t know what you will do with the coffee. You only share an agreement: you ask in a certain way, and you get something back.</p>
+<p>Now suppose you have a loyalty card scheme: every tenth coffee is free. Where do you keep the count?</p>
+<ul>
+<li><strong>In the barista&#39;s head.</strong> This is instant and costs nothing. But when the barista goes home, the count goes too. And if a second barista starts work, each of them remembers different coffees.</li>
+<li><strong>In a notebook under the counter.</strong> Slower, because someone has to look you up and write in it. But any barista can use it, and it is still there tomorrow.</li>
+<li><strong>On a card in your pocket.</strong> The café keeps nothing. But you can lose the card, and nothing stops you from adding a few stamps at home.</li>
+</ul>
+<p>Nobody would call this computer science, yet it is a real design decision with real consequences. The coffee is the same in all three cafés. What differs is where the memory lives, and therefore what can go wrong.</p>
+<p>Keep the three options in mind. We will meet each of them again as software.</p>
+<p>The comparison has one weak point: baristas can see each other and talk. Two computers cannot. Everything one machine knows about another arrives in a message, and messages can be late or lost.</p>
+<h2 id="the-three-parts-clients-servers-and-state">The three parts: clients, servers and state</h2>
+<h3 id="client-and-server">Client and server</h3>
+<p>A <strong>client</strong> is a program that asks for something. A <strong>server</strong> is a program that waits to be asked, does some work, and answers. The question is a <strong>request</strong> and the answer is a <strong>response</strong>.</p>
+<p>These are roles, not kinds of machine. The app on your phone is a client. When it asks a server for a photo, and that server asks a database for the photo&#39;s details, then for that second question the server is the client. The word &quot;server&quot; is also used for the machine that runs the program. When the difference matters, I will say which one I mean.</p>
+<p>Why split the work at all? Why not let each phone do everything itself?</p>
+<ul>
+<li><strong>Sharing.</strong> Your friend must see your like. Two phones that are rarely on, and rarely reachable, are a poor place to keep a number that thousands of people need. A machine that is always on, at a known address, is a better one.</li>
+<li><strong>Trust.</strong> A program on someone&#39;s phone is under that person&#39;s control. They can change it. A rule such as &quot;one like per person&quot; has to be checked somewhere the user cannot edit.</li>
+<li><strong>Change.</strong> A company can fix its own servers in minutes. It cannot make a million people update an app today.</li>
+</ul>
+<p>The split has a price. Every question now has to travel, which takes time, and the journey can fail. Much of this course is about paying that price well.</p>
+<h3 id="state">State</h3>
+<p><strong>State</strong> is everything a system has to remember from one request to the next. The like count is state. So are your account, the items in your basket, and whether you are logged in.</p>
+<p>A calculation such as &quot;convert 5 miles to kilometres&quot; needs no state: the request contains everything, and the same question always gets the same answer. &quot;What is the like count?&quot; is different. The answer depends on what happened before.</p>
+<p>That makes state the hard part of a system. If a program that keeps no state stops, you start another copy, and nobody can tell the difference. If a program that holds the only copy of something stops, that something is gone.</p>
+<p>Where can a server keep state? Broadly, in two places:</p>
+<ul>
+<li><strong>Memory</strong> (RAM) is fast, and private to one running program. When the program stops, its memory is wiped.</li>
+<li><strong>Disk</strong> is slower, but what is written there stays when the program stops or the power goes off.</li>
+</ul>
+<p>A <strong>database</strong> is a program whose whole job is to look after state: it saves data to disk, finds it again quickly, and keeps it correct when many requests arrive at once. State that survives a restart is called <strong>durable</strong>.</p>
+<h2 id="how-a-software-system-is-structured">How a software system is structured</h2>
+<p>Put these parts together and you have the shape of most web systems:</p>
+<ol>
+<li>The client sends a request: &quot;add a like to photo 7&quot;.</li>
+<li>The application server checks that the request makes sense and is allowed. It does not keep the count, so it sends a <strong>query</strong>, which is a request to a database.</li>
+<li>The database changes the number, saves it, and returns the new value.</li>
+<li>The server turns that value into a response, and the client draws it on the screen.</li>
+</ol>
+<p>Notice what is missing: there is no arrow from the client to the database. If phones could talk to the database directly, every phone would need its password, and anyone who took their app apart could set the count to a million. The server in the middle is where the rules are enforced.</p>
+<h3 id="three-jobs-three-layers">Three jobs, three layers</h3>
+<p>The parts line up with three jobs that nearly every system has:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Its job</th>
+<th>In the like button</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Presentation</td>
+<td>Show things, and accept input</td>
+<td>The heart icon and the number</td>
+</tr>
+<tr>
+<td>Logic</td>
+<td>Decide what is allowed and what happens</td>
+<td>&quot;One like per person&quot;</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Remember, and find again</td>
+<td>The stored count</td>
+</tr>
+</tbody></table></div>
+<p>Keeping the jobs apart limits how far a change spreads. You can redraw the heart without touching the database. You can add a rule once, on the server, and every client follows it.</p>
+<p>Layers describe how the <em>code</em> is divided. They do not have to be separate machines. All three can run on one laptop, and while you are developing they usually do. Deciding which parts deserve a machine of their own is a separate question, and &quot;not yet&quot; is often a good answer.</p>
+<h3 id="boxes-arrows-and-promises">Boxes, arrows and promises</h3>
+<p>You can describe any system, of any size, by asking three things:</p>
+<ul>
+<li><strong>What are the parts, and what is each one responsible for?</strong> If you cannot say a part&#39;s job in one sentence, it probably has too many.</li>
+<li><strong>How do they talk?</strong> Which part asks, which answers, and what does a request look like? That agreement is called an <strong>interface</strong>. As long as it holds, either side can be rewritten without the other noticing.</li>
+<li><strong>What does each part promise, and what happens when it breaks the promise?</strong> The database promises that a saved number stays saved. The network, as you are about to see, promises very little.</li>
+</ul>
+<p>So here is a fuller definition. <strong>System design is choosing the parts of a system, their responsibilities, and the ways they communicate, so that the whole does what people need, under the load and the failures it will really meet, at a cost you can accept.</strong></p>
+<p>Code decides whether one part is correct. Design decides whether correct parts are still correct <em>together</em>. Next you will see a program with no bugs in it give wrong answers.</p>
+<h2 id="watch-it-work">Watch it work</h2>
+<p>The simulation below has two clients, a server and a like count. The times it reports are examples: 40 ms (milliseconds, thousandths of a second) for each trip between client and server, 5 ms of work in the server, and a few more for the database. The movement on screen is slowed down so you can follow it, and it is not to scale.</p>
+<p>Try these in order. Before each one, say what you expect.</p>
+<ol>
+<li>With the count in <strong>Server memory</strong> and <strong>1</strong> server, press Like on both clients. Both see a correct count.</li>
+<li>Turn the server off, then on again, and refresh a client.</li>
+<li>Choose <strong>2</strong> servers. Press Like a few times on each client, and refresh.</li>
+<li>Choose <strong>Database</strong> and repeat steps 2 and 3.</li>
+</ol>
+<p><viz-client-server></viz-client-server></p>
+<p>Here is what you should have seen.</p>
+<p><strong>In step 2 the count went back to 0.</strong> The program did nothing wrong. It added one each time it was asked. The only copy of the result was in memory, and memory does not outlive the program.</p>
+<p><strong>In step 3 the two servers disagreed.</strong> Requests are shared out between them, and each counts only the likes that reached it. Refresh twice and you can get two different answers. Again, no line of code is wrong. The code quietly assumed &quot;there is only one of me&quot;, and we broke that assumption from the outside.</p>
+<p><strong>In step 4 both problems went away,</strong> because the servers stopped being the place where the count lives. They ask for it every time. Any server can answer any request, and a server that restarts has nothing to recover.</p>
+<h3 id="what-did-that-cost">What did that cost?</h3>
+<p>Follow the milliseconds. With the count in memory, one like takes:</p>
+<ul>
+<li>40 ms for the request to arrive</li>
+<li>5 ms for the server to do its work</li>
+<li>40 ms for the response to return</li>
+</ul>
+<p>That is <strong>85 ms</strong>. With a database, the server&#39;s 5 ms is followed by 1 ms to reach the database, 4 ms to save the number, and 1 ms to come back: 40 + 5 + 1 + 4 + 1 + 40 = <strong>91 ms</strong>.</p>
+<p>So 6 ms more buys a count that survives restarts and is the same on every server. A person will not notice 6 ms. In this example 80 of the 91 ms are spent travelling between client and server, so if you wanted a faster like button, making the database faster would be the wrong place to start. Working out where the time goes, <em>before</em> choosing what to improve, is a habit worth forming now.</p>
+<h2 id="stateless-servers">Stateless servers</h2>
+<p>A server that keeps nothing between requests that a later request depends on is called <strong>stateless</strong>. The system still has state, of course. It has been moved somewhere built to look after it.</p>
+<p>The phone&#39;s request happens to reach Server 1, and the laptop&#39;s reaches Server 2. It makes no difference, because both ask the same database. That gives you three useful abilities:</p>
+<ul>
+<li><strong>Add servers</strong> when there is too much work for one. A new server is useful at once, because there is nothing to copy to it first.</li>
+<li><strong>Lose a server</strong> without losing data. Requests go to the others.</li>
+<li><strong>Replace servers</strong> one at a time, so you can release new code while the system keeps running.</li>
+</ul>
+<p>The database here is the <strong>source of truth</strong>: the one copy that settles any argument. Other copies may exist. The number on your phone&#39;s screen is one, and it may be out of date a second later. That is fine, as long as everyone knows which copy wins.</p>
+<h3 id="what-this-does-not-solve">What this does not solve</h3>
+<p>Look at the diagram again and imagine turning off the database. Both servers are healthy, and neither can answer. We did not remove the weak point. We moved it to one place, and gave that place all the responsibility. The same goes for load: every request still reaches the database, so adding servers helps only until the database is the busy part.</p>
+<p>This is a fair trade, because one part that needs special care is better than many. But it is a trade. Protecting the database is the subject of a good part of this course.</p>
+<h3 id="where-to-keep-state-the-choices">Where to keep state: the choices</h3>
+<p>These are the three cafés again.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>State lives in</th>
+<th>Good</th>
+<th>Bad</th>
+<th>Reasonable for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Server memory (the barista&#39;s head)</td>
+<td>Fastest, and nothing extra to run</td>
+<td>Lost on restart, different on each server</td>
+<td>Things you can afford to lose or can work out again</td>
+</tr>
+<tr>
+<td>A database (the notebook)</td>
+<td>Survives restarts, shared by every server</td>
+<td>An extra trip, and one more system to run, back up and pay for</td>
+<td>Anything people would miss: accounts, orders, messages</td>
+</tr>
+<tr>
+<td>The client (the card in your pocket)</td>
+<td>The server stores nothing</td>
+<td>The user can lose it or change it, and other devices do not have it</td>
+<td>A theme setting, or an unsent draft</td>
+</tr>
+</tbody></table></div>
+<p>There is a fourth idea you will hear about: keep state in server memory, but always send the same user to the same server. This is called <strong>sticky sessions</strong>. It hides the disagreement you saw in step 3, because each user always gets the same server&#39;s answer. It does not help when that server stops, and it does nothing for state shared between users, such as our count.</p>
+<p>None of these is always right. This course keeps your progress in your own browser, the pocket-card choice. It costs you nothing and needs no account, but your progress does not follow you to another device by itself. For this site that is acceptable. For a bank it would be absurd.</p>
+<h2 id="when-no-answer-comes">When no answer comes</h2>
+<p>Go back to the simulation, keep the count in the <strong>Database</strong> with <strong>1</strong> server, and try this:</p>
+<ol>
+<li>Press Reset, then Like on the phone, then Pause.</li>
+<li>Press Step until the log says the database has saved the count.</li>
+<li>Turn Server 1 off, then press Step until the phone gives up.</li>
+</ol>
+<p>The phone never got an answer. Now turn the server on and press Refresh on the phone. The like is there.</p>
+<p>The phone was told nothing, yet the like was counted. From where the phone stands, three very different stories look exactly the same:</p>
+<ul>
+<li>In story 1 the request never arrives, so nothing was counted.</li>
+<li>In story 2 the server is still working. The like may be counted a moment from now.</li>
+<li>In story 3 the like was counted, and only the good news went missing.</li>
+</ul>
+<p>In all three, the client sends a request and then hears silence. It cannot wait for ever, so it uses a <strong>timeout</strong>: a limit after which it stops waiting. A timeout tells you that you stopped waiting. It does <em>not</em> tell you that the work was not done.</p>
+<p>This matters as soon as you decide what to do next. If the client tries again, story 1 ends well, but in story 3 the like is counted twice. An extra like is harmless. An extra bank payment is not. The usual cure is to make repeating a request safe: for example, by storing <em>who</em> liked the photo instead of only adding one to a number, so that the second attempt changes nothing. Later chapters cover this properly. For now, remember the shape of the problem, because no amount of careful coding inside one program makes it go away.</p>
+<h2 id="build-it">Build it</h2>
+<p>You can see all of this on your own computer with two short programs and nothing to install except Python 3. Save this as <code>server.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+count = 0                                   # the state: one number in memory
+
+class Likes(BaseHTTPRequestHandler):
+    def do_GET(self):                       # GET means &quot;read&quot;
+        self.reply(count)
+
+    def do_POST(self):                      # POST means &quot;change something&quot;
+        global count
+        count += 1
+        self.reply(count)
+
+    def reply(self, number):
+        body = f&quot;{number} likes&quot;.encode()
+        self.send_response(200)             # 200 means &quot;it worked&quot;
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+port = int(sys.argv[1])
+print(f&quot;Listening on port {port}&quot;)
+HTTPServer((&quot;127.0.0.1&quot;, port), Likes).serve_forever()</code></pre></figure>
+<p>The parts that may be new:</p>
+<ul>
+<li><strong>HTTP</strong> is the format browsers and servers use for requests and responses. Python calls <code>do_GET</code> or <code>do_POST</code> depending on which kind of request arrives.</li>
+<li><code>reply</code> writes a response: a status number, the length of the body so the client knows when it has everything, and then the body itself.</li>
+<li><code>127.0.0.1</code> is an address that always means &quot;this same computer&quot;, so nothing leaves your machine.</li>
+<li>A <strong>port</strong> is a number that says which program on a computer a message is for. It lets us run two servers side by side.</li>
+<li><code>serve_forever</code> is what makes this a server: it waits for a request, handles it, and waits again.</li>
+</ul>
+<p>And this is <code>client.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sys
+import time
+from urllib.request import Request, urlopen
+
+port, action = sys.argv[1], sys.argv[2]
+method = &quot;POST&quot; if action == &quot;like&quot; else &quot;GET&quot;
+request = Request(f&quot;http://127.0.0.1:{port}/&quot;, method=method)
+
+start = time.perf_counter()
+try:
+    with urlopen(request, timeout=2) as response:
+        print(response.read().decode())
+except OSError as error:
+    print(&quot;No answer:&quot;, error)
+print(f&quot;{(time.perf_counter() - start) * 1000:.0f} ms&quot;)</code></pre></figure>
+<p>It sends one request, waits at most 2 seconds, and prints the answer and the time taken.</p>
+<p>Start two servers, each in its own terminal (use <code>python3</code> if your system has no <code>python</code>):</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python server.py 8001
+python server.py 8002</code></pre></figure>
+<p>In a third terminal, send some requests. The answers are shown as comments:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py 8001 like    # 1 likes
+python client.py 8001 like    # 2 likes
+python client.py 8002 like    # 1 likes
+python client.py 8001 read    # 2 likes</code></pre></figure>
+<p>Three likes were sent, and no server says 3. Now stop the first server with Ctrl+C, start it again, and read: <code>0 likes</code>. Those are steps 2 and 3 of the simulation, on a real system.</p>
+<h3 id="move-the-state-out">Move the state out</h3>
+<p>Copy <code>server.py</code> to <code>server_db.py</code>. Add <code>import sqlite3</code> at the top, and replace everything from <code>count = 0</code> down to the end of <code>do_POST</code> with this:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>db = sqlite3.connect(&quot;likes.db&quot;)            # the state: a file on disk
+db.execute(&quot;CREATE TABLE IF NOT EXISTS photo (likes INTEGER)&quot;)
+if db.execute(&quot;SELECT COUNT(*) FROM photo&quot;).fetchone()[0] == 0:
+    db.execute(&quot;INSERT INTO photo VALUES (0)&quot;)
+db.commit()
+
+def read_likes():
+    return db.execute(&quot;SELECT likes FROM photo&quot;).fetchone()[0]
+
+class Likes(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.reply(read_likes())
+
+    def do_POST(self):
+        db.execute(&quot;UPDATE photo SET likes = likes + 1&quot;)
+        number = read_likes()
+        db.commit()                         # now it is saved
+        self.reply(number)</code></pre></figure>
+<ul>
+<li><strong>SQLite</strong> is a small database that comes with Python and keeps its data in one file, here <code>likes.db</code>.</li>
+<li>The first lines create a table with a single row holding 0, unless an earlier run already did.</li>
+<li><code>UPDATE ... likes + 1</code> asks the <em>database</em> to do the adding. The server does not read the number, add one, and write it back. If it did, two servers could both read 41 and both write 42, and a like would be lost.</li>
+<li><code>commit</code> makes the change permanent. The server replies only after that. If it replied first and then lost power, it would have promised something it did not do.</li>
+</ul>
+<p>Start one copy on port 8003, then another on 8004, both from the same folder. Like through one and read from the other. They agree. Stop both, start one again, and the count is still there.</p>
+<h3 id="what-this-code-leaves-out">What this code leaves out</h3>
+<p>It is a demonstration, not something to put on the internet. Python&#39;s own documentation says <code>http.server</code> is not recommended for production. It handles one request at a time, does not check who is asking, and lets anyone like the same photo for ever. The shared SQLite file also works only because both servers are on one computer. Real servers run on different machines, so they use a database that is itself a server and answers over the network, as in the diagrams above.</p>
+<h2 id="worked-example-a-clinic-s-booking-page">Worked example: a clinic&#39;s booking page</h2>
+<p>A clinic asks you to design online booking. It expects 300 bookings a day. A colleague suggests ten servers, &quot;so it scales&quot;. Let&#39;s reason it out instead.</p>
+<p><strong>How much work is it?</strong> Suppose the busiest hour brings a third of the day&#39;s bookings: 100 in an hour, or one every 36 seconds. Suppose each one makes the server work for 50 ms. Then in each 36 seconds the server is busy for 0.05 seconds, about 0.14% of the time. People also browse free times before they book. Even if there are 50 of those requests for every booking, the server is busy about 7% of the time. One modest server is plenty. Ten would sit idle and cost ten times as much.</p>
+<p><strong>What must never be lost?</strong> The bookings. So they go in a database, saved to disk, with backups kept on another machine. A disk can fail too.</p>
+<p><strong>What must always be true?</strong> Two patients must not get the same slot. If two requests both ask &quot;is 10:00 free?&quot;, both hear &quot;yes&quot;, and both then book it, we have a problem. So checking and booking have to happen as one step, and the database is the place to do it, because every request passes through it.</p>
+<p><strong>What happens when the server stops?</strong> Online booking stops with it. Is that acceptable? This is a question for the clinic, not for you alone. If reception can take phone calls for an hour, one server and a tested way to restore it may be enough. If not, a second server is worth its price. Note the reason: it is there for failure, not for load. And it is easy to add only if the first server is stateless.</p>
+<p>The design is one stateless server, one database, and backups. It is small, and each part is there for a reason you can state.</p>
+<p><strong>Now change one fact.</strong> The same page is used for concert tickets, and 50,000 people press the button in the same minute. That is about 833 requests a second. At 50 ms each, about 42 seconds of work arrives <em>every second</em>. One server doing one thing at a time falls behind at once and never catches up. Now you need many servers, or much less work per request, and you have to ask whether the one database can keep up.</p>
+<p>The screens could be identical. The features are the same. The right design is completely different, because the design follows from the load, the failures and the rules, and not from the feature list.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Stack Overflow</strong> published its architecture in 2016. On one day in February it served about 209 million HTTP requests, an average of roughly 2,400 a second. The site ran on 11 web servers, with 4 database servers and a small number of machines for caching, search and other special jobs. The authors wrote that they had, by accident, run it on a single web server a few times, and that it worked, though they did not call it a good idea. So most of those servers were there for safety and comfort, not because the load required them. (<a href="https://nickcraver.com/blog/2016/02/17/stack-overflow-the-architecture-2016-edition/">Nick Craver&#39;s write-up</a>)</p>
+<p><strong>The Twelve-Factor App</strong>, a widely read guide to building web services, makes stateless servers one of its rules: data that must last belongs in a separate service, typically a database. It gives the reason you have now seen for yourself. A later request will probably reach a different process, and a restart will usually wipe local state. A <strong>process</strong> is one running copy of a program. (<a href="https://12factor.net/processes">Factor VI</a>)</p>
+<p>It is still a guideline, not a law. A multiplayer game server often keeps the match in memory, because asking a database many times a second would be too slow, and losing one match in a crash is bearable. A database is a stateful server by definition. The skill is to know which of your parts hold state, and to have chosen it.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Starting with the boxes.</strong> &quot;We need a queue, a cache and Kubernetes&quot; is a list of answers with no question. Start with what the system must do, how much of it, and what must not go wrong. Each part you add must earn its place, because each one is also something that can fail, and that someone has to run.</p>
+<p><strong>Hiding state by accident.</strong> Nobody writes &quot;I will keep state here&quot;. It arrives as a global variable, a file saved to the local disk, or an uploaded photo in a temporary folder. It works on your laptop and with one server, and breaks on the day you add the second. To find it, ask: <em>if this machine were replaced right now, what would we miss?</em></p>
+<p><strong>Treating &quot;no answer&quot; as &quot;it failed&quot;.</strong> It means &quot;I don&#39;t know&quot;. A client that forgets this charges people twice.</p>
+<p><strong>Trusting the client.</strong> Checks in the app are a kindness to honest users. The check that counts is on the server.</p>
+<p><strong>Believing that more servers is always faster.</strong> A second server helps if the servers were the busy part. It does nothing for travel time, and nothing for a slow database.</p>
+<h2 id="exercises">Exercises</h2>
+<p>Try each one before opening the solution. They get harder.</p>
+<h3 id="1-find-the-state">1. Find the state</h3>
+<p>A shop&#39;s website has: (a) the items in a customer&#39;s basket, (b) a function that adds tax to a price, (c) the number of umbrellas left in stock, and (d) the customer&#39;s choice of dark theme. Which are state? Where would you keep each one?</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) Basket: state.</strong> Usually the database, so it survives a restart and appears on the customer&#39;s other devices. Keeping it in the browser is a defensible choice for visitors who are not logged in, as long as you accept that it stays on that device.</li>
+<li><strong>(b) Tax function: not state.</strong> The same price in gives the same price out. The tax <em>rate</em> it uses is data that must be kept somewhere, which is easy to miss.</li>
+<li><strong>(c) Stock: state, in the database.</strong> It is shared by every customer, and two people must not buy the last umbrella. It can never live in the browser.</li>
+<li><strong>(d) Theme: state, but unimportant.</strong> The browser is fine. Losing it costs one click.</li>
+</ul>
+</details><h3 id="2-predict-the-count">2. Predict the count</h3>
+<p>Two servers each keep a like count in memory, both starting at 0. Requests take turns, starting with Server 1. Seven likes arrive. Then Server 2 restarts. Then two more likes arrive, and the turns simply carry on. What does each server say, and how many likes did people really send?</p>
+<details><summary>Solution</summary><p>Likes 1, 3, 5 and 7 go to Server 1, which says 4. Likes 2, 4 and 6 go to Server 2, which says 3. The restart sets Server 2 back to 0. Server 2 is next in turn, so like 8 makes it 1. Like 9 makes Server 1 say 5.</p>
+<p>Server 1 says <strong>5</strong>, Server 2 says <strong>1</strong>, and people sent <strong>9</strong>. Even adding them up gives only 6, because the three likes held by Server 2 are gone. Adding up the servers would fix the disagreement but not the loss.</p>
+</details><h3 id="3-lose-a-response">3. Lose a response</h3>
+<p>Copy the <em>memory</em> version, <code>server.py</code>, to <code>server_slow.py</code>. Make it count the like and then wait 3 seconds before it replies. The client gives up after 2 seconds. Predict what the client prints, and what a read a few seconds later prints. Then run it.</p>
+<details><summary>Solution</summary><p>Add <code>import time</code> at the top, and one line to <code>do_POST</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>def do_POST(self):
+    global count
+    count += 1
+    time.sleep(3)
+    self.reply(count)</code></pre></figure>
+<p>The client prints <code>No answer: timed out</code>. Wait a moment, then read: <code>1 likes</code>. The like was counted, though the client was told nothing. The server may also print a long error when it tries to answer a client that has already gone. That is story 3 from above.</p>
+<p>If the client had tried again after its timeout, the count would be 2 for one press of the button.</p>
+</details><h3 id="4-make-a-repeated-like-safe">4. Make a repeated like safe</h3>
+<p>Change <code>server_db.py</code> so that a like carries a user&#39;s name, and sending the same like twice counts once. You can take the name from the address: for a request to <code>http://127.0.0.1:8003/amina</code>, <code>self.path</code> is <code>&quot;/amina&quot;</code>.</p>
+<details><summary>Solution</summary><p>Store who liked the photo, and let the database refuse duplicates. <code>PRIMARY KEY</code> tells it that no two rows may have the same name.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>db = sqlite3.connect(&quot;likers.db&quot;)
+db.execute(&quot;CREATE TABLE IF NOT EXISTS liker (name TEXT PRIMARY KEY)&quot;)
+db.commit()
+
+def read_likes():
+    return db.execute(&quot;SELECT COUNT(*) FROM liker&quot;).fetchone()[0]
+
+class Likes(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.reply(read_likes())
+
+    def do_POST(self):
+        name = self.path.strip(&quot;/&quot;)
+        db.execute(&quot;INSERT OR IGNORE INTO liker VALUES (?)&quot;, (name,))
+        number = read_likes()
+        db.commit()
+        self.reply(number)</code></pre></figure>
+<p>In <code>client.py</code>, add the name to the end of the address, for example by reading <code>sys.argv[3]</code>. Now a client that hears nothing can simply try again: whichever of the three stories happened, the result is one like.</p>
+<p>Two costs remain. The database stores a row per like instead of one number, and counting rows takes longer as they grow. And the server believes whatever name it is given, so a real system would have to check who is asking.</p>
+</details><h3 id="5-design-a-waiting-list">5. Design a waiting list</h3>
+<p>A restaurant has one tablet at the door and wants a waiting list: add a party, show the list, remove a party. The owner says it must keep working when the internet connection drops, which happens weekly. Next year they may open a second door with a second tablet. Decide where the list lives now, and say what changes next year.</p>
+<details><summary>Solution</summary><p><strong>Now:</strong> keep the list on the tablet, saved to its own disk and not only in memory, so that restarting the app does not lose it. There is one client, so nobody else needs to see the state, and a server across the internet would add exactly the failure the owner complained about. The risk is a broken tablet. It loses one evening&#39;s list, which staff can rebuild by asking the people standing at the door.</p>
+<p><strong>Next year:</strong> two tablets must see one list, so the state has to be shared. A small server inside the restaurant, reached over the local network, gives both tablets one source of truth and still works without the internet. If each tablet kept its own list, they would disagree, just like the two servers in the simulation.</p>
+<p>A server on the internet would be reasonable if the owner also wanted guests to join from home. Then you would have to decide what the tablets do when the connection drops. If they keep accepting parties and combine the lists later, they can seat two parties at one table. That is a hard problem, and Part 5 returns to it.</p>
+<p>If your answer differs, check whether you can name what it gives up. That matters more than matching this one.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>client</strong> asks and a <strong>server</strong> answers. They are roles, and one program can play both.</li>
+<li><strong>State</strong> is what a system must remember between requests. It is the hard part, because losing it matters and copies of it can disagree.</li>
+<li>State in a server&#39;s memory is fast, private to that server, and gone when it stops. State in a database survives and is shared, for the price of an extra trip.</li>
+<li><strong>Stateless servers</strong> can be added, lost and replaced freely. The responsibility moves to the database, which now needs the protection.</li>
+<li>Silence is not failure. After a timeout the client does not know whether the work was done, so repeating a request should be made safe.</li>
+<li>A design follows from what must be true, how much load there is, and which failures you can accept. The smallest design that meets those needs is usually the best one to start with.</li>
+</ul>
+<p>You have now seen a server from the outside. The next chapter opens it up: what the machine is doing during those 5 ms, and why one server can sometimes handle thousands of clients and sometimes struggles with ten.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can explain system design to a developer who has never heard the term, using an example that is not a like button</li><li>I can draw the path of a request through a client, a server and a database, and say what each part does</li><li>I can look at a program and point to its state, including state kept there by accident</li><li>I can explain why two correct servers can give two different answers, and how to fix it</li><li>I can name three situations that all look like &quot;no answer&quot; to a client, and say why a retry can be dangerous</li><li>I can say what a stateless server makes easier, and what problem it leaves unsolved</li><li>I ran the example with two servers, and saw the counts disagree and then agree</li><li>I can argue for a small design with numbers, and say which change would make me grow it</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-cafe">Start with a café</a></li><li><a href="#the-three-parts-clients-servers-and-state">The three parts: clients, servers and state</a></li><li><a href="#how-a-software-system-is-structured">How a software system is structured</a></li><li><a href="#watch-it-work">Watch it work</a></li><li><a href="#stateless-servers">Stateless servers</a></li><li><a href="#when-no-answer-comes">When no answer comes</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-clinic-s-booking-page">Worked example: a clinic's booking page</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

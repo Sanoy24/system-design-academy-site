@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distributed Caching and Its Failure Modes · System Design Academy</title>
+<meta name="description" content="Distributed caching, Cache stampedes, Cache penetration, Bloom filters, request coalescing. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Distributed Caching and Its Failure Modes">
+<meta property="og:description" content="Distributed caching, Cache stampedes, Cache penetration, Bloom filters, request coalescing. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/distributed-caching/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/distributed-caching/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Distributed Caching and Its Failure Modes","learningResourceType":"Chapter","teaches":["Distributed caching","Cache stampedes","Cache penetration","Bloom filters","request coalescing"],"url":"https://sanoy24.github.io/system-design-academy-site/distributed-caching/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="distributed-caching"><article class="page"><header class="ch-head"><p class="ch-part">Part 4: Caching Systems</p><h1><span class="num">4.6</span> Distributed Caching and Its Failure Modes</h1><p class="ch-meta"><span>Builds on <a href="../invalidation-consistency/">Cache Invalidation and Consistency</a>, <a href="../consistent-hashing/">Consistent Hashing</a></span></p></header>
+<div class="prose"><p>At nine in the evening a television programme mentions a shop&#39;s kettle. Thousands of people open the same page. The page is cached, so this should be easy. At that moment the cached entry expires. Every one of those requests misses, and every one of them asks the database the same question. The database slows. Slow queries mean the entry is not refilled, so still more requests miss.</p>
+<p>Nothing was broken and the cache had a 99% hit ratio a second earlier. A cache does not only fail by going down. It can fail by being empty at the wrong moment, by being asked for things that do not exist, or by holding one key that everyone wants.</p>
+<p>This chapter is about caches shared by many machines, and about those failures.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Choose between an in-process cache and a shared remote one, and say how keys are spread over several cache servers.</li>
+<li>Work out what the database receives when a cache server is lost.</li>
+<li>Explain a <strong>stampede</strong> and stop it with single flight, locks, early refresh and stale values.</li>
+<li>Explain <strong>cache penetration</strong>, and use negative caching and <strong>Bloom filters</strong>, including their mathematics.</li>
+<li>Recognise avalanches, hot keys, big values and cold starts.</li>
+<li>Size a cache cluster.</li>
+</ul>
+<p>You need <a href="../invalidation-consistency/">invalidation and consistency</a> and <a href="../consistent-hashing/">consistent hashing</a>. A <strong>miss</strong> is a request the cache cannot answer, and the <strong>hit ratio</strong> is the share it can.</p>
+<h2 id="start-with-a-single-till">Start with a single till</h2>
+<p>A shop assistant keeps the most asked-about prices in their head. With ten assistants, each learns separately, and a price change must reach all ten. So the shop puts one board on the wall that all of them read. Now there is one thing to update, but each look means a walk across the floor, and if the board falls down, ten people run to the office at once.</p>
+<p>The comparison also shows the stampede. Wipe one line off the board at the busiest moment, and every assistant who needs it walks to the office for it, each unaware that nine others are doing the same.</p>
+<h2 id="one-cache-per-program-or-one-for-all">One cache per program, or one for all</h2>
+<p>An <strong>in-process cache</strong> lives in the memory of your program. A <strong>remote</strong> or <strong>shared cache</strong>, such as <a href="../redis/">Redis</a> or memcached, is a separate server that all copies of your program use over the network.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>In-process</th>
+<th>Shared</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read time</td>
+<td>Under a microsecond or so</td>
+<td>A network round trip</td>
+</tr>
+<tr>
+<td>With 20 app servers</td>
+<td>20 separate copies</td>
+<td>One copy</td>
+</tr>
+<tr>
+<td>After a restart of the app</td>
+<td>Empty</td>
+<td>Still full</td>
+</tr>
+<tr>
+<td>Invalidation</td>
+<td>Must reach every server</td>
+<td>One delete</td>
+</tr>
+</tbody></table></div>
+<p>The in-process cache&#39;s hit ratio also suffers as you add servers, because each sees only part of the traffic and must warm up alone. Many systems use both: a tiny in-process cache with a short TTL in front of the shared one, for the few hottest keys.</p>
+<p>A <strong>distributed cache</strong> is a shared cache spread over several servers, because the data or the traffic is too much for one.</p>
+<h2 id="spreading-keys-over-servers">Spreading keys over servers</h2>
+<p>Each key has one home. Something must decide which. There are three places to put that decision.</p>
+<ol>
+<li><strong>Client-side sharding.</strong> A library in your program hashes the key, usually with <a href="../consistent-hashing/">consistent hashing</a>, and connects to that node. There is no extra hop. Every program needs the same node list and the same method, in every language you use.</li>
+<li><strong>A proxy.</strong> Programs talk to a proxy that forwards to the right node. Clients stay simple and connections to the cache nodes are pooled, at the price of a hop and another thing to run. Facebook&#39;s <a href="https://github.com/facebook/mcrouter">mcrouter</a> does this for memcached, and <a href="https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/other_protocols/redis">Envoy can proxy Redis</a>.</li>
+<li><strong>A cluster.</strong> The servers divide the keys among themselves. <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis Cluster</a> splits keys into 16,384 <strong>hash slots</strong>, and a node asked for a key it does not own answers with a <code>MOVED</code> redirection. A cluster-aware client remembers the map.</li>
+</ol>
+<h3 id="replicas-and-losing-a-node">Replicas, and losing a node</h3>
+<p>A cache node can have a <strong>replica</strong>, a second server that copies it and can take over. Redis replication is asynchronous, so a failover <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">can lose recent writes</a>, which for a cache mostly means a few misses, or an old value where an invalidation was lost.</p>
+<p>Without a replica, a lost node takes its keys with it, and the database feels it. Example numbers: 200,000 reads per second, a 95% hit ratio, 4 nodes with keys spread evenly.</p>
+<ul>
+<li>Normally the database sees 200,000 × 0.05 = <strong>10,000</strong> queries per second.</li>
+<li>One node dies. A quarter of the reads, 50,000, now miss. The other three quarters miss as before: 150,000 × 0.05 = 7,500.</li>
+<li>The database sees <strong>57,500</strong>, almost six times normal.</li>
+</ul>
+<p>That lasts until the keys are loaded somewhere else. Consistent hashing keeps the other nodes&#39; keys in place, which is why only a quarter are affected. The options are replicas, spare nodes that temporarily take over for dead ones (Facebook calls theirs <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">Gutter</a>), and a limit on database fallbacks as in <a href="../caching-patterns/">caching patterns</a>.</p>
+<h2 id="stampedes">Stampedes</h2>
+<p>A <strong>cache stampede</strong>, also called a <strong>thundering herd</strong> or <strong>dog-pile</strong>, is many requests missing on the same key at once and all doing the same work to refill it.</p>
+<p>The size is easy to estimate. If a key is asked for 1,000 times a second and rebuilding it takes 200 ms, then 1,000 × 0.2 = <strong>200</strong> requests arrive before the first rebuild finishes. All 200 query the database. If that makes the query take 2 seconds, 2,000 pile up.</p>
+<p>It happens when a popular entry expires, is deleted by a write, or is lost with its node.</p>
+<h3 id="single-flight">Single flight</h3>
+<p><strong>Single flight</strong>, or <strong>request coalescing</strong>, lets one request do the work while the others wait for its result. Inside one program it is a small table: key to &quot;the load in progress&quot;. The Go project has a package for it, <a href="https://pkg.go.dev/golang.org/x/sync/singleflight"><code>singleflight</code></a>.</p>
+<p>With 20 app servers, each runs its own single flight, so up to 20 loads happen. That is often good enough: 20 queries, not 20,000.</p>
+<h3 id="a-lock-across-servers">A lock across servers</h3>
+<p>To get down to one, the programs need a shared lock, and the cache can hold it:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>SET lock:price:42 &lt;random token&gt; NX PX 2000</code></pre></figure>
+<p><code>NX</code> means set only if the key does not exist, and <code>PX 2000</code> makes it vanish after 2,000 ms. The winner loads. The others wait a little and read the cache again. To release, the winner deletes the lock <strong>only if it still holds its own token</strong>, with a script, as the <a href="https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/">Redis documentation</a> shows.</p>
+<p>Its limits:</p>
+<ul>
+<li>If the load takes longer than the expiry, the lock vanishes and a second loader starts.</li>
+<li>If the holder dies, everyone waits until the expiry.</li>
+<li>A failover to a replica can lose the lock, so two holders are possible.</li>
+</ul>
+<p>For a cache refill, the worst case of all three is an extra query or a delay, so this is acceptable. A lock that protects money needs more, a subject for <a href="../coordination-locks/">coordination and locks</a>. Waiting requests also need a deadline, and their polling is extra load on the cache.</p>
+<p>Facebook&#39;s memcached handles this in the server: with <a href="../invalidation-consistency/#leases">leases</a>, it hands out a refill token for a key <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">at most once every 10 seconds</a> by default, and tells the other readers to wait briefly. They reported that for a set of herd-prone keys, the peak database query rate fell from 17,000 to 1,300 per second.</p>
+<h3 id="serve-stale">Serve stale</h3>
+<p>Do the waiting requests need the <em>new</em> value? Often the old one will do for another second. Keep the entry longer than it is fresh: a <strong>soft TTL</strong> after which it should be refreshed, and a longer <strong>hard TTL</strong> after which it is gone. After the soft TTL, one request refreshes while everyone else gets the old value at once. No one queues.</p>
+<p>This only works if the data may be a little old, and after an invalidation that <em>deletes</em> the entry there is nothing stale left to serve.</p>
+<h3 id="refresh-before-it-expires">Refresh before it expires</h3>
+<p><a href="../caching-patterns/#two-more-write-around-and-refresh-ahead">Refresh-ahead</a> reloads popular entries early. <strong>Probabilistic early expiration</strong> does it without any coordination: each request that hits may decide to recompute, with a chance that rises as the expiry nears. The <strong>XFetch</strong> algorithm from <a href="https://cseweb.ucsd.edu/~avattani/papers/cache_stampede.pdf">Vattani, Chierichetti and Lowenstein</a> stores how long the value took to compute, <code>delta</code>, and recomputes when:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>now - delta * beta * ln(rand()) &gt;= expiry</code></pre></figure>
+<p><code>rand()</code> is a random number between 0 and 1, so <code>ln</code> of it is negative and the left side is a time somewhat <strong>after</strong> now. Each request pretends to be a little in the future. A slow value (large <code>delta</code>) is refreshed earlier. <code>beta</code> is 1 unless you want to lean earlier or later. You will measure it below.</p>
+<h2 id="jitter-and-avalanches">Jitter and avalanches</h2>
+<p>A <strong>cache avalanche</strong> is a large share of the cache disappearing at about the same time, so that the database receives the misses of thousands of keys together. The usual causes are entries written together with the same TTL, or a cache node restarting.</p>
+<p>For the first cause the cure is <strong>jitter</strong>: add a random amount to each TTL. You met it in <a href="../eviction/">expiration</a>. For the second it is replicas and limits on the fallback. A stampede is many requests for one key; an avalanche is many keys at once. They need different cures, and single flight does nothing for the second.</p>
+<h2 id="cache-penetration">Cache penetration</h2>
+<p><strong>Cache penetration</strong> is requests for things that <strong>do not exist</strong>. Nothing is found in the cache, the database finds nothing either, nothing is stored, and the next identical request goes through again. It happens with deleted items that are still linked, and with attackers who request random identifiers on purpose.</p>
+<p>First, validate. An identifier with the wrong shape should be refused before any lookup.</p>
+<h3 id="negative-caching">Negative caching</h3>
+<p>Store the fact that the thing is absent: a special &quot;not found&quot; value with a <strong>short</strong> TTL. <a href="../dns/">DNS</a> does the same. Two cautions: when the item is created, delete the negative entry, or it stays &quot;missing&quot;; and it only helps when the <strong>same</strong> missing key returns. An attacker who invents a new key each time gets no benefit, and fills your cache with useless entries that push out good ones.</p>
+<h2 id="bloom-filters">Bloom filters</h2>
+<p>What you want is a way to ask &quot;could this key exist?&quot; without storing all the keys. A <strong>Bloom filter</strong> answers either <strong>&quot;definitely not&quot;</strong> or <strong>&quot;possibly&quot;</strong>. It never says &quot;no&quot; for something that was added. It sometimes says &quot;possibly&quot; for something that was not: a <strong>false positive</strong>.</p>
+<h3 id="how-it-works">How it works</h3>
+<p>It is an array of <code>m</code> bits, all 0 at first, and <code>k</code> hash functions, each turning a key into a position in the array.</p>
+<ul>
+<li><strong>Add</strong> a key: set the bits at its <code>k</code> positions to 1.</li>
+<li><strong>Test</strong> a key: look at its <code>k</code> positions. If any is 0, the key was never added. If all are 1, it was <em>probably</em> added.</li>
+</ul>
+<p>Take <code>m</code> = 16 and <code>k</code> = 3. Adding <code>ann</code> sets bits 2, 7 and 11. Adding <code>ben</code> sets 4, 7 and 14. Now test <code>cat</code>, whose positions are 1, 7 and 14: bit 1 is 0, so <code>cat</code> is definitely absent. Test <code>dan</code>, at 2, 4 and 14: all are 1, set by <code>ann</code> and <code>ben</code>, so the filter says &quot;possibly&quot; about a key it never saw. (The positions are invented for the example.)</p>
+<h3 id="the-false-positive-rate">The false positive rate</h3>
+<p>After adding <code>n</code> keys, <code>k × n</code> positions have been set, with repeats. One particular bit is missed by one of them with probability <code>1 − 1/m</code>, so it is still 0 at the end with probability <code>(1 − 1/m)^(kn)</code>, close to <code>e^(−kn/m)</code>. A false positive needs all <code>k</code> tested bits to be 1:</p>
+<p><strong>p ≈ (1 − e^(−kn/m))^k</strong></p>
+<p>For given <code>m</code> and <code>n</code>, the best number of hash functions is <strong>k = (m/n) × ln 2</strong>. Too few and each test checks too little; too many and the array fills. Solving for the size needed for a target <code>p</code>:</p>
+<p><strong>m = −n × ln p / (ln 2)²</strong></p>
+<p>This treats the positions as independent, a close approximation. The derivation is in <a href="https://www.eecs.harvard.edu/~michaelm/postscripts/im2005b.pdf">Broder and Mitzenmacher&#39;s survey</a>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Target false positives</th>
+<th>Bits per key</th>
+<th>Hash functions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1%</td>
+<td>9.6</td>
+<td>7</td>
+</tr>
+<tr>
+<td>0.1%</td>
+<td>14.4</td>
+<td>10</td>
+</tr>
+<tr>
+<td>0.01%</td>
+<td>19.2</td>
+<td>14</td>
+</tr>
+</tbody></table></div>
+<p>These match the figures in the <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/">Redis documentation</a>. Note what is not in the table: the size of the keys. One million keys at 1% need about 9.59 million bits, about <strong>1.2 MB</strong>, whether the keys are 8 bytes or 800.</p>
+<h3 id="no-deletes-and-no-growing">No deletes, and no growing</h3>
+<p>You cannot remove a key by setting its bits to 0, because other keys share them, and they would then be reported absent. That would break the one promise the filter makes. The choices:</p>
+<ul>
+<li>Rebuild the filter from the database now and then.</li>
+<li>A <strong>counting Bloom filter</strong> keeps a small counter in place of each bit, at several times the memory.</li>
+<li>A <strong>cuckoo filter</strong>, a different structure, <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/cuckoo-filter/">supports deletion</a>.</li>
+</ul>
+<p>And a filter sized for <code>n</code> keys degrades fast beyond it, as the program below shows.</p>
+<p>For penetration: put every existing identifier in the filter, check it first, and add new identifiers when they are created, <strong>before</strong> anyone can ask for them. A forgotten add means a real item is reported as missing, which is far worse than a wasted query. A deleted item stays in the filter and only costs a query.</p>
+<p>The same idea is used inside <a href="../storage-engines/">LSM storage engines</a>, where a filter for each file lets a read skip files that cannot hold the key. Redis includes Bloom filters, with <code>BF.ADD</code> and <code>BF.EXISTS</code>.</p>
+<h2 id="hot-keys-and-big-values">Hot keys and big values</h2>
+<p>A <strong>hot key</strong> gets a large share of all requests. Sharding does not help: one key lives on one node, and adding nodes moves other keys away but not that one. Ways out:</p>
+<ul>
+<li><strong>Cache it in the application</strong> for a second or two. With single flight in each, 20 servers then ask the shared cache about 20 times a second or less, however much traffic arrives.</li>
+<li><strong>Keep several copies</strong> under different names, <code>price:42#1</code> to <code>price:42#8</code>, on different nodes. A read picks one at random. A write must delete all of them.</li>
+<li><strong>Read from replicas</strong>, accepting that they lag.</li>
+</ul>
+<p>To find hot keys, count at the client or use the server&#39;s tools. <code>redis-cli --hotkeys</code> <a href="https://redis.io/docs/latest/develop/tools/cli/">works only with an LFU eviction policy</a>, and Redis 8.6 added a <a href="https://redis.io/docs/latest/commands/hotkeys-start/"><code>HOTKEYS</code> command</a> for tracking them.</p>
+<p>A <strong>big value</strong> costs network time on every read and can delay other clients: Redis runs commands one at a time, so one large transfer or deletion holds up the rest. A 1 MB value read 1,000 times a second is 1 GB per second, which alone fills an 8 gigabit per second link. Split it into parts that are read separately, compress it, or keep only what is used. For deleting a large key, <a href="https://redis.io/docs/latest/commands/unlink/"><code>UNLINK</code></a> frees the memory in another thread. <code>redis-cli --bigkeys</code> and <code>--memkeys</code> find large ones.</p>
+<h2 id="cold-start-and-warming">Cold start and warming</h2>
+<p>A <strong>cold</strong> cache is empty or nearly so: after a restart, a new deployment, or a new region. A <strong>warm</strong> cache holds the working set, the keys in current use. Sending full traffic to a cold cache is the same as having no cache.</p>
+<ul>
+<li>Bring traffic over gradually.</li>
+<li><strong>Warm</strong> it first, by loading the keys you know are popular from yesterday&#39;s logs, at a limited rate, with jittered TTLs.</li>
+<li>Fill the new cache from a warm one. Facebook&#39;s <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">cold cluster warm-up</a> does this, and needs extra care so that it does not copy stale values.</li>
+<li>Persistence or replicas let a restarted node come back with its data, which may be old.</li>
+</ul>
+<h2 id="build-it">Build it</h2>
+<p><code>stampede.py</code> needs <code>resp.py</code> from <a href="../caching-patterns/#a-very-small-redis-client">caching patterns</a> and a Redis server. Skip this if it is still running:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --rm -d --name cache-redis -p 127.0.0.1:6379:6379 redis:8</code></pre></figure>
+<h3 id="four-ways-through-a-stampede">Four ways through a stampede</h3>
+<p>100 requests, standing for four app servers with 25 each, all miss on one key. The &quot;database&quot; takes 200 ms. Save as <code>stampede.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import threading
+import time
+import uuid
+from concurrent.futures import Future
+
+from resp import Redis
+
+KEY, FRESH, LOCK = &quot;st:price&quot;, &quot;st:fresh&quot;, &quot;st:lock&quot;
+REQUESTS, SERVERS = 100, 4
+RELEASE = &quot;&quot;&quot;
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+&quot;&quot;&quot;
+queries, guard = 0, threading.Lock()
+
+def load():                              # the slow database query
+    global queries
+    with guard:
+        queries += 1
+    time.sleep(0.2)
+    return b&quot;new&quot;
+
+class SingleFlight:
+    def __init__(self):
+        self.lock, self.calls = threading.Lock(), {}
+
+    def do(self, key, work):
+        with self.lock:
+            call = self.calls.get(key)
+            leader = call is None
+            if leader:
+                call = self.calls[key] = Future()
+        if leader:
+            try:
+                call.set_result(work())
+            except BaseException as error:
+                call.set_exception(error)
+            finally:
+                with self.lock:
+                    del self.calls[key]
+        return call.result()
+
+def fill(cache):
+    value = load()
+    cache(&quot;SET&quot;, KEY, value, &quot;EX&quot;, 60)
+    return value
+
+def locked_fill(cache):
+    token = uuid.uuid4().hex
+    deadline = time.monotonic() + 3
+    while time.monotonic() &lt; deadline:
+        value = cache(&quot;GET&quot;, KEY)
+        if value:
+            return value
+        if cache(&quot;SET&quot;, LOCK, token, &quot;NX&quot;, &quot;PX&quot;, 2000):
+            try:                      # look again: just filled?
+                return cache(&quot;GET&quot;, KEY) or fill(cache)
+            finally:
+                cache(&quot;EVAL&quot;, RELEASE, 1, LOCK, token)
+        time.sleep(0.02)
+    raise TimeoutError(&quot;gave up waiting&quot;)
+
+def stale_read(cache):
+    value = cache(&quot;GET&quot;, KEY)                     # old value
+    token = uuid.uuid4().hex
+    if not cache(&quot;SET&quot;, LOCK, token, &quot;NX&quot;, &quot;PX&quot;, 2000):
+        return value                              # someone is on it
+    try:
+        fresh = fill(cache)
+        cache(&quot;SET&quot;, FRESH, 1, &quot;EX&quot;, 30)
+        return fresh
+    finally:
+        cache(&quot;EVAL&quot;, RELEASE, 1, LOCK, token)
+
+def run(label, strategy):
+    global queries
+    queries = 0
+    admin = Redis(timeout=2)
+    admin(&quot;DEL&quot;, KEY, FRESH, LOCK)
+    if strategy == &quot;stale&quot;:
+        admin(&quot;SET&quot;, KEY, &quot;old&quot;, &quot;EX&quot;, 300)       # no FRESH: too old
+    flights = [SingleFlight() for _ in range(SERVERS)]
+    start = threading.Barrier(REQUESTS)
+    results = []
+
+    def request(number):
+        cache = Redis(timeout=2)
+        flight = flights[number % SERVERS]
+        value = cache(&quot;GET&quot;, KEY)
+        stale = strategy == &quot;stale&quot; and not cache(&quot;GET&quot;, FRESH)
+        start.wait()              # everyone has looked, together
+        began = time.perf_counter()
+        if stale:
+            value = stale_read(cache)
+        elif not value:
+            if strategy == &quot;none&quot;:
+                value = fill(cache)
+            elif strategy == &quot;single flight&quot;:
+                value = flight.do(KEY, lambda: fill(cache))
+            else:
+                value = flight.do(KEY, lambda: locked_fill(cache))
+        results.append((value, time.perf_counter() - began))
+        cache.close()
+
+    threads = [threading.Thread(target=request, args=(n,))
+               for n in range(REQUESTS)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    old = sum(value == b&quot;old&quot; for value, _ in results)
+    quick = sum(seconds &lt; 0.1 for _, seconds in results)
+    print(f&quot;{label:&lt;16}{queries:&gt;8}{old:&gt;6}{quick:&gt;8}&quot;)
+    admin(&quot;DEL&quot;, KEY, FRESH, LOCK)
+
+print(&quot;protection       queries   old  &lt;100ms&quot;)
+run(&quot;none&quot;, &quot;none&quot;)
+run(&quot;single flight&quot;, &quot;single flight&quot;)
+run(&quot;plus a lock&quot;, &quot;lock&quot;)
+run(&quot;serve stale&quot;, &quot;stale&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>protection       queries   old  &lt;100ms
+none                 100     0       0
+single flight          4     0       0
+plus a lock            1     0       0
+serve stale            1    99      99</code></pre></figure>
+<p><code>&lt;100ms</code> counts requests answered in under 100 ms. It depends on timing, so it may differ a little on a slow or busy machine, as may the query counts if a thread is held up for more than 200 ms.</p>
+<ul>
+<li><strong>No protection:</strong> 100 identical queries.</li>
+<li><strong>Single flight:</strong> one query for each &quot;server&quot;, four in all.</li>
+<li><strong>Lock as well:</strong> one. Note the second look at the cache after taking the lock: without it, a request that was slow to get the lock would load again.</li>
+<li>In the first three, <strong>every request waited</strong> for a load.</li>
+<li><strong>Serve stale:</strong> one query, and 99 requests answered at once with the old value.</li>
+</ul>
+<h3 id="early-expiration-simulated">Early expiration, simulated</h3>
+<p>A key is read once a millisecond, has a TTL of 10 seconds, and takes 200 ms to rebuild. This simulation uses a pretend clock. Save as <code>xfetch.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math
+import random
+
+DELTA, TTL, SECONDS = 200, 10_000, 1000        # milliseconds
+
+def simulate(beta):
+    rng = random.Random(1)
+    expiry, running = TTL, []          # running: finish times
+    rebuilds = missed = refreshes = 0
+    written, lead = 0, []              # written: last new round
+    for now in range(SECONDS * 1000):         # one request per ms
+        if running and running[0] == now:     # a rebuild finishes
+            running.pop(0)
+            if now - DELTA &gt;= written:        # first of its round
+                lead.append(expiry - now)
+                refreshes += 1
+                written = now
+            expiry = now + TTL
+        expired = now &gt;= expiry
+        missed += expired
+        early = (beta &gt; 0 and now - DELTA * beta *
+                 math.log(1 - rng.random()) &gt;= expiry)
+        if expired or early:
+            rebuilds += 1
+            running.append(now + DELTA)
+    return (rebuilds / refreshes, missed / refreshes,
+            sum(lead) / len(lead))
+
+print(&quot;beta   rebuilds   misses   fresh by (ms)&quot;)
+for beta in (0, 0.5, 1, 2):
+    rebuilds, misses, lead = simulate(beta)
+    print(f&quot;{beta:&lt;6}{rebuilds:&gt;9.1f}{misses:&gt;9.1f}{lead:&gt;14.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>beta   rebuilds   misses   fresh by (ms)
+0         200.0    200.0          -200
+0.5         7.9      0.0           319
+1           2.7      0.0           963
+2           1.6      0.0          2436</code></pre></figure>
+<p>Each row is an average for one refresh of the value. <code>misses</code> counts requests that found the value expired. <code>fresh by</code> is how long before the old expiry the new value was ready; negative means after it.</p>
+<ul>
+<li>With <code>beta = 0</code>, plain expiry: <strong>200</strong> requests miss and all 200 rebuild. That is the stampede.</li>
+<li>With <code>beta = 1</code>, a refresh costs under <strong>3</strong> rebuilds, no request finds the value missing, and it is ready about a second early.</li>
+<li>A larger <code>beta</code> means fewer duplicate rebuilds, paid for by refreshing earlier, so more often.</li>
+</ul>
+<p>No lock and no coordination were used. It needs steady traffic on the key: a key that is rarely read will simply expire before any request rolls an early refresh, and a rare key cannot stampede anyway.</p>
+<h3 id="a-bloom-filter-measured">A Bloom filter, measured</h3>
+<p>Standard library only. It derives the <code>k</code> positions from two halves of one hash, a method that <a href="https://www.eecs.harvard.edu/~michaelm/postscripts/rsa2008.pdf">Kirsch and Mitzenmacher</a> showed works as well as <code>k</code> separate hashes. Save as <code>bloom.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+import math
+
+class Bloom:
+    def __init__(self, capacity, rate):
+        self.m = math.ceil(-capacity * math.log(rate)
+                           / math.log(2) ** 2)
+        self.k = round(self.m / capacity * math.log(2))
+        self.bits = bytearray((self.m + 7) // 8)
+
+    def _places(self, key):
+        digest = hashlib.sha256(key.encode()).digest()
+        first = int.from_bytes(digest[:8], &quot;big&quot;)
+        step = int.from_bytes(digest[8:16], &quot;big&quot;) | 1
+        return [(first + i * step) % self.m for i in range(self.k)]
+
+    def add(self, key):
+        for place in self._places(key):
+            self.bits[place // 8] |= 1 &lt;&lt; (place % 8)
+
+    def __contains__(self, key):
+        return all(self.bits[p // 8] &amp; (1 &lt;&lt; (p % 8))
+                   for p in self._places(key))
+
+capacity, probes = 100_000, 100_000
+bloom = Bloom(capacity, 0.01)
+print(f&quot;bits {bloom.m}, hashes {bloom.k}, &quot;
+      f&quot;bytes {len(bloom.bits)}&quot;)
+print(&quot;keys added   predicted   measured   missed&quot;)
+added = 0
+for total in (50_000, 100_000, 200_000, 300_000):
+    for n in range(added, total):
+        bloom.add(f&quot;product:{n}&quot;)
+    added = total
+    predicted = (1 - math.exp(-bloom.k * total / bloom.m)) ** bloom.k
+    wrong = sum(f&quot;absent:{n}&quot; in bloom for n in range(probes))
+    missed = sum(f&quot;product:{n}&quot; not in bloom for n in range(total))
+    print(f&quot;{total:&gt;10}{predicted:&gt;12.4f}{wrong / probes:&gt;11.4f}&quot;
+          f&quot;{missed:&gt;9}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>bits 958506, hashes 7, bytes 119814
+keys added   predicted   measured   missed
+     50000      0.0003     0.0003        0
+    100000      0.0100     0.0097        0
+    200000      0.1575     0.1572        0
+    300000      0.4360     0.4369        0</code></pre></figure>
+<p>At the planned size the measured rate is 0.97%, very close to the formula. At three times the size it is 44%, and the filter is nearly useless. <strong>Missed is always 0:</strong> no added key is ever reported absent. And 100,000 identifiers take 120 KB.</p>
+<p>Against 100,000 requests for invented keys, a filter at its planned size lets through about 1,000, and needs no entry for any of them. A negative cache would let through all 100,000 and store 100,000 useless entries.</p>
+<h2 id="worked-example-sizing-a-cluster">Worked example: sizing a cluster</h2>
+<p>A shop has 20 million products. Measurements show that 2 million cover almost all reads (the <strong>working set</strong>). All figures here are examples; measure yours.</p>
+<p><strong>Memory.</strong> A value of 1,024 bytes, a key of 40, and perhaps 100 bytes of the server&#39;s own bookkeeping: 1,164 bytes. 2,000,000 × 1,164 ≈ <strong>2.33 GB</strong>. Never plan to fill a server completely. At 75% full: about <strong>3.1 GB</strong>.</p>
+<p><strong>Traffic.</strong> 200,000 reads per second × 1,024 bytes ≈ 205 MB per second, about 1.6 gigabits, before protocol overhead.</p>
+<p><strong>Nodes.</strong> Memory alone fits one small server. Commands per second and the effect of losing a node decide. Take <strong>4 primaries</strong> (50,000 reads a second and under 1 GB each) and <strong>4 replicas</strong>, 8 servers.</p>
+<p><strong>Failure.</strong> Without replicas, one lost node sends the database 57,500 queries per second, as computed above, against 10,000 normally. If the database can take 20,000, replicas are not optional. Still cap the fallback, for the day a primary and its replica go together.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Protection</th>
+<th>Against</th>
+<th>Price</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single flight</td>
+<td>Stampede, within one server</td>
+<td>Waiters share one failure</td>
+</tr>
+<tr>
+<td>Shared lock</td>
+<td>Stampede, across servers</td>
+<td>Waiting, polling, lock limits</td>
+</tr>
+<tr>
+<td>Serve stale</td>
+<td>Waiting during refresh</td>
+<td>Old data for a moment</td>
+</tr>
+<tr>
+<td>Early expiration</td>
+<td>The expiry cliff</td>
+<td>Some early and repeat rebuilds</td>
+</tr>
+<tr>
+<td>Jitter</td>
+<td>Avalanche</td>
+<td>Lifetimes less exact</td>
+</tr>
+<tr>
+<td>Negative cache</td>
+<td>Repeated absent keys</td>
+<td>Entries to invalidate</td>
+</tr>
+<tr>
+<td>Bloom filter</td>
+<td>Invented keys</td>
+<td>Upkeep, no deletes</td>
+</tr>
+</tbody></table></div>
+<p>Do not add all of them by default. A key read ten times a minute cannot stampede. Start with jitter, single flight and a limit on database fallbacks, which are cheap, and add the rest where measurement shows a need.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Facebook&#39;s memcache</strong> paper describes <a href="https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf">leases against herds, Gutter for failed servers, and warming a cold cluster</a>.</p>
+<p><strong>Redis</strong> provides Bloom and cuckoo filters, cluster hash slots, and <code>UNLINK</code> for large keys, documented at the links above.</p>
+<p><strong>The Go project</strong> publishes request coalescing as the <a href="https://pkg.go.dev/golang.org/x/sync/singleflight"><code>singleflight</code></a> package.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Believing a high hit ratio means safety.</strong> The 1% of misses can arrive all at once.</p>
+<p><strong>The same TTL for everything loaded together.</strong></p>
+<p><strong>A lock with no expiry</strong>, so that one crash blocks a key for ever. Or releasing it without checking that it is yours.</p>
+<p><strong>Not checking the cache again after taking the lock.</strong></p>
+<p><strong>Negative entries with long TTLs</strong>, so that a new item is &quot;not found&quot; for an hour.</p>
+<p><strong>Forgetting to add new keys to the Bloom filter</strong>, which hides real items.</p>
+<p><strong>Adding nodes to cure a hot key.</strong></p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-size-a-stampede">1. Size a stampede</h3>
+<p>A key is read 3,000 times a second, and rebuilding it takes 50 ms. There are 30 app servers. How many queries at expiry with no protection, with single flight, and with a lock as well?</p>
+<details><summary>Solution</summary><p>No protection: 3,000 × 0.05 = <strong>150</strong>. Single flight: at most <strong>30</strong>, one per server, and fewer if not all servers get a request in the window. With a shared lock: <strong>1</strong>. The 150 assumes the queries do not slow each other down; if they do, more requests arrive before the first finishes.</p>
+</details><h3 id="2-size-a-filter">2. Size a filter</h3>
+<p>You have 50 million user ids and want 0.1% false positives. How much memory, and how many hash functions?</p>
+<details><summary>Solution</summary><p>m = −50,000,000 × ln 0.001 / (ln 2)² ≈ 50,000,000 × 14.38 = <strong>718.9 million bits</strong>, about <strong>90 MB</strong>. k = 14.38 × ln 2 ≈ <strong>10</strong>.</p>
+</details><h3 id="3-break-the-lock">3. Break the lock</h3>
+<p>In <code>stampede.py</code>, make the lock expire after 50 ms (<code>&quot;PX&quot;, 50</code>). Predict the number of queries in the &quot;plus a lock&quot; row, then run it.</p>
+<details><summary>Solution</summary><p>The lock vanishes while the 200 ms load is still running, so another server takes it, finds the cache still empty and loads too. You will typically see 3 or 4 queries, close to single flight alone, since the waiting loader of each server gets its turn. A lock expiry must be longer than the slowest load you expect.</p>
+</details><h3 id="4-which-failure">4. Which failure</h3>
+<p>Name the failure and a cure: (a) every midnight the database spikes; (b) queries for user ids that were never issued; (c) one Redis node at 100% processor while the others idle; (d) after a deployment the database is overloaded for ten minutes.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) Avalanche: entries set together expire together, perhaps by a nightly job. Add jitter.</li>
+<li>(b) Penetration: validate the id, then a Bloom filter.</li>
+<li>(c) Hot key, or a very expensive command on a big value. Cache it in the app or split it.</li>
+<li>(d) Cold cache: warm it, or move traffic gradually. Check also whether a key version changed.</li>
+</ul>
+</details><h3 id="5-trace-xfetch">5. Trace XFetch</h3>
+<p>A value took 2 seconds to compute and expires in 3 seconds. With <code>beta = 1</code>, what is the chance that one request decides to recompute?</p>
+<details><summary>Solution</summary><p>It recomputes when <code>-2 × ln(r) &gt;= 3</code>, that is <code>ln(r) &lt;= -1.5</code>, that is <code>r &lt;= e^(−1.5)</code> ≈ <strong>0.22</strong>. At 10 seconds before expiry the chance is <code>e^(−5)</code> ≈ 0.7%.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A shared cache holds one copy for all servers. Keys are spread by the <strong>client</strong>, a <strong>proxy</strong> or a <strong>cluster</strong>. A lost node sends its share of reads to the database.</li>
+<li>A <strong>stampede</strong> is many misses on one key. <strong>Single flight</strong> limits it per server, a <strong>lock</strong> across servers, <strong>stale values</strong> remove the waiting, and <strong>early expiration</strong> refreshes before the cliff.</li>
+<li>An <strong>avalanche</strong> is many keys at once: use <strong>jitter</strong>, replicas and fallback limits.</li>
+<li><strong>Penetration</strong> is requests for absent keys: validate, cache the absence briefly, or use a <strong>Bloom filter</strong>, which says &quot;definitely not&quot; or &quot;possibly&quot;, sized by <code>m = −n ln p / (ln 2)²</code>, and cannot delete.</li>
+<li><strong>Hot keys</strong> need copies, <strong>big values</strong> need splitting, <strong>cold caches</strong> need warming.</li>
+</ul>
+<p>All of this caching sits beside your servers. Some of the best caches are far from them: in the user&#39;s browser and in buildings close to the user, where a request never reaches you at all. How you control them is <a href="../cdn-multilayer/">CDNs and multi-layer caching</a>, next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can say where the sharding decision lives in three designs</li><li>I can compute the database load after losing a cache node</li><li>I can estimate the size of a stampede and pick a protection</li><li>I can write single flight and a safe refill lock</li><li>I can tell a stampede, an avalanche and penetration apart</li><li>I can explain how a Bloom filter works and size one</li><li>I can handle a hot key and a big value</li><li>I ran the programs and can explain their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-single-till">Start with a single till</a></li><li><a href="#one-cache-per-program-or-one-for-all">One cache per program, or one for all</a></li><li><a href="#spreading-keys-over-servers">Spreading keys over servers</a></li><li><a href="#stampedes">Stampedes</a></li><li><a href="#jitter-and-avalanches">Jitter and avalanches</a></li><li><a href="#cache-penetration">Cache penetration</a></li><li><a href="#bloom-filters">Bloom filters</a></li><li><a href="#hot-keys-and-big-values">Hot keys and big values</a></li><li><a href="#cold-start-and-warming">Cold start and warming</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-sizing-a-cluster">Worked example: sizing a cluster</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

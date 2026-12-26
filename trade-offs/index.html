@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architectural Trade-offs: Monolithic or Distributed · System Design Academy</title>
+<meta name="description" content="Understanding architectural trade-offs, Monolithic vs distributed applications, decision records. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Architectural Trade-offs: Monolithic or Distributed">
+<meta property="og:description" content="Understanding architectural trade-offs, Monolithic vs distributed applications, decision records. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/trade-offs/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/trade-offs/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Architectural Trade-offs: Monolithic or Distributed","learningResourceType":"Chapter","teaches":["Understanding architectural trade-offs","Monolithic vs distributed applications","decision records"],"url":"https://sanoy24.github.io/system-design-academy-site/trade-offs/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="trade-offs"><article class="page"><header class="ch-head"><p class="ch-part">Part 1: Foundations of System Design</p><h1><span class="num">1.7</span> Architectural Trade-offs: Monolithic or Distributed</h1><p class="ch-meta"><span>Builds on <a href="../scalability/">Scalability: Up and Out</a>, <a href="../reliability-basics/">Availability, Reliability and Fault Tolerance</a></span></p></header>
+<div class="prose"><p>A team of six runs an online shop as one program. A new developer joins and says, &quot;This should really be microservices. Each team could release on its own, and a crash in one part would not take down the rest.&quot; An older developer replies, &quot;Then every function call becomes a network call, and we get to debug across twelve programs at night.&quot;</p>
+<p>Both of them are right. That is the uncomfortable part. If one were simply wrong, you could look up the answer. Instead someone has to choose, knowing that either choice gives something up, and someone else will ask in two years why it was done that way.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>This chapter closes Part 1. It is about deciding when every option has a price, and it uses the biggest such decision most teams face as its example.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>State a <strong>trade-off</strong> precisely: what you gain, what you pay, and under which conditions.</li>
+<li>Compare options against requirements instead of against fashion.</li>
+<li>Explain what a <strong>monolith</strong> and a <strong>distributed application</strong> are, and what changes when a call crosses a network.</li>
+<li>Decide which of the two fits a given situation, and say what would change your mind.</li>
+<li>Write a <strong>decision record</strong> that a stranger can understand a year later.</li>
+</ul>
+<p>You need <a href="../scalability/">Scalability</a> and <a href="../reliability-basics/">Availability and Reliability</a>. This chapter introduces the monolith question only. <a href="../monoliths-modularity/">Part 7</a> treats it in depth, with how to draw the boundaries and how to move from one shape to the other.</p>
+<h2 id="packing-for-a-walk">Packing for a walk</h2>
+<p>You are packing a bag for three days in the hills. A tent is safer than a sheet of plastic, and heavier. A stove gives hot food, and needs fuel. A second pair of boots would be nice, and you will leave it at home.</p>
+<p>No bag is the best bag. The best one for August is wrong for January. You choose by asking about <em>this</em> walk: how cold, how long, how far from help. And you notice that most items protect against one trouble by making another slightly worse, because weight tires you.</p>
+<p>Good walkers also remember why they packed something. &quot;The heavy coat, because last time the forecast was wrong.&quot; When the conditions change, they can tell which items to drop.</p>
+<p>Where this stops being true: you repack a bag in ten minutes. Some choices in software take months to undo, such as how data is split between programs. Spend your care according to how hard a choice is to reverse.</p>
+<h2 id="what-a-trade-off-is">What a trade-off is</h2>
+<p>A <strong>trade-off</strong> is a choice where getting more of one good thing means accepting less of another, or paying more.</p>
+<p>You have met several already:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You pay</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Keep state in a database instead of memory</td>
+<td>It survives and is shared</td>
+<td>An extra trip on every request</td>
+</tr>
+<tr>
+<td>Scale out instead of up</td>
+<td>A higher ceiling, and spares</td>
+<td>A load balancer and stateless servers</td>
+</tr>
+<tr>
+<td>Add a standby</td>
+<td>Less downtime</td>
+<td>Money, and a failover that must work</td>
+</tr>
+<tr>
+<td>Use a short timeout</td>
+<td>Failures noticed sooner</td>
+<td>Healthy but slow servers judged dead</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Use a cache, it is faster&quot; is not yet a trade-off statement. A useful one has three parts: <strong>what you gain, what you pay, and when the exchange is worth it</strong>. &quot;A cache will cut most reads from the database, at the price of sometimes showing data up to a minute old, which is fine for a product description and not for an account balance.&quot;</p>
+<h3 id="a-way-to-decide">A way to decide</h3>
+<p>Good decisions follow from the requirements of <a href="../requirements/">chapter 1.3</a>, not from the options.</p>
+<ol>
+<li>Say what is wrong or needed, with figures where you have them.</li>
+<li>Pick the two or three <strong>quality attributes</strong> that matter most here. If everything is top priority, nothing is.</li>
+<li>Find at least two real options. &quot;Do nothing&quot; often deserves to be one.</li>
+<li>For each, write what it costs as honestly as what it gives.</li>
+<li>Choose, and record the reason.</li>
+<li>Say which new fact would make you look again.</li>
+</ol>
+<p>Some people score options in a table, giving each quality a weight. It can help a group see where they disagree. But the totals are only the guesses you put in, so do not let a sum of 37 against 35 decide for you.</p>
+<p>It also helps to ask of any decision: <strong>how hard is it to undo?</strong> A choice of library behind a small interface can be changed in a week, so decide quickly and learn. Splitting one database into several may take a year to reverse, so go slowly.</p>
+<h2 id="one-program-or-many">One program or many</h2>
+<h3 id="the-monolith">The monolith</h3>
+<p>A <strong>monolith</strong> is an application built, tested and released as <strong>one unit</strong>. Its features call each other as ordinary functions inside one running program, and they usually share one database.</p>
+<p>&quot;Monolith&quot; does not mean one machine. You can run ten copies behind a load balancer. It does not mean messy either. A <strong>modular monolith</strong> is one unit with firm internal boundaries: the ordering code may use the stock code only through the functions that stock offers.</p>
+<h3 id="the-distributed-application">The distributed application</h3>
+<p>A <strong>distributed application</strong> is split into parts that run as <strong>separate programs</strong>, usually on separate machines, and cooperate by sending messages over a network. When the parts are small services, each owned and released separately, the style is called <strong>microservices</strong>.</p>
+<ol>
+<li>Orders, stock and payments are parts of one program.</li>
+<li>When an order needs stock, it calls a function. This takes well under a microsecond (a millionth of a second) and cannot get lost.</li>
+<li>All three can change the database in one step, so an order and its stock change both happen or neither does.</li>
+<li>Releasing any one of them means releasing all of them.</li>
+</ol>
+<ol>
+<li>Each service is its own program, released on its own.</li>
+<li>When an order needs stock, it sends a request across the network, which may be slow, or lost, or never answered.</li>
+<li>Each service keeps its own data. Others must ask it, and may not read its tables.</li>
+<li>An order and a stock change are now two separate saves on two machines. One can succeed and the other fail, and your code has to handle that.</li>
+</ol>
+<p>An application like the one in <a href="../what-is-system-design/">chapter 1.1</a>, with a server and a database on two machines, is already a small distributed system. The question here is about <strong>your own logic</strong>: whether to cut <em>it</em> into separately running pieces.</p>
+<h2 id="what-a-network-call-costs">What a network call costs</h2>
+<p>Here is the same small job done both ways: find the price of an item, first by calling a function, then by asking another server over HTTP. Both run on one computer, so there is no distance involved at all. Save it as <code>calls.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import urlopen
+
+PRICES = {&quot;tea&quot;: 300, &quot;cake&quot;: 450}
+
+def price(item):                              # inside the same program
+    return PRICES[item]
+
+class PriceService(BaseHTTPRequestHandler):   # the same, as a service
+    def do_GET(self):
+        body = json.dumps(price(self.path.strip(&quot;/&quot;))).encode()
+        self.send_response(200)
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, 8203), PriceService)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+def remote_price(item):
+    url = f&quot;http://127.0.0.1:8203/{item}&quot;
+    with urlopen(url, timeout=2) as response:
+        return json.loads(response.read())
+
+def time_calls(function, times):
+    start = time.perf_counter()
+    for _ in range(times):
+        assert function(&quot;tea&quot;) == 300
+    seconds = time.perf_counter() - start
+    return seconds / times * 1_000_000          # microseconds
+
+local = time_calls(price, 1_000_000)
+network = time_calls(remote_price, 500)
+print(f&quot;function call: {local:8.2f} microseconds&quot;)
+print(f&quot;network call:  {network:8.0f} microseconds&quot;)
+print(f&quot;ratio:         {network / local:8.0f} times&quot;)
+
+server.shutdown()
+server.server_close()
+print(&quot;price service stopped&quot;)
+print(&quot;function call:&quot;, price(&quot;tea&quot;))
+try:
+    remote_price(&quot;tea&quot;)
+except OSError:
+    print(&quot;network call:  no answer&quot;)</code></pre></figure>
+<p>The server runs on a second thread of the same script, to keep it to one file. The requests still travel through the operating system&#39;s networking. <code>json.dumps</code> turns the answer into text to send, and <code>json.loads</code> turns it back. That work, which is called <strong>serialisation</strong>, is part of the price of every network call.</p>
+<p>One run on Windows printed:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>function call:     0.15 microseconds
+network call:      9290 microseconds
+ratio:            63071 times
+price service stopped
+function call: 300
+network call:  no answer</code></pre></figure>
+<p>A second run gave 0.21 and 6,136 microseconds. Your figures will be different, and may be far lower: this code opens a new connection for every call, uses a simple server, and runs on one machine&#39;s operating system. Real services reuse connections and are much quicker. They also sit on separate machines, which adds travel. The exact ratio is not the lesson. A call that costs next to nothing inside a program costs <strong>thousands of times more</strong> across a network, and it can fail.</p>
+<p>The last lines show the other difference. Once the price service stopped, the function still worked, because it is part of the program that calls it. The network call did not. A caller must now decide what to do when there is no answer: wait, try again, use an old price, or refuse the order. That is called a <strong>partial failure</strong>: some parts of the system work while others do not, and the working ones have to cope.</p>
+<h3 id="chains-add-up">Chains add up</h3>
+<p>Suppose a page needs five services, one after another.</p>
+<ul>
+<li><strong>Latency adds.</strong> Five calls of 10 ms make 50 ms before any useful work.</li>
+<li><strong>Availability multiplies.</strong> At 99.9% each, the chain is 0.999⁵ = 99.5%, as in the last chapter.</li>
+<li><strong>Slow calls pile up.</strong> If each call is slow 1 time in 100, independently, then a page is hit by at least one slow call 1 − 0.99⁵ = about 4.9 times in 100. This is <strong>tail latency</strong> from <a href="../latency-throughput/">chapter 1.4</a>, made worse by the number of parts.</li>
+</ul>
+<h2 id="the-two-shapes-compared">The two shapes compared</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Monolith</th>
+<th>Distributed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Calls between features</td>
+<td>Function calls</td>
+<td>Network calls that can be slow or fail</td>
+</tr>
+<tr>
+<td>Changing data in two features</td>
+<td>One database step</td>
+<td>Extra design so the two stay consistent</td>
+</tr>
+<tr>
+<td>Releases</td>
+<td>All together</td>
+<td>Each service on its own, if their interfaces hold</td>
+</tr>
+<tr>
+<td>Scaling</td>
+<td>Copy the whole program</td>
+<td>Copy only the busy service</td>
+</tr>
+<tr>
+<td>A crash or memory leak</td>
+<td>Can take every feature down in that copy</td>
+<td>Can stay inside one service, if callers cope</td>
+</tr>
+<tr>
+<td>Finding a fault</td>
+<td>One log, one stack trace</td>
+<td>Follow a request across many programs</td>
+</tr>
+<tr>
+<td>What you must run</td>
+<td>One deployment pipeline, few parts</td>
+<td>Many pipelines, service addresses, tracing</td>
+</tr>
+<tr>
+<td>Many teams</td>
+<td>Get in each other&#39;s way as it grows</td>
+<td>Can work more independently</td>
+</tr>
+</tbody></table></div>
+<p>Read the &quot;if&quot; in two of those rows. Services that must always be released together have the costs of distribution and none of the independence. A service that everyone calls, and nobody can work without, spreads its crash just as well as a monolith does. People call the bad version a <strong>distributed monolith</strong>.</p>
+<h3 id="reasons-that-hold-and-reasons-that-do-not">Reasons that hold, and reasons that do not</h3>
+<p>Reasons that can justify splitting a part off:</p>
+<ul>
+<li>It needs very <strong>different resources</strong>, such as heavy CPU work beside ordinary page requests.</li>
+<li>It must <strong>scale far more</strong> than the rest, and copying the whole program is wasteful.</li>
+<li>A <strong>separate team</strong> needs to release it on its own schedule, and keeps being blocked.</li>
+<li>Its failure <strong>must not</strong> take down something more important, such as a report crashing checkout.</li>
+<li>It has a <strong>different requirement</strong>: stricter security, or another programming language.</li>
+</ul>
+<p>Reasons that do not: &quot;it is modern&quot;, &quot;big companies do it&quot;, or &quot;the code is messy&quot;. Splitting a tangle gives you a tangle with network calls in it. Untangle it inside one program first, where moving a function is easy.</p>
+<p>A sensible default for a new product is a well-organised monolith. Martin Fowler <a href="https://martinfowler.com/bliki/MonolithFirst.html">argues for starting that way</a>: good boundaries are hard to guess before you know the problem, and moving code between services is much harder than moving it inside one program. He also says the evidence is thin and that others disagree, which is the right tone for this question.</p>
+<h2 id="writing-it-down">Writing it down</h2>
+<p>A year from now someone will ask, &quot;Why on earth is image processing a separate program?&quot; If the answer lives only in somebody&#39;s memory, the team can either obey a decision it does not understand or undo it without knowing what it protected.</p>
+<p>A <strong>decision record</strong>, often called an <strong>architecture decision record</strong> or <strong>ADR</strong>, is a short text file that records one important decision and why it was made. Michael Nygard <a href="https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions">described the format</a> in 2011. It has five parts:</p>
+<ul>
+<li><strong>Title</strong>: a short name, with a number.</li>
+<li><strong>Context</strong>: the facts and pressures at the time, stated neutrally.</li>
+<li><strong>Decision</strong>: what you will do, in full sentences.</li>
+<li><strong>Status</strong>: proposed, accepted, or replaced by a later record.</li>
+<li><strong>Consequences</strong>: what follows, the bad as well as the good.</li>
+</ul>
+<p>Keep it to a page or two, keep it in the repository next to the code, and do not edit history. If you change your mind, write a new record and mark the old one as replaced. The old reasoning is still worth knowing.</p>
+<p>Write one for decisions that are costly to reverse or that people will argue about again. The name of a variable needs none.</p>
+<h2 id="worked-example-the-shop-with-slow-evenings">Worked example: the shop with slow evenings</h2>
+<p>Back to the team of six. Their shop is a monolith. Shoppers complain that pages are slow in the evening, which is also when sellers upload product photos. Each upload is resized into several versions by the same program.</p>
+<p><strong>The problem, with numbers.</strong> Suppose 20,000 photos arrive a day, each needing 2 seconds of CPU. That is 40,000 CPU-seconds a day, which spread evenly is under half a core. But uploads bunch up: at ten times the average, image work needs about <strong>4.6 cores</strong>. Page requests peak at 200 a second and need 20 ms of CPU each, which is <strong>4 cores</strong>. Resizing is <strong>CPU-bound</strong> work (<a href="../inside-a-server/">chapter 1.2</a>), so during the peak it competes directly with shoppers.</p>
+<p><strong>What matters most.</strong> Page latency for shoppers, and keeping the system simple enough for six people. A photo appearing a minute late is acceptable. A slow checkout is not.</p>
+<p><strong>Options.</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Gives</th>
+<th>Takes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A bigger server</td>
+<td>No code change</td>
+<td>Money. Images can still crowd out pages at a larger peak</td>
+</tr>
+<tr>
+<td>More copies of the whole program</td>
+<td>Easy if stateless</td>
+<td>Image work still shares a CPU with page requests</td>
+</tr>
+<tr>
+<td>A separate <strong>worker</strong> for images</td>
+<td>Pages are protected, and each side is sized alone</td>
+<td>A list of waiting jobs to manage, and a second thing to watch</td>
+</tr>
+<tr>
+<td>Full microservices</td>
+<td>Independent releases</td>
+<td>Months of work, network calls everywhere, a problem they do not have</td>
+</tr>
+</tbody></table></div>
+<p><strong>The choice.</strong> The third: keep the monolith, and run image resizing as a <strong>worker</strong>, a second program built from the same code that takes jobs from a list and runs on its own machine. One part is split off, for one stated reason.</p>
+<ol>
+<li>A seller uploads a photo. The shop saves the file where both programs can reach it, adds a job to the list, and answers at once.</li>
+<li>The worker takes the next job when it has a free core.</li>
+<li>It resizes the photo and marks the job done.</li>
+<li>If the worker stops, shopping carries on. Jobs wait in the list until it returns.</li>
+</ol>
+<p><strong>The record.</strong></p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ADR 7: Resize images in a separate worker
+
+Status: accepted
+
+Context: Pages are slow in the evening. Resizing runs inside the web
+program and at peak needs about as much CPU as serving pages (estimate:
+4.6 cores against 4). Six developers. Photos may appear a minute late.
+
+Decision: We will keep one codebase and one database. We will add a job
+table, and run resizing in a worker process on its own machine.
+
+Consequences: Page requests no longer share a CPU with resizing. We now
+run and monitor two programs, and must handle a job that fails halfway
+or runs twice. Photos appear a little later. Look again if job waiting
+time passes one minute, or teams start blocking each other's releases.</code></pre></figure>
+<p>The last line matters. It turns &quot;we chose this&quot; into &quot;we chose this while these things are true&quot;.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Shopify</strong> had grown one very large program, worked on by more than a thousand developers. By 2016 the lack of internal boundaries hurt: changes broke unrelated things, and new developers had to learn far too much. Instead of microservices, they chose a <a href="https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity">modular monolith</a>: one codebase and one application, with enforced boundaries between areas such as orders, shipping and billing. They expected services to bring many pipelines to maintain, slower and less reliable calls, and changes that had to be coordinated between teams.</p>
+<p><strong>Segment</strong>, a company that forwards customer data to other companies&#39; systems, went the other way and then came back. It split its system into a service and a queue per destination, so that one slow destination would not delay the rest. That worked, until there were more than 140 services and a small team spent its time keeping them alive. They <a href="https://segment.com/blog/goodbye-microservices/">merged them into one service</a>. Their own list of what this cost is worth reading: a crash in one destination could now take down the service for all, caching in memory worked less well, and updating a shared library could break several destinations at once.</p>
+<p>Neither story says which shape is better. Each team named the pain it had, chose, and accepted a cost on purpose.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Arguing about options before agreeing what matters.</strong> Two people who rank speed of release and reliability differently will never agree on the design. Settle the ranking first.</p>
+<p><strong>Listing only the good side of your favourite.</strong> If you cannot name what your choice costs, you have not understood it yet.</p>
+<p><strong>Copying another company&#39;s answer.</strong> Their team size, load and history are not yours.</p>
+<p><strong>Splitting by technical layer.</strong> A &quot;database service&quot;, a &quot;logic service&quot; and a &quot;screen service&quot; mean that every new feature changes all three. Splits that work follow business areas.</p>
+<p><strong>Sharing one database between services.</strong> It feels easy, and then no service can change its tables without breaking others.</p>
+<p><strong>Treating a decision as permanent, or as free to remake daily.</strong> Write it down, with the condition that would reopen it.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-make-it-a-trade-off">1. Make it a trade-off</h3>
+<p>Rewrite each as a full statement of gain, price and condition. (a) &quot;We should add a second server.&quot; (b) &quot;Let&#39;s keep logins in the server&#39;s memory.&quot;</p>
+<details><summary>Solution</summary><p>Answers vary. For example:</p>
+<ul>
+<li><strong>(a)</strong> &quot;A second server keeps the site up when one fails, at the price of running a load balancer and moving logins out of memory. It is worth it if an hour&#39;s outage costs more than that work.&quot;</li>
+<li><strong>(b)</strong> &quot;Logins in memory avoid a database read on each request, but users are signed out whenever the server restarts, and we cannot easily add a second server. That is acceptable for a prototype and not for a shop.&quot;</li>
+</ul>
+</details><h3 id="2-monolith-or-not">2. Monolith or not?</h3>
+<p>Which of these are distributed applications in this chapter&#39;s sense? (a) One program, four copies behind a load balancer, one database. (b) A web program and a separate program that sends emails, talking through a list in the database. (c) One program organised into twenty well-separated folders.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a)</strong> A monolith. There are several copies of one unit. It does share some challenges of distributed systems, since the copies and the database talk over a network.</li>
+<li><strong>(b)</strong> Distributed, in a small way: two programs that cooperate and can fail separately. If they come from one codebase and are released together, many people would still call it a monolith with a worker. The label matters less than knowing which parts can fail alone.</li>
+<li><strong>(c)</strong> A monolith, perhaps a good modular one. Folders are boundaries in the code, not at run time.</li>
+</ul>
+</details><h3 id="3-count-the-cost-of-a-split">3. Count the cost of a split</h3>
+<p>A request is handled inside one program in 40 ms and is available 99.9% of the time. You split it into four services called one after another. Each network hop adds 3 ms, there are three hops between the services, and each service is 99.9% available with independent faults. What are the new latency and availability?</p>
+<details><summary>Solution</summary><p>Latency: the same work plus three hops, 40 + 3 × 3 = <strong>49 ms</strong>, if the work itself is unchanged.</p>
+<p>Availability: all four are needed, 0.999⁴ = <strong>99.6%</strong>. Downtime goes from about 8.8 hours a year to about 35.</p>
+<p>The split could still be right if it lets one busy service scale, or if some of the four become optional so that the request survives their failure.</p>
+</details><h3 id="4-soften-a-dependency">4. Soften a dependency</h3>
+<p>Change <code>calls.py</code> so that when the price service does not answer, the caller uses the last price it saw, and says so. When is that acceptable?</p>
+<details><summary>Solution</summary><p>Remember each answer:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>last_seen = {}
+
+def safe_price(item):
+    try:
+        last_seen[item] = remote_price(item)
+        return last_seen[item], &quot;fresh&quot;
+    except OSError:
+        if item in last_seen:
+            return last_seen[item], &quot;may be out of date&quot;
+        raise</code></pre></figure>
+<p>Call <code>safe_price(&quot;tea&quot;)</code> once before stopping the server and once after. You get <code>(300, &#39;fresh&#39;)</code> and then <code>(300, &#39;may be out of date&#39;)</code>. An item never seen before still fails.</p>
+<p>It is acceptable for showing a price in a list, when prices change rarely. It is risky at the moment of charging money: the shop should then check the real price, or promise to honour the one it showed. That is a business decision, which is why it belongs in a decision record.</p>
+</details><h3 id="5-write-a-record">5. Write a record</h3>
+<p>A school app for 800 pupils has two developers. A teacher asks for a chat feature. One developer wants a separate chat service in another language. Write the decision record you would propose, with at least one honest bad consequence.</p>
+<details><summary>Solution</summary><p>One reasonable answer:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ADR 3: Build chat inside the existing app
+
+Status: proposed
+
+Context: Teachers want class chat. About 800 pupils, two developers, one
+application and one database. We have no measurement showing that chat
+would exceed what the current server can do.
+
+Decision: We will add chat as a module in the app, with its own tables,
+reached by the rest of the code only through a small set of functions.
+
+Consequences: One thing to release and watch. A fault in chat can affect
+homework pages, since they share a process. If open chat connections
+become the main load on the server, we will move the module out, which
+the narrow interface should make easier.</code></pre></figure>
+<p>A record that argues for the separate service can also be good, if its context holds a fact that demands it. Judge the record by whether its reasons are checkable and its costs are stated.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>trade-off</strong> states a gain, a price and the conditions under which the exchange is worth it.</li>
+<li>Decide from requirements: rank the qualities, compare at least two options, record the choice.</li>
+<li>A <strong>monolith</strong> is one unit of release. A <strong>distributed application</strong> is several programs cooperating over a network.</li>
+<li>A network call costs thousands of times more than a function call and can fail on its own.</li>
+<li>Distribution buys independent scaling, release and failure isolation, <strong>if</strong> the boundaries are good. It costs latency, consistency work and operations.</li>
+<li>Split for a reason you can state. A modular monolith is a sound default.</li>
+<li>A <strong>decision record</strong> keeps the context, the choice and its consequences, so it can be revisited fairly.</li>
+</ul>
+<p>That ends Part 1. You can now describe a system, state what it must do, measure its speed and load, grow it, keep it running through faults, and choose between designs.</p>
+<p>One thing has been taken for granted in every chapter: that a message from one machine can reach another. Part 2 opens that up, starting with <a href="../network-basics/">Networks, IP Addresses and Ports</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can state a trade-off with its gain, its price and its condition</li><li>I can rank the quality attributes for a given problem and explain the ranking</li><li>I can explain monolith, modular monolith and distributed application, with an example of each</li><li>I can list what changes when a function call becomes a network call</li><li>I ran calls.py and saw the function keep working after the service stopped</li><li>I can name good and bad reasons to split a part off</li><li>I can write a one-page decision record that states what would make me change my mind</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#packing-for-a-walk">Packing for a walk</a></li><li><a href="#what-a-trade-off-is">What a trade-off is</a></li><li><a href="#one-program-or-many">One program or many</a></li><li><a href="#what-a-network-call-costs">What a network call costs</a></li><li><a href="#the-two-shapes-compared">The two shapes compared</a></li><li><a href="#writing-it-down">Writing it down</a></li><li><a href="#worked-example-the-shop-with-slow-evenings">Worked example: the shop with slow evenings</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

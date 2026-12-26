@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design: URL Shortener · System Design Academy</title>
+<meta name="description" content="URL shortener, unique ID generation. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Design: URL Shortener">
+<meta property="og:description" content="URL shortener, unique ID generation. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-url-shortener/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-url-shortener/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Design: URL Shortener","learningResourceType":"Chapter","teaches":["URL shortener","unique ID generation"],"url":"https://sanoy24.github.io/system-design-academy-site/design-url-shortener/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="design-url-shortener"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.1</span> Design: URL Shortener</h1><p class="ch-meta"><span>Builds on <a href="../estimation/">Traffic Estimation and Capacity Planning</a>, <a href="../rest-apis/">Designing REST APIs</a>, <a href="../cdn-multilayer/">CDNs and Multi-Layer Caching</a>, <a href="../database-scaling/">Finding and Fixing Database Bottlenecks</a></span></p></header>
+<div class="prose"><p>A concert hall prints 200,000 posters. In one corner is a short address, <code>sho.rt/aZ3kP9x</code>. Whoever types it lands on the ticket page, whose real address is 140 characters long.</p>
+<p>The program behind that corner looks like an afternoon&#39;s work: a table with two columns, one insert, one lookup. Now add what the poster needs. Nobody else may ever be given the same seven characters. The address must work on the night the database server dies. If the ticket page turns out to be a fraud, it must stop working within a minute. And the concert hall would like to know how many people came.</p>
+<p>The table still has about two columns. The design is everything around it.</p>
+<p>This is the first of the design projects. It follows <a href="../requirements/">the method you know</a> from the first question to the last trade-off, with every number worked out, every table written down and every request followed to its end. The finished system is a map in the middle of the chapter that you can use and break.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Take a one-sentence request through all steps of a design, and give a reason for each decision.</li>
+<li>Grow an architecture from one server to its final form, adding a part only when a number asks for it.</li>
+<li>Choose how to make a short code, and calculate collisions, length and the chance of a guess.</li>
+<li>Follow every request through the finished system, and say what happens when any part stops.</li>
+<li>Write down the tables, cache entries and background jobs, not only the boxes.</li>
+<li>Count thousands of visits a second without making a visitor wait.</li>
+<li>Compare ways to make <strong>unique IDs</strong> on many machines: counters, blocks, Snowflake and UUIDs.</li>
+<li>Defend the design against the usual questions, and say what would make you change it.</li>
+</ul>
+<p>You need <a href="../estimation/">estimation</a>, <a href="../rest-apis/">REST APIs</a>, <a href="../cdn-multilayer/">CDNs and multi-layer caching</a> and <a href="../database-scaling/">database scaling</a>. When an older idea returns, this chapter says in a sentence what it is. The links are there if you want all of it again.</p>
+<h2 id="start-with-a-cloakroom">Start with a cloakroom</h2>
+<p>At a theatre you hand over a coat and get a ticket with a number. The ticket is small and the coat is large. The attendant finds the coat by the number, without knowing you.</p>
+<p>Three rules make it work. No two coats share a number. The rail is in order of number, so finding is quick. And holding the ticket is enough: whoever shows it gets the coat.</p>
+<p>The comparison breaks in two places. A coat is collected once, but a link is opened again and again, so finding matters far more than storing. And a cloakroom reuses its numbers the next evening. A short link is printed on paper, so a number given out again sends people to a stranger&#39;s coat.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>You learn design by deciding, and a finished answer hides the decisions. Take 30 to 45 minutes with the problem below before you read on. Then compare: a different answer with a good reason is worth more than the same answer without one.</p>
+<p><design-url-shortener></design-url-shortener></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People paste a long address and get a short one. Anyone who opens the short address is sent to the long one.&quot; The brief adds four facts: 50 million new links a month, 100 visits for each, links work for five years, and owners want to see how often a link was opened.</p>
+<p>That leaves gaps. Each question below could change the design, which is the reason to ask it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Can an owner change the target later?</td>
+<td>No, only disable the link</td>
+<td>How long answers may be cached</td>
+</tr>
+<tr>
+<td>Are short links secret?</td>
+<td>No, anyone may open one</td>
+<td>Length of the code, and what we promise</td>
+</tr>
+<tr>
+<td>Must the count be exact?</td>
+<td>No. A crash may lose a few seconds of visits</td>
+<td>Whether a visit waits for a write</td>
+</tr>
+<tr>
+<td>Do two people with the same long address share a link?</td>
+<td>No, each has their own count</td>
+<td>Rules out codes made from the address</td>
+</tr>
+<tr>
+<td>Who may create links?</td>
+<td>Signed-in users</td>
+<td>Limits, and whom to block for abuse</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>, what it does: create a link, redirect a visitor, show visits per day, disable a link, expire it after five years.</p>
+<p><strong>Non-functional requirements</strong>, how well:</p>
+<ul>
+<li><strong>Redirects are available 99.99% of the time, creating 99.9%.</strong> They differ on purpose. If creating fails, one person tries again later. If redirects fail, every poster, message and email that holds a link is broken at once.</li>
+<li><strong>A redirect takes under 50 ms in our servers at the 99th percentile</strong>, because it is a delay added before the page the visitor wants.</li>
+<li><strong>A link we confirmed is never lost</strong>, and its code is never given to someone else.</li>
+<li><strong>A disabled link stops within a minute.</strong></li>
+</ul>
+<p>Out of scope: custom names, QR codes, teams and billing. Say so aloud, so that nobody assumes them.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>Save this as <code>capacity.py</code>. The two sizes on disk are measured below, not guessed. The peak factor and the number of active days are assumptions, marked as such.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>MONTH = 30 * 86_400                # seconds
+NEW = 50_000_000                   # links a month
+VISITS = 100                       # for each new link
+MONTHS = 60                        # links live five years
+PEAK = 3                           # assumed: peak over average
+
+creates = NEW / MONTH
+visits = NEW * VISITS / MONTH
+links = NEW * MONTHS
+for name, rate in (&quot;creates&quot;, creates), (&quot;visits&quot;, visits):
+    print(f&quot;{name:9} {rate:7,.0f}/s average &quot;
+          f&quot;{rate * PEAK:7,.0f}/s peak&quot;)
+print(f&quot;links kept after five years: {links / 1e9:.1f} billion&quot;)
+
+LINK, DAY_ROW = 231, 92            # bytes on disk, from size.sql
+one = links * LINK
+print(f&quot;links     {one / 1e9:7,.0f} GB, three copies &quot;
+      f&quot;{3 * one / 1e12:.1f} TB&quot;)
+
+ACTIVE_DAYS = 10                   # assumed: days with a visit
+rows = NEW * ACTIVE_DAYS * 3       # kept for three months
+print(f&quot;day rows  {rows * DAY_ROW / 1e9:7,.0f} GB for &quot;
+      f&quot;{rows / 1e9:.1f} billion rows&quot;)
+raw = NEW * VISITS * 100 * MONTHS  # 100 bytes for each visit
+print(f&quot;one row per visit, kept five years: {raw / 1e12:.0f} TB&quot;)
+out = visits * PEAK * 500           # 500 bytes for each answer
+print(f&quot;redirects out: {out / 1e6:.1f} MB/s at the peak&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>creates        19/s average      58/s peak
+visits      1,929/s average   5,787/s peak
+links kept after five years: 3.0 billion
+links         693 GB, three copies 2.1 TB
+day rows      138 GB for 1.5 billion rows
+one row per visit, kept five years: 30 TB
+redirects out: 2.9 MB/s at the peak</code></pre></figure>
+<p>Read the result as a designer:</p>
+<ul>
+<li><strong>Creating is tiny.</strong> At 58 a second, any database will do. We do not need a clever system for writing links.</li>
+<li><strong>Redirects are moderate.</strong> About 5,800 a second at the peak, 100 reads for each write. That is the path to make fast and hard to break.</li>
+<li><strong>The links fit on one machine.</strong> 693 GB is large, but it is one server&#39;s disk, not a cluster.</li>
+<li><strong>Counting can become the largest part.</strong> One row for each visit would reach 30 TB, over 40 times the links. The feature that sounded like an extra would decide the cost, so it needs its own design.</li>
+</ul>
+<p>The sizes come from this script, <code>size.sql</code>, run on PostgreSQL 18. It loads a million links with targets of 120 characters, and one day of visits for each.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DROP TABLE IF EXISTS links, visits;
+CREATE TABLE links (
+  code       text PRIMARY KEY,
+  owner_id   bigint NOT NULL,
+  target     text,
+  created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
+  disabled   boolean NOT NULL DEFAULT false
+);
+CREATE TABLE visits (
+  code text   NOT NULL,
+  day  date   NOT NULL,
+  n    bigint NOT NULL,
+  PRIMARY KEY (code, day)
+);
+CREATE FUNCTION pg_temp.code() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    || 'abcdefghijklmnopqrstuvwxyz', 1 + floor(random() * 62)::int,
+    1), '') FROM generate_series(1, 7)
+$$;
+INSERT INTO links
+SELECT pg_temp.code(), n % 40000,
+       'https://example.com/' || repeat('x', 100),
+       timestamptz '2026-01-01' + n * interval '1 second',
+       timestamptz '2031-01-01' + n * interval '1 second'
+FROM generate_series(1, 1000000) AS n
+ON CONFLICT DO NOTHING;
+INSERT INTO visits
+SELECT code, date '2026-01-01', 3 FROM links;
+
+SELECT relname, round(pg_table_size(oid) / 1e6, 1) AS table_mb,
+       round(pg_indexes_size(oid) / 1e6, 1) AS index_mb
+FROM pg_class WHERE relname IN ('links', 'visits') ORDER BY 1;</code></pre></figure>
+<p>One run. Yours may vary slightly:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> relname | table_mb | index_mb
+---------+----------+----------
+ links   |    199.9 |     30.7
+ visits  |     52.2 |     39.9</code></pre></figure>
+<p>A link costs 231 bytes with its index, and a day of visits 92 bytes. Real targets vary in length, so measure your own.</p>
+<h2 id="define-the-api">Define the API</h2>
+<p>Five requests are enough. Here is each one in full, because the details of an API are decisions too.</p>
+<p><strong>Create a link.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /api/links HTTP/1.1
+Host: api.sho.rt
+Authorization: Bearer ...
+Idempotency-Key: 5f0c9d1e
+Content-Type: application/json
+
+{&quot;url&quot;: &quot;https://tickets.example/hall/2027/spring?seat=any&quot;}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 201 Created
+Location: https://api.sho.rt/api/links/aZ3kP9x
+Content-Type: application/json
+
+{&quot;code&quot;: &quot;aZ3kP9x&quot;,
+ &quot;short_url&quot;: &quot;https://sho.rt/aZ3kP9x&quot;,
+ &quot;expires_at&quot;: &quot;2031-12-26T10:00:00Z&quot;}</code></pre></figure>
+<p><strong>Open a link.</strong> The one that visitors use, on its own domain:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /aZ3kP9x HTTP/1.1
+Host: sho.rt</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 302 Found
+Location: https://tickets.example/hall/2027/spring?seat=any
+Cache-Control: no-store</code></pre></figure>
+<p><strong>See the visits, list your links, disable one.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /api/links/aZ3kP9x/stats HTTP/1.1
+
+{&quot;code&quot;: &quot;aZ3kP9x&quot;, &quot;total&quot;: 1550, &quot;as_of&quot;: &quot;2026-12-27T09:59:55Z&quot;,
+ &quot;days&quot;: [{&quot;day&quot;: &quot;2026-12-26&quot;, &quot;visits&quot;: 1200},
+          {&quot;day&quot;: &quot;2026-12-27&quot;, &quot;visits&quot;: 300}]}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /api/links?limit=20&amp;after=... HTTP/1.1
+DELETE /api/links/aZ3kP9x HTTP/1.1</code></pre></figure>
+<p>The list uses <a href="../rest-apis/">cursor paging</a>: <code>after</code> holds the position of the last link you saw, so new links do not shift the pages.</p>
+<p>And when it does not work:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th>What the caller should do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>The target is not acceptable</td>
+<td>Fix it. A retry will not help</td>
+</tr>
+<tr>
+<td>401, 404</td>
+<td>Not signed in, or not your link</td>
+<td>Sign in. We do not say that a link of someone else exists</td>
+</tr>
+<tr>
+<td>422</td>
+<td>A used <code>Idempotency-Key</code> with a different body</td>
+<td>Fix the program that sent it</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many requests</td>
+<td>Wait as long as <code>Retry-After</code> says</td>
+</tr>
+<tr>
+<td>503</td>
+<td>We cannot store it now</td>
+<td>Try again with the <strong>same</strong> key</td>
+</tr>
+<tr>
+<td>404, 410 on a visit</td>
+<td>Unknown code, or a link that has ended</td>
+<td>Show a page that says which</td>
+</tr>
+</tbody></table></div>
+<p>Three details matter.</p>
+<p><strong>A repeated create must not make a second link.</strong> If the answer is lost, the client asks again. Without protection it gets another link, prints one and watches the count of the other. An <strong>idempotency key</strong> is a name that the client makes up for one piece of work and sends with every try. We store it together with the link, and <a href="../connections-timeouts/">a repeat gets the first link</a>.</p>
+<p><strong>404 and 410 say different things.</strong> RFC 9110 describes 410 as <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.11">a resource that is no longer available, where the condition is likely to be permanent</a>. A visitor with an expired poster deserves to read that the link has ended, not that they mistyped it.</p>
+<p><strong>The count carries its own time.</strong> <code>as_of</code> says how fresh it is. Counts run some seconds behind, and an owner who knows that does not report it as a fault.</p>
+<h2 id="make-the-short-code">Make the short code</h2>
+<p>This is the decision people remember the problem for. A code must be short, unique, and safe to put in a URL.</p>
+<p>The alphabet first. Digits and both cases of letters give 62 characters, so a number written with them is in <strong>base62</strong>. RFC 3986 lists <a href="https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3">four more characters that never need escaping</a>: <code>-</code>, <code>.</code>, <code>_</code> and <code>~</code>. We leave them out. A full stop at the end of a link in a sentence is often taken for punctuation. If people will read codes aloud or type them from paper, it can be worth dropping lookalikes such as <code>0</code>, <code>O</code>, <code>l</code> and <code>I</code> as well, and accepting a slightly smaller space.</p>
+<p>Seven base62 characters give 62⁷, about 3.52 million million codes. There are three common ways to pick one.</p>
+<p><strong>Hash the long address.</strong> Take a hash such as SHA-256 of the address and keep seven characters. The same address then always gives the same code. That sounds elegant and breaks a requirement: two owners would share one link, one count and one &quot;disable&quot; button. It does not even avoid collisions, because cutting the hash to seven characters throws away nearly all of its strength. You would add something random to fix both, and then the hash does nothing.</p>
+<p><strong>Count.</strong> Take 1, 2, 3 from the database and write each in base62. No collision is possible. But codes are neighbours: whoever has <code>3H1h2j</code> can open <code>3H1h2k</code> and <code>3H1h2l</code>, and read everyone&#39;s newest links. And anyone who creates a link today and another tomorrow can subtract, and knows your sales.</p>
+<p><strong>Pick at random.</strong> Draw seven characters from a secure random source. Codes say nothing about each other. The price is that a draw may hit a code that is taken, and then you draw again.</p>
+<p>How often does that happen? Save this as <code>codes.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+import string
+
+ALPHABET = (string.digits + string.ascii_uppercase
+            + string.ascii_lowercase)
+LINKS = 3_000_000_000
+
+
+def encode(n):
+    out = &quot;&quot;
+    while True:
+        n, digit = divmod(n, 62)
+        out = ALPHABET[digit] + out
+        if n == 0:
+            return out
+
+
+print(&quot;counter:&quot;, *(encode(LINKS - n) for n in (3, 2, 1)))
+print(&quot;largest 64-bit number:&quot;, encode(2**64 - 1))
+
+print(&quot;\nlength        codes  retry at 3 billion  one guess in&quot;)
+for length in (6, 7, 8, 10):
+    space = 62**length
+    print(f&quot;{length:6} {space:12.3g} {LINKS / space:19.4%} &quot;
+          f&quot;{space / LINKS:13,.0f}&quot;)
+
+# A small copy of the real thing: 4 characters, 100,000 links.
+rng = random.Random(7)
+space, n = 62**4, 100_000
+taken, retries = set(), 0
+for _ in range(n):
+    while (code := rng.randrange(space)) in taken:
+        retries += 1
+    taken.add(code)
+print(f&quot;\n4 characters, {n:,} links: {retries} retries, &quot;
+      f&quot;formula says {n * n / (2 * space):.0f}&quot;)
+print(f&quot;7 characters, 3 billion links: formula says &quot;
+      f&quot;{LINKS**2 / (2 * 62**7):,.0f} retries&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>counter: 3H1h2j 3H1h2k 3H1h2l
+largest 64-bit number: LygHa16AHYF
+
+length        codes  retry at 3 billion  one guess in
+     6     5.68e+10             5.2817%            19
+     7     3.52e+12             0.0852%         1,174
+     8     2.18e+14             0.0014%        72,780
+    10     8.39e+17             0.0000%   279,766,455
+
+4 characters, 100,000 links: 326 retries, formula says 338
+7 characters, 3 billion links: formula says 1,277,823 retries</code></pre></figure>
+<p>The arithmetic behind the table:</p>
+<ul>
+<li><strong>A retry.</strong> With 3 billion codes taken out of 3.52 million million, a new draw hits a taken one with probability 0.085%, about once in 1,174 creations. One more insert, once in a thousand times, is nothing.</li>
+<li><strong>All retries together.</strong> The chance grows as the space fills, so the expected total after n links in a space of N is about n²/2N. The small experiment, with 4 characters, agrees with the formula: 326 against 338. For us it is 1.3 million in five years, or 30 an hour.</li>
+</ul>
+<p>People often ask &quot;how likely is one collision?&quot; and find that it is nearly certain. This is the <strong>birthday problem</strong>: among only 23 people, two probably share a birthday, because every pair counts. It is the wrong question here. Collisions will happen every day, and what matters is that each is <strong>noticed</strong> and costs little.</p>
+<p><strong>Our choice: random, seven characters.</strong> Six would work too, but one draw in 19 would be a retry, and one guess in 19 would open somebody&#39;s link. The last column is about guessing, and it depends only on how full the space is. A counter that is scrambled with a secret key also hides the order and never collides, yet a guess succeeds just as often.</p>
+<p>So be honest in the product: <strong>a short link is public</strong>. One guess in 1,174 finds a live link, and a script at 100 guesses a second would find one every 12 seconds. Rate limits slow it, but do not turn a seven-character code into a password. For private documents use a long random value, 22 base62 characters are more than 128 bits, and still check who is asking.</p>
+<h3 id="let-the-database-decide-who-owns-a-code">Let the database decide who owns a code</h3>
+<p>To avoid a taken code, many programs look first and insert if nothing is found. Between the two steps, another server can do the same. Save this as <code>claim.py</code>. Two servers draw the same code at the same moment, first with &quot;look, then insert&quot;, then with a primary key as the judge.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+import tempfile
+import threading
+from pathlib import Path
+
+
+def look_then_insert(db, code, target, both_looked):
+    found = db.execute(&quot;SELECT 1 FROM links WHERE code = ?&quot;,
+                       (code,)).fetchone()
+    both_looked.wait()                  # the unlucky moment
+    if found:
+        return False
+    db.execute(&quot;INSERT INTO links VALUES (?, ?)&quot;, (code, target))
+    return True
+
+
+def insert_and_see(db, code, target, both_ready):
+    both_ready.wait()
+    done = db.execute(&quot;INSERT INTO links VALUES (?, ?) &quot;
+                      &quot;ON CONFLICT DO NOTHING&quot;, (code, target))
+    return done.rowcount == 1           # 0: the code was taken
+
+
+def run(name, column, claim):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / &quot;links.db&quot;
+        db = sqlite3.connect(path, autocommit=True)
+        db.execute(f&quot;CREATE TABLE links ({column}, target TEXT)&quot;)
+        barrier, results = threading.Barrier(2), []
+
+        def server(target):
+            own = sqlite3.connect(path, autocommit=True, timeout=10)
+            results.append(claim(own, &quot;aZ3kP9x&quot;, target, barrier))
+            own.close()
+
+        threads = [threading.Thread(target=server, args=(t,))
+                   for t in (&quot;a.example&quot;, &quot;b.example&quot;)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        rows = db.execute(&quot;SELECT count(*) FROM links&quot;).fetchone()[0]
+        db.close()
+        print(f&quot;{name}: {results.count(True)} told 'yours', &quot;
+              f&quot;{rows} rows&quot;)
+
+
+run(&quot;look, then insert&quot;, &quot;code TEXT&quot;, look_then_insert)
+run(&quot;insert, then see &quot;, &quot;code TEXT PRIMARY KEY&quot;, insert_and_see)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>look, then insert: 2 told 'yours', 2 rows
+insert, then see : 1 told 'yours', 1 rows</code></pre></figure>
+<p>In the first version both servers were told that the code is theirs, and one poster now leads to the other owner&#39;s page. The gap between looking and inserting is only closed when <strong>one</strong> step does both. The <a href="../relational-sql/">primary key</a> does: the second insert changes no row, the server sees 0, and draws again.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>INSERT INTO links (code, owner_id, target, created_at, expires_at)
+VALUES ($1, $2, $3, now(), now() + interval '5 years')
+ON CONFLICT (code) DO NOTHING;</code></pre></figure>
+<p>Set a limit, such as five tries. Five misses in a row are about as likely as 1 in 2 million billion when 0.085% of the space is full. If it happens, something is broken, for example a random source that repeats itself, and an error with an alarm is better than an endless loop.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>A finished diagram hides the most useful part: why each box is there. So start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-one-server-and-one-database">Stage 1: one server and one database</h3>
+<ol>
+<li>The browser asks for <code>/aZ3kP9x</code>.</li>
+<li>The app server looks the code up in the database, by primary key.</li>
+<li>It answers 302 with the target.</li>
+</ol>
+<p>This is a complete shortener. Suppose a load test finds that one app server answers 1,500 requests a second within our 50 ms. With peaks at three times the average, that is 500 a second on average, or 1.3 billion visits a month: a quarter of our brief. Many real products never outgrow this picture. If yours is one of them, stop here.</p>
+<p><strong>What breaks first?</strong> The peak is 5,800 a second, about four times what the server can do. And if it crashes, every poster is dead.</p>
+<h3 id="stage-2-several-app-servers">Stage 2: several app servers</h3>
+<p>A <strong>load balancer</strong> spreads requests over the healthy servers and <a href="../proxies-load-balancers/">stops using one that fails its checks</a>. That works only because the app servers are <strong>stateless</strong>: nothing in them must survive, so any of them can answer any request.</p>
+<p>How many? They stand in three <strong>zones</strong>, which are data centres that fail separately. If one zone is lost, the other two must carry everything, so <a href="../estimation/#headroom-and-losing-a-zone">each server may run at only two thirds</a> of its limit: 1,000 a second. 5,800 needs 6. After losing a zone, four servers carry up to 6,000.</p>
+<p><strong>What breaks next?</strong> The database is one machine. Our target of 99.99% allows 53 minutes of failure <strong>a year</strong>. Restoring 693 GB from a backup at 200 MB/s takes 58 minutes, once.</p>
+<h3 id="stage-3-copies-of-the-links">Stage 3: copies of the links</h3>
+<ol>
+<li>All writes go to the <strong>primary</strong>.</li>
+<li>It streams each change to two <strong>replicas</strong>, in other zones.</li>
+<li>Lookups go to the replicas. They keep working while the primary is away.</li>
+<li>If the primary dies, a replica takes its place, usually within a minute or so.</li>
+</ol>
+<p>By default a primary confirms a write before any replica has it. A crash at that moment would lose a link that somebody has just printed. So we use <a href="../replication/#quorum-commit">quorum commit</a>: the primary waits until <strong>one</strong> of the two replicas has the change on disk. In PostgreSQL that is one line:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>synchronous_standby_names = 'ANY 1 (links2, links3)'</code></pre></figure>
+<p>The price is one round trip between zones for each creation, a millisecond or two, 58 times a second. The other price is less obvious: if <strong>both</strong> replicas are away, the primary cannot confirm anything, and creating stops. That is why there are two.</p>
+<p><strong>What breaks next?</strong> Measure before you answer. With the million links from <code>size.sql</code>, PostgreSQL 18 in a container on a laptop with 14 logical processors answered about <strong>48,700 lookups a second</strong>, at 0.33 ms each, with 16 connections from <code>pgbench</code>. Every lookup even read a second table to pick its code. We need 5,800. So speed is not a problem yet.</p>
+<p>But the test was kind: a million links fit in memory. Ours are 3 billion. The index on the code alone will be about 92 GB, and a lookup that is not in memory costs one or two reads from disk. At the peak that could be over 10,000 random reads a second. A good SSD can do that, with little to spare, and a backup or one more index eats the rest.</p>
+<h3 id="stage-4-remember-popular-links">Stage 4: remember popular links</h3>
+<p>Links are not visited evenly. A link is busy in its first days, and then nearly silent. So a small part of the data gets most of the visits, and that part fits in memory. Room for 10 million links at an assumed 400 bytes each is 4 GB: one small Redis.</p>
+<p>This is <strong>cache-aside</strong>: the app server looks in the cache, and on a miss reads the database and stores what it found. There are two layers:</p>
+<ol>
+<li><strong>The memory of each app server</strong>, for 10 seconds. It costs nothing to ask, and it protects Redis from one very popular link.</li>
+<li><strong>Redis</strong>, shared by all servers, for an hour.</li>
+</ol>
+<p>Watch the real <a href="../caching-basics/">hit ratio</a>, the share of lookups that a cache answers. That a few links get most visits is an assumption until you have traffic. And because <a href="../caching-patterns/#cache-down-must-not-mean-site-down">a cache must never be the only thing that keeps you up</a>, load-test the two replicas with Redis switched off.</p>
+<p><strong>What breaks next?</strong> Nothing yet counts the visits. The obvious way, <code>UPDATE visits SET n = n + 1</code> during the redirect, turns 5,800 cheap reads a second into 5,800 writes on the one machine that must accept all writes, and makes each visitor wait for one.</p>
+<h3 id="stage-5-count-on-the-side">Stage 5: count on the side</h3>
+<p>Each app server adds up visits in memory and sends the sums every five seconds. The dashed line means that nobody waits for it. The visits have <strong>their own database</strong>, for two reasons. Their heavy writing cannot slow down the lookups that every visitor needs. And it can fail without anyone but the owners noticing.</p>
+<p>There is no message queue. Five-second sums from memory do the job at this size, and the brief accepts a small loss. <a href="../design-url-shortener/#what-if-owners-want-countries-and-devices">A section below</a> shows when a queue becomes right.</p>
+<p><strong>What breaks next?</strong> One link posted by a celebrity. All its visits have the same answer, but our servers must still give it 40,000 times a second, and six of them can give 9,000. The worked example does this calculation in full.</p>
+<h3 id="stage-6-answer-at-the-edge-and-clean-up-at-night">Stage 6: answer at the edge, and clean up at night</h3>
+<p>Two parts are left.</p>
+<p>A <strong>CDN</strong>, a network of servers close to visitors, goes in front of everything. It ends the encrypted connection near the visitor and absorbs attacks. For the few links that are very busy, it also keeps the answer for 45 seconds.</p>
+<p>A <strong>worker</strong> does what nobody waits for: it removes the targets of expired links, adds old daily counts to totals, reads the CDN&#39;s logs, and checks old targets for fraud.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>This is the whole system, and it runs. Press <strong>Step</strong> to follow a link from its creation to its end, one hop at a time. The buttons above the map send your own requests, and the buttons in the parts stop them.</p>
+<p><viz-tour-url-shortener></viz-tour-url-shortener></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one.</p>
+<ol>
+<li>Create a link and visit it twice. Which parts does the second visit not touch?</li>
+<li>Create a link, visit it, disable it, and visit it at once. What does the browser get, and why is that not a fault? Now wait a minute and visit again.</li>
+<li>Create a link. Stop <strong>Redis</strong>, then the <strong>replicas</strong>, then the <strong>primary</strong>. After each stop, wait a minute, so that the app servers forget their copy, and visit. When does the visitor first see an error?</li>
+<li>Start again and create a link. Stop only the <strong>replicas</strong> and create another one. The primary is healthy, so why does it fail?</li>
+<li>Visit three times, stop the <strong>visits database</strong>, and send the counts. Start it and send them again. What is stored? Then visit twice, crash an app server, and send again.</li>
+<li>Set the link to <strong>Busy</strong> and visit it five times. Which part answers, and who counts?</li>
+<li>Stop <strong>Redis</strong> and disable a link. What is the owner told? Visit it. Then start Redis and visit after a minute.</li>
+</ol>
+<p>In number 3, visits work <strong>until the last copy is gone</strong>, so only the third stop hurts. Try it again without waiting: even then the visit works, from the memory of the app servers, for up to 10 seconds. In the app servers&#39; part, a number such as <code>+2</code> means two visits counted in memory and not stored yet.</p>
+<h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Ends TLS near the visitor, absorbs floods, keeps answers of busy links</td>
+<td>Copies, 45 s</td>
+<td>A service</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Sends each request to a healthy app server</td>
+<td>Nothing</td>
+<td>A service, in all zones</td>
+</tr>
+<tr>
+<td>App servers</td>
+<td>Check, decide, answer, count</td>
+<td>Copies, 10 s, and up to 5 s of counts</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Remembers popular links</td>
+<td>Copies, 1 h, and rate limit counters</td>
+<td>1, and 1 standby</td>
+</tr>
+<tr>
+<td>Links primary</td>
+<td>Decides who owns a code, accepts writes</td>
+<td><strong>The truth</strong> about links</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Links replicas</td>
+<td>Answer lookups, take over</td>
+<td>A full copy each</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Visits database</td>
+<td>Stores counts</td>
+<td><strong>The truth</strong> about visits</td>
+<td>1, and 1 standby</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Jobs that nobody waits for</td>
+<td>Nothing</td>
+<td>1, restarted if it dies</td>
+</tr>
+</tbody></table></div>
+<p>Read the third column again: only two rows say &quot;the truth&quot;. Everything else can be lost and built again, which is why losing it is never a disaster.</p>
+<p>That is 14 machines and two rented services. Each links database needs about 1.2 TB of disk after five years. <code>size.sql</code> gave 231 bytes for a link. The two extra indexes that we add below bring it to 285 when measured in the same way, so 855 GB, and we keep 30% free.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<p>Every kind of part stands in at least two zones, and the main ones are spread, so that no zone holds everything important. Go through it with a finger over one zone:</p>
+<ul>
+<li><strong>Without A:</strong> four app servers, two full copies of the links. Creating pauses until a replica is promoted. Redirects go on.</li>
+<li><strong>Without B:</strong> four app servers, the primary and one replica, so creating goes on. Counts wait until the standby takes over.</li>
+<li><strong>Without C:</strong> the same, with an empty or slightly old cache for a while. The replica and the primary&#39;s zone carry the lookups.</li>
+</ul>
+<p>In each case the app servers left can carry the peak. <strong>This check is what &quot;highly available&quot; means.</strong> Two copies in one zone would not pass it.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<p>The map shows where a request goes. These drawings show the order, and who waits for whom.</p>
+<h3 id="creating-a-link">Creating a link</h3>
+<ol>
+<li>The app server checks that the account may create links and is under its limit, then <a href="../design-url-shortener/#security-and-abuse">the target itself</a>.</li>
+<li>It draws a code and inserts the link and the idempotency key <strong>in one transaction</strong>, so that both are stored or neither.</li>
+<li>The primary waits for one replica.</li>
+<li>Only now is the link real. The app server writes it to Redis, so that it works at once, even if the other replica is a second behind.</li>
+<li>It answers 201. If Redis did not answer, it does so all the same: a cache is a help, not a promise.</li>
+</ol>
+<p>What if the app server dies between 3 and 5? The link exists, and the client never heard of it. It tries again with the same key, and the transaction finds the first one:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+INSERT INTO links (code, owner_id, target)
+VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING;
+-- 0 rows: the code is taken. Draw another and repeat this line.
+
+INSERT INTO create_requests (owner_id, key, body_hash, code)
+VALUES ($2, $4, $5, $1) ON CONFLICT DO NOTHING;
+-- 0 rows: this request was handled before. ROLLBACK, read the
+-- stored row, and answer with its code, or 422 if the body differs.
+COMMIT;</code></pre></figure>
+<p>If two tries with one key arrive together, the second insert of the key <strong>waits</strong> until the first transaction ends, and then finds the row. The primary key does the work of a lock.</p>
+<p>The same helps with a hidden case. When no replica confirms, the app server gives up and answers 503, but the primary <a href="../replication/">may already have stored the link itself</a>. So 503 means &quot;not confirmed&quot;, not &quot;did not happen&quot;, and a retry with the same key is right in both cases.</p>
+<h3 id="opening-a-link">Opening a link</h3>
+<ol>
+<li>The server first checks the shape: seven characters, all from the alphabet. Anything else is a 404 without any lookup.</li>
+<li>It asks its own memory, then Redis, then a replica, and stops at the first that knows.</li>
+<li>It compares the expiry time with its own clock on <strong>every</strong> visit. Copies can be old, so the copy carries the time with it.</li>
+<li>It answers, and adds one to a number in memory. The visitor does not wait for the count.</li>
+</ol>
+<p>Where does the time go? Assume 1 ms between machines in a region. From its own memory the server answers in well under a millisecond, from Redis in about 1 to 2, from a replica in 3 to 5. Our target of 50 ms leaves room for a slow disk read. For the visitor, the network outside matters more: from Sydney to Virginia one round trip takes, say, 200 ms.</p>
+<p>What if Redis is <strong>slow</strong> and does not fail? Then every visit waits for it, and the servers fill up with waiting requests. So a lookup in Redis gets a <strong>timeout</strong> of about 20 ms, and after several failures in a row a <a href="../containing-failure/">circuit breaker</a> skips Redis for a few seconds.</p>
+<h3 id="disabling-a-link">Disabling a link</h3>
+<p>The database first, then Redis. If it were the other way round and the database write failed, the cache would say &quot;disabled&quot; for an hour and then the link would come back to life.</p>
+<h3 id="keep-the-caches-honest">Keep the caches honest</h3>
+<p>Two caches of our own hold each popular link: the memory of an app server, for 10 seconds, and Redis, for an hour. How long can a disabled link still work? If nothing told Redis, over an hour. So creating and disabling also write to Redis, after the database has committed. The details decide whether it works.</p>
+<p><strong>Do not delete on disable. Write &quot;disabled&quot;.</strong> Deleting leaves a gap. A server that missed a moment ago may have read the old row from a replica that is behind. It then stores the old target in the empty place, for an hour. This is <a href="../invalidation-consistency/">a race you have met</a>. So:</p>
+<ul>
+<li>Disabling sets the entry to &quot;disabled&quot;, whatever is there.</li>
+<li>A server that fills the cache after a miss uses <code>SET ... NX</code>, which stores only if nothing is there. An old value can never replace &quot;disabled&quot;.</li>
+</ul>
+<p>After an hour the entry expires, and by then the replica has long caught up. If it could be an hour behind, you should have been woken long before.</p>
+<p><strong>Unknown codes</strong> are stored as &quot;not found&quot; for 30 seconds, also with <code>NX</code>, so that a mistyped address in a popular post does not reach the database each time. Creating a link writes its entry without <code>NX</code>, so it replaces such a &quot;not found&quot;, and a new link works at once even if the replicas lag.</p>
+<p>Add it up: a disabled link works for at most 10 more seconds, from app server memory, <strong>if</strong> the write to Redis succeeded. If it failed, the server tries again, and tells the owner &quot;disabled, may take up to an hour&quot; instead of claiming success. That sentence in the interface is part of the design.</p>
+<p>Here is the race again, as a drawing. It is the reason for <code>NX</code>:</p>
+<p>Server 2 read the old row before the change reached its replica. It is slow, and writes to Redis <strong>after</strong> server 1. With a plain <code>SET</code>, or if server 1 had only deleted the entry, the fraudulent link would work for another hour.</p>
+<h3 id="301-or-302">301 or 302?</h3>
+<p>Both send the browser to the address in <code>Location</code>. The difference is what the browser remembers.</p>
+<ul>
+<li><strong>301 Moved Permanently</strong> is <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.2">heuristically cacheable</a>. If you say nothing else, a browser may keep it and go straight to the target next time, without asking you.</li>
+<li><strong>302 Found</strong> says that the address <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.3">might be altered on occasion</a>, so clients should keep using the short one. It is stored only if you say so.</li>
+</ul>
+<p>With a plain 301, a returning visitor is faster, and invisible. Worse, the link cannot be called back: disable a fraudulent link, and browsers that remember it still go there. We need the count and the off switch, so:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 302 Found
+Location: https://tickets.example/hall/2027/spring?seat=any
+Cache-Control: no-store</code></pre></figure>
+<p>The status alone is not the whole decision. The header decides, and it can turn a 301 into something short-lived as well. On 26 December 2026 we asked for a bit.ly link with <code>curl -I</code>, and the answer was a <strong>301 with <code>Cache-Control: private, max-age=90</code></strong>: the browser may remember it for 90 seconds, and no shared cache may.</p>
+<p>Send <code>no-store</code> with 404 and 410 too. Both are <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.1">cacheable by default</a>, and a remembered 404 would hide a link that is created a minute later.</p>
+<h2 id="store-the-data">Store the data</h2>
+<p>Start from the questions the system must answer, each with its frequency:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The target of a code</td>
+<td>5,800 a second</td>
+<td>Primary key of <code>links</code></td>
+</tr>
+<tr>
+<td>Was this create handled before?</td>
+<td>58 a second</td>
+<td>Primary key of <code>create_requests</code></td>
+</tr>
+<tr>
+<td>Visits of a code, per day</td>
+<td>When an owner looks</td>
+<td>Primary key of <code>visits</code></td>
+</tr>
+<tr>
+<td>My links, newest first</td>
+<td>When an owner looks</td>
+<td>Index <code>links_by_owner</code></td>
+</tr>
+<tr>
+<td>Which links have expired?</td>
+<td>Once a night</td>
+<td>Index <code>links_to_clean</code></td>
+</tr>
+</tbody></table></div>
+<p>Every question has an index that answers it, and there is no index without a question. That is the whole method.</p>
+<h3 id="the-links-database">The links database</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE links (
+  code       text PRIMARY KEY CHECK (code ~ '^[0-9A-Za-z]{7}$'),
+  owner_id   bigint NOT NULL,
+  target     text,                -- NULL once the link has expired
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now() + interval '5 years',
+  disabled   boolean NOT NULL DEFAULT false
+);
+-- &quot;My links, newest first&quot;
+CREATE INDEX links_by_owner ON links (owner_id, created_at DESC);
+-- &quot;What has expired and still has a target?&quot;
+CREATE INDEX links_to_clean ON links (expires_at)
+  WHERE target IS NOT NULL;
+
+CREATE TABLE create_requests (
+  owner_id   bigint NOT NULL,
+  key        text   NOT NULL,     -- the Idempotency-Key
+  body_hash  bytea  NOT NULL,     -- to notice a different body
+  code       text   NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, key)
+);</code></pre></figure>
+<p>A few rows of <code>links</code>, with the targets shortened:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> code    | owner_id | target               | expires_at | disabled
+---------+----------+----------------------+------------+---------
+ aZ3kP9x |     1042 | https://tickets.e... | 2031-12-26 | f
+ Qm81TbR |     1042 | https://shop.exam... | 2031-12-20 | t
+ 7yWcE2k |      311 |                      | 2025-01-09 | f</code></pre></figure>
+<p>The first works. The second is disabled: its target is kept, because the owner may ask why. The third has expired: its target is gone and <strong>its code remains</strong>.</p>
+<p><strong>Why keep it?</strong> If the row were deleted, the random generator could draw that code again, and an old poster would lead to a new owner&#39;s page. This is no rare event, as exercise 2 shows.</p>
+<p><strong>Why a partial index?</strong> <code>links_to_clean</code> holds only rows that still have a target. A cleaned link leaves it, so the nightly job never looks at the same link twice, and the index does not grow with links that ended years ago.</p>
+<p><strong>Why PostgreSQL?</strong> We need a primary key that judges races, a transaction over two tables, and three ordinary indexes, for 58 writes a second. Any relational database does this. A <a href="../key-value-document/">key-value store</a> can do the first lookup just as well, and earns its place when one machine is no longer enough. The section on other designs compares them.</p>
+<h3 id="the-visits-database">The visits database</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE visits (
+  code text   NOT NULL,
+  day  date   NOT NULL,
+  n    bigint NOT NULL,
+  PRIMARY KEY (code, day)
+) PARTITION BY RANGE (day);
+CREATE TABLE visits_2026_12 PARTITION OF visits
+  FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');
+
+CREATE TABLE visit_totals (       -- everything older than the days
+  code text PRIMARY KEY,
+  n    bigint NOT NULL
+);
+CREATE TABLE batches (
+  id        text PRIMARY KEY,     -- 'app3-9f21c0-1841'
+  stored_at timestamptz NOT NULL DEFAULT now()
+);</code></pre></figure>
+<p><code>visits</code> has one row for each link and day. It is <strong>partitioned</strong> by month: one table to the outside, one piece of storage for each month inside. Old months can then be removed in an instant, where a <code>DELETE</code> of a hundred million rows would take hours and leave holes.</p>
+<p>An owner&#39;s statistics are the total of the old months plus the recent days. For our link, that is 50 + 1,200 + 300 = 1,550.</p>
+<h3 id="what-is-in-redis">What is in Redis</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+<th>Kept</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>link:aZ3kP9x</code></td>
+<td>target and expiry time</td>
+<td>1 hour</td>
+</tr>
+<tr>
+<td><code>link:Qm81TbR</code></td>
+<td><code>disabled</code></td>
+<td>1 hour</td>
+</tr>
+<tr>
+<td><code>link:0000000</code></td>
+<td><code>none</code>: no such code</td>
+<td>30 seconds</td>
+</tr>
+<tr>
+<td><code>limit:create:1042</code></td>
+<td>creations of this account</td>
+<td>1 minute</td>
+</tr>
+<tr>
+<td><code>limit:404:203.0.113.9</code></td>
+<td>misses of this address</td>
+<td>1 minute</td>
+</tr>
+</tbody></table></div>
+<p>Everything has an expiry time, so nothing can stay wrong for ever. When memory is full, Redis removes the least recently used keys, if you set <code>maxmemory-policy</code> to <a href="../eviction/"><code>allkeys-lru</code></a>. With its default setting it would refuse new entries.</p>
+<h3 id="the-jobs-of-the-worker">The jobs of the worker</h3>
+<p><strong>Clean expired links</strong>, a thousand at a time, until no row changes. Small steps keep locks short and give the replicas time to follow:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE links SET target = NULL
+WHERE code IN (
+  SELECT code FROM links
+  WHERE expires_at &lt; now() AND target IS NOT NULL
+  ORDER BY expires_at LIMIT 1000
+);</code></pre></figure>
+<p><strong>Add up a finished month and drop it.</strong> Both in one transaction: if the worker dies halfway, neither happened, and it can simply start again.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+INSERT INTO visit_totals AS t (code, n)
+SELECT code, sum(n) FROM visits_2026_12 GROUP BY code
+ON CONFLICT (code) DO UPDATE SET n = t.n + excluded.n;
+DROP TABLE visits_2026_12;
+COMMIT;</code></pre></figure>
+<p>Without the transaction, a crash between the two steps would leave a month that is in the total <strong>and</strong> in the table, and the next run would add it again. A test on PostgreSQL 18, with a <code>ROLLBACK</code> in place of <code>COMMIT</code> as the crash, left the total at 50 and both days in the table. After a complete run the total was 1,550 and the month was gone.</p>
+<p>Drop a month only when no batch for it can still arrive. We keep three months, and servers give up on a batch after a day.</p>
+<p><strong>Check old targets again.</strong> Each night, send the links with the most visits to the fraud check. A page that was harmless at creation may not be today.</p>
+<p>What if two workers run by accident? Cleaning twice does no harm. The monthly job is protected by its transaction: the second <code>DROP</code> finds no table and fails. Still, let each job take <a href="../coordination-locks/">a lock in the database</a> first, so that only one runs.</p>
+<h2 id="build-it">Build it</h2>
+<p>The part of this design that is most often wrong is the counting, so build that here.</p>
+<p>Each server adds up in memory and writes the sums. 5,800 visits a second in windows of five seconds are at most 29,000 rows for all servers together, and fewer when links are popular: a thousand visits to one link become one row. A single row for one popular link, updated by every visit, would be <a href="../hot-spots/#write-hot-keys">a hot row</a> that all servers queue for.</p>
+<p>One question remains, the usual one: a server sends a batch, and the answer does not come. Was it stored? If it sends again, the visits may count twice. If not, they may be lost. The batch therefore carries <a href="../delivery-idempotency/">an ID that is stored in the same transaction</a>. Save this as <code>counting.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+from collections import Counter
+
+db = sqlite3.connect(&quot;:memory:&quot;, autocommit=True)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE visits (code TEXT, day TEXT, n INTEGER,
+                     PRIMARY KEY (code, day));
+CREATE TABLE batches (id TEXT PRIMARY KEY);
+&quot;&quot;&quot;)
+
+
+def apply(batch_id, counts):
+    db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    new = db.execute(&quot;INSERT INTO batches VALUES (?) &quot;
+                     &quot;ON CONFLICT DO NOTHING&quot;, (batch_id,)).rowcount
+    if new:
+        db.executemany(
+            &quot;INSERT INTO visits VALUES (?, ?, ?) ON CONFLICT &quot;
+            &quot;(code, day) DO UPDATE SET n = n + excluded.n&quot;,
+            [(*key, n) for key, n in sorted(counts.items())])
+    db.execute(&quot;COMMIT&quot;)
+
+
+class Server:
+    def __init__(self, name):
+        self.name, self.serial = name, 0
+        self.open, self.waiting = Counter(), []
+
+    def visit(self, code):
+        self.open[code, &quot;2026-12-26&quot;] += 1       # no database here
+
+    def flush(self, lose_answer=False):
+        if self.open:                            # close the batch
+            self.serial += 1
+            batch_id = f&quot;{self.name}-{self.serial}&quot;
+            self.waiting.append((batch_id, self.open))
+            self.open = Counter()
+        while self.waiting:
+            apply(*self.waiting[0])
+            if lose_answer:
+                return print(&quot;  committed, but the answer was lost&quot;)
+            self.waiting.pop(0)
+
+
+def stored():
+    return db.execute(&quot;SELECT sum(n) FROM visits&quot;).fetchone()[0]
+
+
+s = Server(&quot;a1-boot7&quot;)
+for _ in range(1000):
+    s.visit(&quot;aZ3kP9x&quot;)
+s.flush(lose_answer=True)
+for _ in range(200):
+    s.visit(&quot;aZ3kP9x&quot;)
+s.flush()               # repeats the first batch, then the second
+print(&quot;1200 visits, stored:&quot;, stored())
+
+for _ in range(300):
+    s.visit(&quot;aZ3kP9x&quot;)
+del s                   # the process dies before its next flush
+print(&quot;1500 visits, stored:&quot;, stored())</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>  committed, but the answer was lost
+1200 visits, stored: 1200
+1500 visits, stored: 1200</code></pre></figure>
+<p>Three things to notice:</p>
+<ol>
+<li><strong>The batch is closed before it is sent.</strong> New visits go into a new batch. If you added them to the waiting one, its ID would stand for two different contents, and the repeat would be thrown away with the new visits in it.</li>
+<li><strong>The lost answer did no harm.</strong> The first batch arrived twice and was added once: 1,200, not 2,200.</li>
+<li><strong>The crash did.</strong> 300 visits were only in memory and are gone. The program does not protect them, and our requirements allow it. At the peak one server gets about 970 visits a second, so a crash loses up to about 4,800 of them. An orderly shutdown flushes first.</li>
+</ol>
+<p>If visits were money, for example in advertising, this would be wrong. You would write each visit to <a href="../kafka/">a durable log such as Kafka</a> before answering, or accept the loss and say so in the contract.</p>
+<p>Two limits belong in the real program. The waiting batches must be bounded: when the visits database is away for long, drop the oldest and raise an alarm, or a counting fault becomes a memory fault that takes redirects down. And rows in <code>batches</code> can be deleted after a few days, once no server could still repeat them.</p>
+<p>A visit is also not a person. Chat programs open links to show a preview, and scanners open them to look for fraud. Call the number &quot;visits&quot;, and filter known robots when you show it.</p>
+<h3 id="the-whole-service">The whole service</h3>
+<p>In the lab you build the complete service in Python: codes and collisions, target checks, redirects, the cache, counting that survives a lost answer, and creation that can be repeated safely. Its tests kill the server and check what remains.</p>
+<p><lab-url-shortener></lab-url-shortener></p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p>A design is finished for a size. Say which part breaks first as traffic grows, and what you would do then. Do not build it now.</p>
+<p><strong>At 5 times the traffic</strong>, about 29,000 redirects a second. App servers go from 6 to about 30, which is only money. Redis is still comfortable. The visits database is next: up to 29,000 rows a second. Lengthen the flush window for quiet links, or split the visits by code over several databases, which is easy because nothing joins them.</p>
+<p><strong>At 20 times</strong>, over 100,000 a second, the links reach 14 TB in five years. Restoring a backup of that size takes too long, which usually hurts before speed does. Now <a href="../partitioning-sharding/">shard</a> by a hash of the code. A redirect goes to one shard. The question &quot;this owner&#39;s links&quot; touches all of them, so it gets its own table, sharded by owner. This is also the point where a managed key-value store becomes the simpler choice. New links get 8 characters. Old ones keep their 7, because nothing says that all codes must be equally long.</p>
+<p><strong>Visitors far away.</strong> From Sydney to a server in Virginia a round trip takes, say, 200 ms. A new connection needs one for TCP, one for TLS 1.3 and one for the request: 600 ms before the browser even learns where to go. App servers, a cache and a read replica in a second region bring this down to local round trips. Creation can still go to one primary, since people wait gladly for that. That is <a href="../multi-region/">a read-local, write-global design</a>, the easy kind.</p>
+<p><strong>Everything at the edge.</strong> The last step is to keep a copy of all links near every visitor, and to answer there. The section on other designs weighs it.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What visitors and owners notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Nothing works</td>
+<td>Point DNS at the load balancer. Practise it: records with a short TTL, and servers that can stand direct traffic for a while</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Only busy links work</td>
+<td>A managed service in all zones, which hides the loss of one machine</td>
+</tr>
+<tr>
+<td>One app server</td>
+<td>A few failed requests</td>
+<td>The balancer removes it. Up to 5 s of its counts are lost</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Redirects a little slower</td>
+<td>Replicas take all lookups, as tested. Short timeouts, so nobody waits for a dead cache</td>
+</tr>
+<tr>
+<td>Links primary</td>
+<td>No creating or disabling for a minute or so</td>
+<td>Redirects use replicas and caches. A replica is promoted</td>
+</tr>
+<tr>
+<td>Both replicas</td>
+<td>No creating or disabling</td>
+<td>Nobody confirms writes. Lookups go to the primary</td>
+</tr>
+<tr>
+<td>Visits database</td>
+<td>Counts stop growing</td>
+<td>Batches wait in memory, up to the limit</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Nothing for days</td>
+<td>Expiry is checked at each visit, so the job only saves space</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>Little</td>
+<td>Four app servers carry the peak. If the primary was there, see above</td>
+</tr>
+<tr>
+<td>Bad release</td>
+<td>Possibly everything</td>
+<td><a href="../safe-delivery/">Release step by step</a>, watch the share of 404</td>
+</tr>
+</tbody></table></div>
+<p>You can try each row on the map above. The table shows why the two availability targets were worth separating. <strong>Redirects need any one copy of the data. Creating needs the primary.</strong> Nothing on the visitor&#39;s path waits for a part that only owners need.</p>
+<p>Two failures deserve more thought.</p>
+<p><strong>The primary dies and cannot be reached to disable a fraudulent link.</strong> For a minute the off switch does not work. If that is not acceptable, let the abuse team write &quot;disabled&quot; straight into Redis, and repeat the database write later.</p>
+<p><strong>Everything is healthy and the answer is wrong.</strong> A bug that answers 404 for good links makes no server unhealthy. So measure what visitors see: the share of 302, 404 and 410, and a test link in each region that is opened every minute. A sudden rise of 404 is either a bug or a scanner, and both are worth a look.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<p>Servers can all be healthy while visitors see errors. So measure first what visitors and owners get, then what explains it. The values are examples for this design:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redirects without a 5xx</td>
+<td>Over 99.99%</td>
+<td>Below 99.9% for 5 minutes</td>
+</tr>
+<tr>
+<td>Redirect time, 99th percentile</td>
+<td>Under 50 ms</td>
+<td>Over 200 ms for 5 minutes</td>
+</tr>
+<tr>
+<td>Share of 404</td>
+<td>About 1%</td>
+<td>Over 10%: a bug or a scanner</td>
+</tr>
+<tr>
+<td>Creates that succeed</td>
+<td>Over 99.9%</td>
+<td>Below 95% for 5 minutes</td>
+</tr>
+<tr>
+<td>Test link, opened each minute from each region</td>
+<td>302 to the right target</td>
+<td>Two failures in a row</td>
+</tr>
+</tbody></table></div>
+<p>These explain the first group. Look at them in working hours, before they become a problem:</p>
+<ul>
+<li><strong>Redis hit ratio.</strong> If it falls, the replicas feel it next.</li>
+<li><strong>Replica lag.</strong> Normally well under a second. It limits how old a cache fill can be.</li>
+<li><strong>Age of the oldest waiting batch.</strong> Should be under 10 seconds. If it grows, counts are stuck, and visits will soon be dropped.</li>
+<li><strong>Second draws for a code.</strong> About 1 in 1,174 creations when the space is as full as we planned. A sudden rise means that the random source is broken.</li>
+<li><strong>Free disk, and links created a day.</strong> Together they say when the next step is due.</li>
+<li><strong>Last success of each nightly job.</strong> A job that silently stopped is found this way, or a year later.</li>
+</ul>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p>A shortener hides where a link goes. That is useful to people who want to hide it, so abuse is a normal state, not an accident.</p>
+<ul>
+<li><strong>Fraud and malware.</strong> Check targets when a link is created, and again later, because a page can turn bad after a week. Google&#39;s Safe Browsing, for example, lets programs <a href="https://developers.google.com/safe-browsing/reference">check addresses against its lists of unsafe web resources</a>. Offer a report button, and show the target before visiting on request.</li>
+<li><strong>Which targets are allowed.</strong> Accept only <code>http</code> and <code>https</code>. A <code>javascript:</code> address has no place here. Refuse control characters, because a line break inside <code>Location</code> could <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-5.5">start a new header</a>. Refuse your own domain, or two links could send a browser in circles.</li>
+<li><strong>Keep the domains apart.</strong> Serve short links from one domain and the signed-in website from another, so that no login cookie is ever sent with a visit.</li>
+<li><strong>Scanning.</strong> <a href="../rate-limiting/">Limit the 404 answers</a> for each address, not only the requests, because a scanner misses over 99.9% of the time. It will <a href="../abuse-ddos/">move between addresses</a>, so this slows it and does not stop it.</li>
+<li><strong>Creating in bulk.</strong> Limit for each account, with lower limits for new ones.</li>
+<li><strong>Personal data.</strong> Long addresses can hold names and tokens. Do not write targets to logs, and do not keep visitors&#39; IP addresses for a feature that only needs a sum.</li>
+</ul>
+<h2 id="worked-example-one-link-40-000-visits-a-second">Worked example: one link, 40,000 visits a second</h2>
+<p>A singer with 80 million followers posts one of our links. Within a minute it gets 40,000 visits a second. What happens?</p>
+<p><strong>The database notices nothing.</strong> Each app server holds the link in memory and asks Redis again every 10 seconds. The caches do what they are for.</p>
+<p><strong>The app servers do.</strong> Six servers at 1,500 a second can answer 9,000. The other 31,000 wait or fail, and with them the visitors of every other link. Caching the data did not remove the work of answering. We would need 27 servers at full load, 40 with a safe margin, within a minute. <a href="../stateless-scaling/">Autoscaling</a> is not that fast.</p>
+<p>This is the problem that brought the CDN into stage 6. Let it keep the answer. For links marked as busy, send:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 302 Found
+Location: https://singer.example/tour
+Cache-Control: public, max-age=0, s-maxage=60</code></pre></figure>
+<p><code>s-maxage=60</code> lets the CDN keep the answer for a minute. <code>max-age=0</code> makes a browser ask again each time, and it asks the CDN. If the CDN has 300 locations and each fetches once a minute, we get <strong>5 requests a second</strong> in place of 40,000.</p>
+<p>Now pay the bill for it:</p>
+<ol>
+<li><strong>Counting.</strong> Our servers see 5 of 40,000 visits. The count for these links must come from the CDN&#39;s logs, which arrive some minutes later. A link must be counted from one source at a time, or visits count twice.</li>
+<li><strong>Disabling.</strong> The CDN may keep an answer that was up to 10 seconds old already, for 60 more. That is 70 seconds, over our promise of a minute. Use <code>s-maxage=45</code>, which gives 55, and <a href="../cdn-multilayer/#purging-and-versioned-urls">purge</a> as well. At 45 seconds we get about 7 requests a second, still nothing.</li>
+<li><strong>Cost.</strong> The CDN charges for each request. For quiet links the cache does nothing: a link with ten visits a day is never in the CDN&#39;s cache when the next one comes.</li>
+</ol>
+<p><strong>Decision:</strong> put the CDN in front of all redirects, although quiet links gain no caching from it. We cannot know which link will be busy next, and changing DNS in the middle of a rush is too late. The CDN also helps against <a href="../abuse-ddos/">attacks</a>, so the price per request buys more than one thing. Links get <code>no-store</code> until a server sees one pass 100 visits a second, and then <code>s-maxage=45</code>. Some CDNs also understand a header of their own, <a href="https://www.rfc-editor.org/rfc/rfc9213.html"><code>CDN-Cache-Control</code></a>, which lets you say <code>no-store</code> to browsers and 45 seconds to the CDN without mixing the two. Only a few links ever change, and they are the ones that could hurt the rest.</p>
+<h2 id="unique-ids-across-many-machines">Unique IDs across many machines</h2>
+<p>Our codes are random because people see them. Most systems need another kind of ID as well: for orders, messages, photos, and here for each batch of counted visits. Nobody guesses them, but there are many, and many machines make them at once. The problem is worth learning properly here, because later designs use it.</p>
+<p>What can you ask of an ID? That it is <strong>unique</strong>, always. Perhaps that it is <strong>small</strong>, because it is repeated in every index and every reference. Perhaps that it <strong>roughly follows time</strong>, so that new rows land at <a href="../storage-engines/">the right edge of the index</a> and &quot;the newest 20&quot; is a simple range. And perhaps that machines can make it <strong>without asking anyone</strong>, so that no single part can stop all creation. No method gives all of these at their best.</p>
+<p><strong>One counter.</strong> A database sequence is unique, small and ordered. It needs a round trip, and if that database is down, nobody gets a number. Do not promise that it has no gaps: PostgreSQL&#39;s <code>nextval</code> calls <a href="https://www.postgresql.org/docs/18/sql-createsequence.html">are never rolled back, so sequences cannot be used for &quot;gapless&quot; numbering</a>.</p>
+<p><strong>Blocks from a counter.</strong> A server takes 1,000 numbers at once and hands them out from memory. One round trip serves 1,000 IDs, and the server can go on for a while if the counter is away. A crash wastes the rest of the block, so there are gaps. Numbers from two servers are mixed, so order is only rough.</p>
+<p><strong>Several counters.</strong> Flickr ran two <a href="https://code.flickr.net/2010/02/08/ticket-servers-distributed-unique-primary-keys-on-the-cheap/">ticket servers</a>, small databases that only gave out numbers, one the odd and one the even. If one stopped, the other carried on. The two drifted apart by some hundred thousand numbers, which, they wrote, &quot;hurts no one&quot;.</p>
+<p><strong>Time, machine, sequence.</strong> In 2010 Twitter published <a href="https://github.com/twitter-archive/snowflake/tree/snowflake-2010">Snowflake</a>. A 64-bit number is put together from three parts, with one bit left at zero so that it stays positive:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> 0 | 41 bits: milliseconds | 10 bits: machine | 12 bits: sequence
+     since a chosen epoch     0 to 1023         0 to 4095</code></pre></figure>
+<p>The milliseconds since a chosen start, the <strong>epoch</strong>, come first, so sorting by number sorts by time. The machine number keeps machines apart without a word between them. The sequence separates IDs made in the same millisecond. 41 bits of milliseconds last 69 years.</p>
+<p><strong>Random, with or without time.</strong> A <strong>UUID</strong> has 128 bits. Version 4 is almost all random, so any program can make one with no setup at all, and collisions are too rare to plan for. <a href="https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7">Version 7</a> puts 48 bits of milliseconds first and random bits after, so new values land together in an index. PostgreSQL 18 <a href="https://www.postgresql.org/docs/18/functions-uuid.html">has <code>uuidv7()</code> built in</a>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Bits</th>
+<th>Needs</th>
+<th>Watch out for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Counter or blocks</td>
+<td>up to 64</td>
+<td>A database, now and then</td>
+<td>Shows how many you have</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>64</td>
+<td>A machine number for each process</td>
+<td>Clocks, and numbers used twice</td>
+</tr>
+<tr>
+<td>UUID version 4</td>
+<td>128</td>
+<td>Nothing</td>
+<td>Random inserts in a large index</td>
+</tr>
+<tr>
+<td>UUID version 7</td>
+<td>128</td>
+<td>A roughly right clock</td>
+<td>Shows when it was made</td>
+</tr>
+</tbody></table></div>
+<p>Snowflake hides its difficulty in two words: &quot;machine number&quot; and &quot;clock&quot;. Save this as <code>snowflake.py</code>. The clock is a variable, so that we can break it on purpose.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from datetime import datetime, timezone
+
+EPOCH = 1_767_225_600_000        # 2026-01-01 in milliseconds
+
+
+class ClockWentBack(Exception):
+    pass
+
+
+class Generator:
+    def __init__(self, machine, clock):
+        assert 0 &lt;= machine &lt; 1024
+        self.machine, self.clock = machine, clock
+        self.last, self.sequence = -1, 0
+
+    def next(self):
+        now = self.clock()
+        if now &lt; self.last:
+            raise ClockWentBack(f&quot;{self.last - now} ms&quot;)
+        if now == self.last:
+            self.sequence += 1
+            if self.sequence == 4096:       # this millisecond is full
+                while now == self.last:
+                    now = self.clock()
+        if now != self.last:
+            self.last, self.sequence = now, 0
+        return ((now - EPOCH) &lt;&lt; 22 | self.machine &lt;&lt; 12
+                | self.sequence)
+
+
+def read(number):
+    ms = (number &gt;&gt; 22) + EPOCH
+    when = datetime.fromtimestamp(ms / 1000, timezone.utc)
+    return (f&quot;{when:%H:%M:%S.%f}&quot;[:-3], number &gt;&gt; 12 &amp; 1023,
+            number &amp; 4095)
+
+
+time = EPOCH + 43_200_000
+a, b = Generator(5, lambda: time), Generator(6, lambda: time)
+ids = [a.next(), a.next(), b.next()]
+time += 1
+ids.append(a.next())
+for number in ids:
+    print(number, *read(number))
+print(&quot;in order of time:&quot;, ids == sorted(ids))
+
+twin = Generator(5, lambda: time)           # a second machine 5
+print(&quot;machine number used twice, same ID:&quot;, twin.next() == ids[-1])
+
+time -= 20                                  # the clock is set back
+try:
+    a.next()
+except ClockWentBack as error:
+    print(&quot;refused, clock went back&quot;, error)
+time += 20                                  # the same moment again
+restarted = Generator(5, lambda: time)      # has forgotten self.last
+print(&quot;after a restart, same ID again:&quot;, restarted.next() == ids[-1])</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>181193932820480 12:00:00.000 5 0
+181193932820481 12:00:00.000 5 1
+181193932824576 12:00:00.000 6 0
+181193937014784 12:00:00.001 5 0
+in order of time: True
+machine number used twice, same ID: True
+refused, clock went back 20 ms
+after a restart, same ID again: True</code></pre></figure>
+<p>Read the output from the top. The first two IDs share a millisecond and differ in the sequence. The third comes from machine 6 and never met the other two. All four sort by time.</p>
+<p>Then three ways to break it:</p>
+<ol>
+<li><strong>A second machine 5.</strong> It makes the same ID, and no error appears anywhere. Machine numbers must be handed out by something that never gives one twice, for example <a href="../coordination-locks/">a lease in a coordination service</a>. Copying a configuration file to a new server is the classic way to go wrong.</li>
+<li><strong>The clock goes back.</strong> <a href="../time-clocks/">Clocks are corrected</a>, sometimes backwards. The generator remembers its last millisecond and refuses to work until time has caught up. Twitter&#39;s version <a href="https://github.com/twitter-archive/snowflake/tree/snowflake-2010">did the same</a>. A refusal of 20 ms is a small fault. A duplicate order number is a large one.</li>
+<li><strong>The clock goes back and the process restarts.</strong> The memory of the last millisecond is gone, and the same ID comes out again. Defences are to store a &quot;used up to&quot; time on disk now and then and start after it, or to take a new machine number at every start.</li>
+</ol>
+<p><strong>Which one for us?</strong> Not for the code: a 64-bit number takes up to 11 characters in base62, as <code>codes.py</code> printed, and it reveals its time and its neighbours. For the ID of a counting batch we use the server&#39;s name, a random value drawn at each start, and a counter. No clock is involved, so none can break it.</p>
+<p>And in general? If everything goes into one database, use its sequence. If many programs create rows and 16 bytes for each reference are acceptable, UUID version 7 is the least work. Choose Snowflake when 64 bits matter and you can look after machine numbers. The RFC adds a warning for all of them: <a href="https://www.rfc-editor.org/rfc/rfc9562.html#section-8">do not assume that UUIDs are hard to guess</a>. An ID says <strong>which</strong> thing you mean, never that you may see it.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<p>Two wishes come up in almost every discussion of this system. Each is a small design of its own.</p>
+<h3 id="what-if-owners-want-their-own-names">What if owners want their own names?</h3>
+<p><code>sho.rt/spring-tour</code> is easier to remember than <code>sho.rt/aZ3kP9x</code>. The owner sends <code>&quot;name&quot;: &quot;spring-tour&quot;</code> with the create request.</p>
+<ul>
+<li><strong>Same table, same primary key.</strong> A name is a code that the owner chose. The insert either succeeds or changes no row, and then the answer is <strong>409 Conflict</strong>. Do not draw another name: the owner wanted this one.</li>
+<li><strong>Tell names and codes apart.</strong> Allow names of 4 to 30 characters, but never exactly 7. Then the length of a path says which it is. The <code>CHECK</code> in the table becomes a little longer.</li>
+<li><strong>Upper and lower case.</strong> Codes need the difference, and people typing a name do not expect one. So change names to lower case, when storing and when looking up.</li>
+<li><strong>Reserved words.</strong> Keep <code>help</code>, <code>login</code>, <code>admin</code> and the like for yourself, with a list. Add well-known brands, or somebody will offer <code>sho.rt/your-bank</code>.</li>
+<li><strong>Names run out, codes do not.</strong> People will take thousands of good names just to have them. Limit them for each account. And a name is never given to a second owner, for the same reason as a code.</li>
+<li><strong>They can be guessed</strong>, by definition. Another reason never to treat a link as a secret.</li>
+</ul>
+<p>Nothing else in the design changes, which is a good sign for it.</p>
+<h3 id="what-if-owners-want-countries-and-devices">What if owners want countries and devices?</h3>
+<p>&quot;1,550 visits&quot; becomes &quot;900 from Germany, 70% on a phone, mostly from one newsletter&quot;. The number for each day no longer holds that. We need one <strong>event</strong> for each visit, and now a queue is right:</p>
+<ol>
+<li>The app server builds an event: a unique ID, code, time, country, kind of device, and the site the visitor came from. The country is looked up from the IP address, and <strong>the address is then thrown away</strong>. You cannot leak what you never stored.</li>
+<li>It sends events to Kafka in the background, in groups. At 1,929 visits a second and 100 bytes each this is only 0.2 MB/s, but 500 GB a month.</li>
+<li>A consumer reads them and adds them up for each link, day, country and device.</li>
+<li>The sums go to a <a href="../specialized-databases/">column store</a>, which is built for questions such as &quot;sum over these links by country&quot;.</li>
+<li>The raw events stay for 30 days as files. If the consumer had a bug, correct it and calculate again.</li>
+</ol>
+<p><strong>What did we gain and lose?</strong> Kafka keeps the events when the consumer or the store is down, and new questions can be answered from old events. In return you run three more systems. An event may arrive twice, so the consumer must <a href="../delivery-idempotency/">recognise what it has seen</a>. And an app server that crashes still loses the events it had not sent, unless visitors wait for Kafka.</p>
+<p>How many <strong>different</strong> people came? Exact counting needs a list of all visitors of every link. A <a href="../stream-processing/">HyperLogLog</a>, a small structure that estimates the number of different values, does it in about 12 kB for each link, with an error of around 1%. But without cookies or IP addresses you hardly know who is &quot;the same person&quot;, so ask first whether the number is worth its privacy cost.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p>Articles, books and interviewers often draw this system differently. None of these is wrong everywhere. Know what each is for, and what it costs here.</p>
+<p><strong>Codes made in advance.</strong> A <strong>key generation service</strong> fills a table with millions of unused codes, and servers take them in blocks. Creating never meets a collision. But two tables, a filling job and a service must work, and a block is lost when a server crashes. It replaces one extra insert in a thousand creations. It would make sense if collisions were frequent, for example with 5-character codes.</p>
+<p><strong>A counter in Redis.</strong> <code>INCR</code> gives each server the next number, or a block of a thousand. It is fast and simple. But the numbers are guessable unless you scramble them, and now correctness depends on Redis: if it fails over to a standby that missed the last increments, it gives out the same numbers again. Keep the primary key in the database as the judge, whatever makes the codes.</p>
+<p><strong>One code for each long address.</strong> The same address gets the same code, by a hash or by looking the address up. It saves rows when many people shorten the same page. It fits a shortener without accounts or counts. With owners it is wrong, as shown above. It also needs an index on long addresses, larger than the one on codes.</p>
+<p><strong>A Bloom filter in front.</strong> This is a small structure that answers &quot;certainly not there&quot; or &quot;perhaps there&quot;, and so <a href="../distributed-caching/">stops lookups of unknown codes</a>. For 3 billion codes with 1% false answers it needs 3.6 GB in each server, and must learn every new link at once, or it refuses links that work. We stop most nonsense by its shape, remember misses for 30 seconds, and limit addresses that miss often. Add the filter if scanning really loads the database.</p>
+<p><strong>Two services, one for creating and one for redirecting.</strong> They have different load and different targets, so the idea is sound. The good half of it costs nothing: run the <strong>same program</strong> in two groups behind the balancer, one for <code>/api/</code> and one for codes. A flood of creates then cannot starve redirects. Two separate programs with two teams are worth it when there are two teams.</p>
+<p><strong>A key-value store such as DynamoDB or Cassandra.</strong> It spreads over machines by itself, and Bitly made this move at 40 billion links. Creating needs a &quot;store only if absent&quot; operation, which costs more there than a normal write. You give up the transaction over two tables and free questions such as &quot;my links by date&quot;, each of which needs its own table. At 693 GB we would pay that price and get nothing for it.</p>
+<p><strong>Redirects computed at the edge.</strong> The CDN runs your code and holds a copy of all links near every visitor. Redirects take a few milliseconds everywhere, and your servers only create. New links and disabled ones take time to reach every location, and you depend on one company&#39;s product. For a shortener whose visitors are all over the world it is the strongest alternative to our design.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<p>Answer each aloud before you open it. These are the usual ones, in a design review and in an interview.</p>
+<details><summary>Why not a 301? It would save you most of the traffic.</summary><p>It would, and take away two requirements. Browsers that remember the redirect are not counted, and cannot be stopped when a link turns out to be fraud. We save traffic at the CDN instead, for the few links where it matters, because a CDN can be told to forget.</p>
+</details><details><summary>Two people create a link at the same moment and draw the same code. What happens?</summary><p>Both insert. The primary key accepts one. The other sees that 0 rows changed, draws again, and its user notices nothing. It would be wrong to look first and then insert: both would look before either had inserted.</p>
+</details><details><summary>A link was created a second ago, and the first visit gets a 404. How can that be, and what prevents it?</summary><p>The visit missed in Redis and asked a replica that did not have the row yet. Creating therefore writes to Redis before it answers. If that write failed, a 404 is possible for as long as the replica is behind, and the &quot;not found&quot; entry keeps it for 30 seconds more. If that matters, let a miss on a replica ask the primary once before saying 404, with a limit, or a scanner turns every guess into a query on the primary.</p>
+</details><details><summary>Redis loses all its data at the peak. Do you go down?</summary><p>No, if you tested it. The app servers&#39; own memory catches the most popular links, and the two replicas take the rest, up to 5,800 lookups a second. That is within what we planned, but near the limit of their disks. The cache fills again within minutes, most popular links first. If a load test shows that the replicas cannot do it, add one, or let only a part of the misses through at a time.</p>
+</details><details><summary>How do you know that the counts are right?</summary><p>They are not exact, and we say so. A crash loses up to five seconds of one server, and robots are included. What we do guarantee is that nothing is counted twice, because each batch has an ID. To check, compare for one day the sum of all counts with the number of 302 answers in the CDN&#39;s log, which sees every visit. A difference far over what crashes explain is a bug.</p>
+</details><details><summary>What would you build first, with two people and one month?</summary><p>Stage 1, with a second app server and a managed database that has a standby. Random codes, the primary key, the target check, 302 and <code>no-store</code>, tombstones for expired links. Those are hard to change later, because they are printed on posters. Caches, the CDN copy and the separate visits database can come when a graph asks for them.</p>
+</details><details><summary>You must move all links to a new database without stopping. How?</summary><p>Links are almost never changed, which makes it easy. Write every new link and every disabling to both databases. Copy the old rows in the background, without overwriting newer ones. Compare: read from both, answer from the old one, and count differences. When there are none for some days, answer from the new one, and keep writing to the old one until you are sure. Bitly <a href="https://cloud.google.com/blog/products/databases/bitly-migrates-link-data-from-mysql-to-bigtable-for-scalability">did much the same</a>: it read from the new store and kept writing to the old one, in case it had to go back.</p>
+</details><details><summary>What is the weakest point of your design?</summary><p>The CDN and our domain name. Everything enters through one company and one name. We can point DNS straight at the load balancer if the CDN fails, which takes minutes and exposes our servers, and we should practise it. If the domain itself is lost, through an unpaid bill or a stolen account, every link ever printed is dead or, worse, belongs to somebody else. Register it for many years, lock it, and give few people access. No diagram shows this risk.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<p>Every decision in one place, with what would change it.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Random code, 7 characters</td>
+<td>Counter, hash</td>
+<td>No order to follow, collisions are cheap</td>
+<td>The space is over 1% full: add a character</td>
+</tr>
+<tr>
+<td>PostgreSQL, one primary</td>
+<td>Sharded or key-value store</td>
+<td>58 writes a second, 693 GB</td>
+<td>A restore takes longer than you can accept</td>
+</tr>
+<tr>
+<td>302, <code>no-store</code></td>
+<td>301, cached</td>
+<td>Counting and the off switch</td>
+<td>Nobody needs the count</td>
+</tr>
+<tr>
+<td>Counts in memory, 5 s</td>
+<td>Kafka, or a write for each visit</td>
+<td>Little to run, small loss allowed</td>
+<td>Visits are billed, or you need detail</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Only the database</td>
+<td>Steady latency</td>
+<td>The working set fits in database memory</td>
+</tr>
+<tr>
+<td>Wait for one replica</td>
+<td>Confirm at once</td>
+<td>A printed link must not vanish</td>
+<td>You need creates to go on without replicas</td>
+</tr>
+<tr>
+<td>CDN in front of all</td>
+<td>Only for busy links</td>
+<td>No warning before a rush</td>
+<td>Its price per request is too high</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? If your company wants short links for its own posters, one table in a database you already run, two app servers and no cache will do. Even simpler: a service that sells short links. Remember that you then print someone else&#39;s domain on your posters. If you use your own domain with it, you can move later.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Bitly</strong> wrote in 2023 that it handles <a href="https://cloud.google.com/blog/products/databases/bitly-migrates-link-data-from-mysql-to-bigtable-for-scalability">about 360 million clicks and scans on a typical day, and 6 to 7 million new links</a>. That is about 4,200 visits a second on average, close to twice our brief. For years its data was in &quot;a self-managed, manually sharded MySQL database&quot;. What pushed it to Bigtable was running it: daily backups took almost an entire day, changes to the sharding were error-prone, and several regions were hard. The new store began with just over 40 billion records in 26 TB, about 650 bytes each. Clicks were not the hard part. Data that never goes away was the hard part.</p>
+<p><strong>Google</strong> closed its shortener to new links, and later announced <a href="https://developers.googleblog.com/en/google-url-shortener-links-will-no-longer-be-available/">that goo.gl addresses would stop working in August 2025</a>. Weeks before the date <a href="https://blog.google/innovation-and-ai/technology/developers-tools/googl-link-shortening-update/">it changed the plan to preserve actively used links</a>, because they are &quot;embedded in countless documents, videos, posts and more&quot;. Starting a shortener is a promise with no natural end. Decide early what happens to the links if you stop.</p>
+<p><strong>OneDrive and Google Maps</strong> once shared private things by short links. Researchers showed that <a href="https://arxiv.org/abs/1604.02734">5 and 6 characters are so few that all of them can be scanned</a>. They found shared files, accounts that let anyone write into them, and map directions that pointed to people&#39;s homes. The links were treated as secrets and had the strength of a public list.</p>
+<p><strong>Twitter</strong> built Snowflake because it was moving to Cassandra, which had <a href="https://github.com/twitter-archive/snowflake/tree/snowflake-2010">no way to generate sequential IDs</a>. The team asked for at least 10,000 IDs a second for each process, no coordination between machines, rough order by time, and under 64 bits. The layout follows from that list. Copy it when your list is the same.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Designing for a billion users that nobody mentioned.</strong> Shards, queues and an ID service for 58 creations a second. Each adds ways to fail, and the estimate says that one primary is enough.</p>
+<p><strong>Using a 301 because the link is &quot;permanent&quot;.</strong> Counts are too low, and a fraudulent link cannot be stopped in browsers that remember it.</p>
+<p><strong>Counting inside the redirect.</strong> The least important feature can then stop the most important one.</p>
+<p><strong>Deleting expired links.</strong> Their codes come back, on posters that still hang.</p>
+<p><strong>Drawing first.</strong> A diagram before the numbers has boxes for problems you do not have. Here the estimate removed the shards and showed that counting needs a design.</p>
+<p><strong>Stopping at the drawing.</strong> The boxes look finished, but nobody has said what a row looks like, what a cache entry means, or what happens when an answer is lost. That is where designs fail.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-ten-times-the-links">1. Ten times the links</h3>
+<p>The brief changes to 500 million new links a month, everything else the same. Calculate creations and visits per second at the peak, links after five years, and the share of the 7-character space in use. Would you still choose 7?</p>
+<details><summary>Solution</summary><p>500 million a month is 193 a second on average, 579 at the peak. Visits are 19,290 and 57,870. After five years there are 30 billion links, 0.85% of the space.</p>
+<p>Retries are still cheap: one creation in 117 draws twice. But one guess in 117 finds a link, so scanning is ten times easier. Take 8 characters from the start: one more character on a poster, and guesses drop to one in 7,278. The primary still copes with 579 inserts a second. The storage, about 7 TB, is what needs a plan.</p>
+</details><h3 id="2-a-coat-for-the-next-guest">2. A coat for the next guest</h3>
+<p>A colleague wants to delete rows of expired links to save disk. Suppose 3 billion codes have expired and been deleted, and 50 million links are created a month. How many new links a month get a code that somebody has already printed? What does keeping the codes cost?</p>
+<details><summary>Solution</summary><p>Each draw hits a dead code with probability 3 billion / 3.52 million million = 0.085%. For 50 million draws that is about <strong>42,600 a month</strong>, or 1,400 a day. Each may send a stranger to the new owner&#39;s page, and gives the new owner visits that are not theirs.</p>
+<p>Keeping a row without its target costs about 100 bytes with its primary key, in place of 231: the 120-character target is gone. For 3 billion that is roughly 300 GB, on a disk that costs little. You could also keep only the codes, in a table of their own.</p>
+</details><h3 id="3-break-the-counting">3. Break the counting</h3>
+<p>In <code>counting.py</code>, give each attempt its own ID: add <code>import uuid</code>, and replace <code>apply(*self.waiting[0])</code> with <code>apply(str(uuid.uuid4()), self.waiting[0][1])</code>. Predict both &quot;stored&quot; lines before you run it. Then explain why &quot;generate an ID and store it&quot; is not enough as a rule.</p>
+<details><summary>Solution</summary><p>It prints 2200, and 2200 again. The batch of 1,000 was committed, the answer was lost, and the repeat came with a new ID, so the database could not recognise it: 1,000 + 1,000 + 200.</p>
+<p>The ID must be made <strong>once, when the batch is closed</strong>, and stay with it through every attempt. An ID identifies the work, not the attempt.</p>
+</details><h3 id="4-change-the-bits-of-a-snowflake">4. Change the bits of a Snowflake</h3>
+<p>You have 6,000 small processes that each need an ID, at most 100 IDs a millisecond in any of them, and the numbers must last 30 years. Divide the 63 bits.</p>
+<details><summary>Solution</summary><p>6,000 processes need 13 bits (8,192). 100 a millisecond need 7 bits (128). That leaves 63 - 20 = 43 bits for time, which is 2⁴³ ms, about 279 years. Far too many, so spread the spare bits: 41 bits for time still give 69 years, and the two bits go to machine numbers, 15 bits or 32,768. That helps because processes that restart can take a fresh number each time, which solves the restart problem, as long as old numbers are only used again after a long while.</p>
+<p>There is no single right split. The check is that each part covers its need with room to grow.</p>
+</details><h3 id="5-let-owners-change-the-target">5. Let owners change the target</h3>
+<p>Now an owner may change where a link goes at any time. Go through the design: requirements, API, data, caches, counting, security, busy links. What changes, and what was already right?</p>
+<details><summary>Solution</summary><ul>
+<li><strong>API:</strong> <code>PATCH /api/links/CODE</code> with a new <code>url</code>, and an <a href="../rest-apis/#two-people-one-order">ETag with <code>If-Match</code></a>, so that two colleagues do not overwrite each other.</li>
+<li><strong>Data:</strong> keep the history of targets, with who and when. You need it when somebody reports fraud.</li>
+<li><strong>Caches:</strong> a change writes the new target to Redis, like disabling. Now two changes can race: the older write may arrive last. Give each link a version number that grows, and let the cache keep the higher one, with a small script. &quot;Store only if empty&quot; still protects against late fills.</li>
+<li><strong>Status:</strong> 302 with <code>no-store</code> was already right. With a plain 301 this feature would be impossible.</li>
+<li><strong>Security:</strong> this is the big one. A link can pass the check with a harmless target and be changed after it has spread. Check again at every change, and be stricter with links that already have many visits.</li>
+<li><strong>Busy links:</strong> the CDN keeps the old target for up to 45 seconds. Say so, and purge.</li>
+<li><strong>Counting:</strong> decide whether the count belongs to the link or to the target. Say it in the interface.</li>
+</ul>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Start from requirements and numbers. Here they said: creating is tiny, redirects are moderate, and <strong>counting</strong> could become the largest part.</li>
+<li>A <strong>short code</strong> is random, 7 <strong>base62</strong> characters. The <strong>primary key</strong> decides who owns it. Collisions are normal, noticed and cheap.</li>
+<li>A short link is <strong>public</strong>. The chance of a guess depends on how full the space is, not on how codes are made.</li>
+<li><strong>Unique IDs</strong> trade size, order and coordination. <strong>Snowflake</strong> needs machine numbers and clocks looked after, <strong>UUID version 7</strong> needs almost nothing and is twice as large.</li>
+<li><strong>302 with <code>no-store</code></strong> keeps the count and the off switch. Caching at the edge buys enormous capacity and pays with both.</li>
+<li>Counts are added up in memory and flushed in <strong>closed batches with an ID</strong>, stored in the same transaction. A crash loses seconds, a lost answer loses nothing.</li>
+<li><strong>Grow in stages.</strong> Each part is there because a number showed what broke without it. Only two parts hold the truth, and all others can be rebuilt.</li>
+<li>Redirects need <strong>any</strong> copy of the data, creating needs the <strong>primary</strong> and one replica. Keep what only owners need off the visitor&#39;s path.</li>
+</ul>
+<p>Our rows were small: an address of a hundred characters or so. What if people paste the text itself, some of it ten megabytes long, and want it gone in ten minutes? The key stays and nearly everything else moves. That is <a href="../design-pastebin/">the pastebin</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can turn a one-sentence request into requirements, and say which question changes which decision.</li><li>I can estimate creations, visits and storage, and use the numbers to leave parts out.</li><li>I can calculate retries and the chance of a guess for a given code length.</li><li>I can explain why &quot;look, then insert&quot; gives one code to two owners, and fix it.</li><li>I can compare counters, blocks, Snowflake and UUIDs, and name two ways Snowflake makes duplicates.</li><li>I can choose between 301 and 302 with the right cache headers, and say what happens to counting.</li><li>I can count visits in batches so that a lost answer changes nothing, and say what a crash loses.</li><li>I can draw the six stages from memory, and say for each new part what broke without it.</li><li>I can write the tables, indexes and cache entries, and name the question that each index answers.</li><li>I can explain how a disabled link could come back through a cache, and what prevents it.</li><li>I can say what visitors notice when each part or a whole zone fails, and what traffic would make me redesign.</li><li>I can say when a key service, a counter, a Bloom filter or a key-value store would be the better choice.</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-cloakroom">Start with a cloakroom</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#make-the-short-code">Make the short code</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-one-link-40-000-visits-a-second">Worked example: one link, 40,000 visits a second</a></li><li><a href="#unique-ids-across-many-machines">Unique IDs across many machines</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

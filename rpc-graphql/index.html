@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gRPC, RPC and GraphQL · System Design Academy</title>
+<meta name="description" content="GRPC and RPC, GraphQL fundamentals, schemas and serialization. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="gRPC, RPC and GraphQL">
+<meta property="og:description" content="GRPC and RPC, GraphQL fundamentals, schemas and serialization. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/rpc-graphql/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/rpc-graphql/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"gRPC, RPC and GraphQL","learningResourceType":"Chapter","teaches":["gRPC and RPC","GraphQL fundamentals","schemas and serialization"],"url":"https://sanoy24.github.io/system-design-academy-site/rpc-graphql/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="rpc-graphql"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.8</span> gRPC, RPC and GraphQL</h1><p class="ch-meta"><span>Builds on <a href="../rest-apis/">Designing REST APIs</a></span></p></header>
+<div class="prose"><p>A developer writes <code>price = pricing.get_price(product)</code>. It looks like any other function call. It runs in the tests in a few microseconds. In production, <code>pricing</code> is another program on another machine, and one afternoon that line takes forty seconds, then fails, and nobody can say whether the other side did the work.</p>
+<p>Should a call across a network look like a call inside a program at all? If two services exchange millions of messages an hour, is text such as JSON the right thing to send? And if one screen of a phone app needs an order, its customer and five products, why should the app make seven requests, or receive forty fields to use four?</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p><a href="../rest-apis/">REST APIs</a> arrange a service around resources. This chapter looks at two other answers. <strong>gRPC</strong> arranges it around operations to call. <strong>GraphQL</strong> lets the client describe the data it wants.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Explain what remote procedure calls hide, and what they cannot hide.</li>
+<li>Read a schema, and encode a Protocol Buffers message by hand.</li>
+<li>Change a message format without breaking programs that use the old one.</li>
+<li>Describe gRPC&#39;s four kinds of call, its deadlines and its status codes.</li>
+<li>Write a GraphQL query, find the N+1 problem and fix it with batching.</li>
+<li>Say how to limit the cost of a query, and why caching is harder.</li>
+<li>Choose between REST, gRPC and GraphQL for a given caller.</li>
+</ul>
+<p>You need <a href="../rest-apis/">REST APIs</a>, and it helps to remember <a href="../http/#http-2-many-streams-on-one-connection">HTTP/2</a>.</p>
+<h2 id="start-with-ordering-food">Start with ordering food</h2>
+<p>In a restaurant with a printed menu, you say &quot;number 12&quot;. It is short and there is little to misunderstand, because both sides hold the same menu in advance. That is the idea of gRPC: a list of operations and message shapes agreed before anything is sent.</p>
+<p>At a buffet counter you say &quot;rice, beans, no sauce, two pieces of bread&quot;, and receive exactly that. That is the idea of GraphQL: the server says what exists, and the customer composes the plate.</p>
+<p>The comparison is weak in one way. A waiter is in the same room. If your order is lost, you see that nothing is coming. A program sees only silence.</p>
+<h2 id="remote-procedure-calls">Remote procedure calls</h2>
+<p>A <strong>remote procedure call</strong> (<strong>RPC</strong>) lets a program run a function in another process, usually on another machine, using ordinary call syntax.</p>
+<ol>
+<li>Your code calls a local function with the same name as the remote one. It is a <strong>stub</strong>: a stand-in that contains no business logic.</li>
+<li>The stub turns the arguments into bytes. This is <strong>serialization</strong> (also called marshalling).</li>
+<li>The bytes cross the network. The server&#39;s stub turns them back into values, which is <strong>deserialization</strong>.</li>
+<li>The real function runs, and its result travels back the same way.</li>
+</ol>
+<p>The stubs are tedious to write and easy to get wrong, so tools generate them from a description of the functions. That is a large and real saving. The danger is in what the syntax suggests.</p>
+<h3 id="why-a-remote-call-is-not-a-local-call">Why a remote call is not a local call</h3>
+<p>A 1994 paper from Sun, <a href="https://dthain.github.io/distsys-fa21/papers/Waldo1997_Chapter_ANoteOnDistributedComputing.pdf"><em>A Note on Distributed Computing</em></a>, argued that the difference cannot be papered over, and named four reasons.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Difference</th>
+<th>Local call</th>
+<th>Remote call</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Time</td>
+<td>Nanoseconds</td>
+<td>Milliseconds or more: <a href="../inside-a-server/">much slower</a></td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Can pass a pointer to an object</td>
+<td>Only copies of data can be sent</td>
+</tr>
+<tr>
+<td>Failure</td>
+<td>The program fails as a whole</td>
+<td>One side fails while the other carries on</td>
+</tr>
+<tr>
+<td>Concurrency</td>
+<td>You control the order</td>
+<td>Other callers act at the same time</td>
+</tr>
+</tbody></table></div>
+<p>The third row matters most. A local call returns or raises. A remote call has a third outcome, <a href="../connections-timeouts/#a-timeout-is-not-an-answer">unknown</a>: no reply, so the work may or may not have been done. Code that treats the stub as an ordinary function has no line for that case.</p>
+<p>The first row changes design too. A loop that calls a local function 1,000 times is fine. A loop that makes 1,000 remote calls of 2 ms each takes 2 seconds. Remote interfaces should be <strong>coarse</strong>: one call that returns what is needed, not many small ones.</p>
+<p>So good RPC keeps the convenient stubs and makes the network visible: deadlines, error codes and retry rules are part of the call.</p>
+<h2 id="schemas-and-serialization">Schemas and serialization</h2>
+<p>A <strong>schema</strong> is a formal description of data: which fields exist and what type each one has. An <strong>interface definition language</strong> (IDL) is a language for writing schemas and the functions that use them. A compiler reads it and produces code in many languages, which is called <strong>code generation</strong>. The client in one language and the server in another then agree by construction, and a misspelt field fails when you build, not at midnight in production.</p>
+<p><strong>JSON</strong> carries field names as text in every message, and needs no schema to read. <strong>Protocol Buffers</strong> (<strong>protobuf</strong>), the usual format for gRPC, needs a schema, and sends field <strong>numbers</strong> instead of names:</p>
+<figure class="code"><figcaption><span>protobuf</span></figcaption><pre><code>syntax = &quot;proto3&quot;;
+
+message Order {
+  uint64 id = 1;
+  string item = 2;
+  int32 quantity = 3;
+}</code></pre></figure>
+<p>The <code>= 1</code>, <code>= 2</code> and <code>= 3</code> are not default values. They are the field numbers, and they are what identifies a field on the wire. Running <code>protoc --python_out=. order.proto</code> generates a Python class for <code>Order</code>; other languages have their own output.</p>
+<h3 id="the-bytes-by-hand">The bytes, by hand</h3>
+<p>Protobuf&#39;s <a href="https://protobuf.dev/programming-guides/encoding/">encoding</a> rests on one idea. A <strong>varint</strong> writes a whole number in as few bytes as it needs: 7 bits of the number in each byte, lowest bits first, and the top bit set to mean &quot;another byte follows&quot;.</p>
+<p>Take the number 1042. Divide by 128: 1042 = 8 × 128 + 18.</p>
+<ul>
+<li>First byte: the low 7 bits, 18, with the top bit set: 18 + 128 = 146 = <code>0x92</code>.</li>
+<li>Second byte: the rest, 8, with the top bit clear: <code>0x08</code>.</li>
+</ul>
+<p>So 1042 is <code>92 08</code>. Numbers up to 127 take one byte.</p>
+<p>Each field starts with a <strong>tag</strong>, itself a varint: the field number times 8, plus a <strong>wire type</strong> that says how to read what follows. Wire type 0 means a varint. Wire type 2 means a length, then that many bytes (used for text and nested messages).</p>
+<p>The order <code>id: 1042, item: &quot;lamp&quot;, quantity: 2</code> therefore becomes:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Bytes</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>08</code></td>
+<td>Field 1, wire type 0 (1 × 8 + 0)</td>
+</tr>
+<tr>
+<td><code>92 08</code></td>
+<td>1042</td>
+</tr>
+<tr>
+<td><code>12</code></td>
+<td>Field 2, wire type 2 (2 × 8 + 2 = 18)</td>
+</tr>
+<tr>
+<td><code>04</code></td>
+<td>4 bytes follow</td>
+</tr>
+<tr>
+<td><code>6c 61 6d 70</code></td>
+<td>&quot;lamp&quot;</td>
+</tr>
+<tr>
+<td><code>18</code></td>
+<td>Field 3, wire type 0 (3 × 8 + 0 = 24)</td>
+</tr>
+<tr>
+<td><code>02</code></td>
+<td>2</td>
+</tr>
+</tbody></table></div>
+<p>That is <strong>11 bytes</strong>. The same data as compact JSON, <code>{&quot;id&quot;:1042,&quot;item&quot;:&quot;lamp&quot;,&quot;quantity&quot;:2}</code>, is <strong>38 bytes</strong>.</p>
+<p>Three consequences follow from the format:</p>
+<ul>
+<li><strong>Without the schema the bytes mean little.</strong> A reader sees &quot;field 2 is four bytes&quot;, not &quot;item&quot;. You cannot debug by reading the traffic; you need tools that have the schema.</li>
+<li><strong>Unknown fields can be skipped</strong>, because the wire type says how long each one is. That is the key to evolution.</li>
+<li><strong>Small field numbers are cheaper.</strong> Numbers 1 to 15 give a one-byte tag, so <a href="https://protobuf.dev/programming-guides/proto3/">the documentation advises</a> keeping them for the most frequent fields.</li>
+</ul>
+<p>Negative numbers have a catch. A negative <code>int32</code> is <a href="https://protobuf.dev/programming-guides/encoding/">encoded as a very large 64-bit number</a>, so −1 takes 10 bytes. The type <code>sint32</code> uses <strong>ZigZag</strong> encoding, which maps 0, −1, 1, −2 to 0, 1, 2, 3, so small negatives stay small.</p>
+<p>Do not take the size difference as a promise about speed. Text-heavy messages shrink little, compression narrows the gap, and whether serialization is a noticeable part of your latency is something to measure.</p>
+<h3 id="changing-a-schema-safely">Changing a schema safely</h3>
+<p>A server and its clients are never updated at the same instant. During every release, old code reads new messages and new code reads old ones. <strong>Backward compatibility</strong> means new code can read old data; <strong>forward compatibility</strong> means old code can read new data. With protobuf the <a href="https://protobuf.dev/programming-guides/proto3/">rules</a> follow from the bytes.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Safe?</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Add a field with a new number</td>
+<td>Yes</td>
+<td>Old readers skip it; new readers see a default for old data</td>
+</tr>
+<tr>
+<td>Rename a field</td>
+<td>On the wire, yes</td>
+<td>Only numbers are sent. Source code and JSON forms still change</td>
+</tr>
+<tr>
+<td>Remove a field</td>
+<td>Yes, if reserved</td>
+<td>Readers must cope with it being absent</td>
+</tr>
+<tr>
+<td>Change a field&#39;s number</td>
+<td>No</td>
+<td>It is a removal plus a new field</td>
+</tr>
+<tr>
+<td>Reuse an old number</td>
+<td>No</td>
+<td>Old data is read with the new meaning</td>
+</tr>
+<tr>
+<td>Change a type</td>
+<td>Mostly no</td>
+<td>A few pairs are compatible, with truncation risks</td>
+</tr>
+</tbody></table></div>
+<p>The last-but-one row is the dangerous one. Suppose <code>quantity = 3</code> is removed and someone later adds <code>int32 discount_percent = 3</code>. A program still running the old schema receives a discount of 50 and reads it as a quantity of 50. Nothing fails. Fifty lamps are picked. Stored messages do the same damage years later. So when you remove a field, <strong>reserve</strong> its number, and the compiler will refuse to hand it out again:</p>
+<figure class="code"><figcaption><span>protobuf</span></figcaption><pre><code>message Order {
+  reserved 3;
+  reserved &quot;quantity&quot;;
+  uint64 id = 1;
+  string item = 2;
+}</code></pre></figure>
+<p>One more subtlety: in proto3, a plain number field that is zero is not sent at all, so a reader cannot tell &quot;set to 0&quot; from &quot;not set&quot;. Declare the field <code>optional</code> when the difference matters, as for &quot;new quantity: 0&quot;.</p>
+<p>The same discipline as in <a href="../rest-apis/#changing-an-api-without-breaking-people">REST</a> applies to meaning. A field that changes from pounds to pence with the same number and type passes every check and breaks everything.</p>
+<h2 id="grpc">gRPC</h2>
+<p><strong>gRPC</strong> is an RPC framework that uses protobuf by default and runs on HTTP/2. You declare a <strong>service</strong> with its methods beside the messages:</p>
+<figure class="code"><figcaption><span>protobuf</span></figcaption><pre><code>service Orders {
+  rpc GetOrder(GetOrderRequest) returns (Order);
+  rpc WatchOrder(GetOrderRequest) returns (stream OrderEvent);
+  rpc UploadScans(stream Scan) returns (ScanSummary);
+  rpc Chat(stream Note) returns (stream Note);
+}</code></pre></figure>
+<p>The word <code>stream</code> gives the <a href="https://grpc.io/docs/what-is-grpc/core-concepts/">four kinds of call</a>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Messages</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unary</td>
+<td>One in, one out</td>
+<td>Fetch an order</td>
+</tr>
+<tr>
+<td>Server streaming</td>
+<td>One in, many out</td>
+<td>Follow an order&#39;s status</td>
+</tr>
+<tr>
+<td>Client streaming</td>
+<td>Many in, one out</td>
+<td>Upload scanned parcels</td>
+</tr>
+<tr>
+<td>Bidirectional</td>
+<td>Many both ways</td>
+<td>A support conversation</td>
+</tr>
+</tbody></table></div>
+<p>In a bidirectional call the two directions are independent: either side can write whenever it likes.</p>
+<h3 id="what-travels-on-the-wire">What travels on the wire</h3>
+<p>Each call is one <a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md">HTTP/2 stream</a>. The request is a <code>POST</code> to a path made of the service and method names, such as <code>/shop.Orders/GetOrder</code>. Each message is preceded by 5 bytes: one that says whether it is compressed and four giving its length. Our order costs 5 + 11 = 16 bytes, before HTTP/2&#39;s own framing and headers.</p>
+<p>The result comes <strong>after</strong> the messages, in HTTP <strong>trailers</strong>, header fields sent at the end of a stream, as <code>grpc-status</code>. It must be there even on success. This lets a server stream a thousand messages and then report that it failed. It also means that an HTTP status of <code>200</code> says nothing about whether the call worked: monitoring must read the gRPC status.</p>
+<h3 id="status-codes-and-deadlines">Status codes and deadlines</h3>
+<p>gRPC has <a href="https://grpc.io/docs/guides/status-codes/">its own status codes</a>. The ones that drive decisions:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>What a caller does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>INVALID_ARGUMENT</code></td>
+<td>Bad input</td>
+<td>Fix the request</td>
+</tr>
+<tr>
+<td><code>NOT_FOUND</code></td>
+<td>No such thing</td>
+<td>Do not retry</td>
+</tr>
+<tr>
+<td><code>FAILED_PRECONDITION</code></td>
+<td>Wrong state for this</td>
+<td>Change the state first</td>
+</tr>
+<tr>
+<td><code>ABORTED</code></td>
+<td>Clash with another writer</td>
+<td>Redo the whole read and write</td>
+</tr>
+<tr>
+<td><code>RESOURCE_EXHAUSTED</code></td>
+<td>A quota ran out</td>
+<td>Slow down</td>
+</tr>
+<tr>
+<td><code>UNAVAILABLE</code></td>
+<td>Temporarily unreachable</td>
+<td>Retry with backoff, if safe</td>
+</tr>
+<tr>
+<td><code>DEADLINE_EXCEEDED</code></td>
+<td>Time ran out</td>
+<td>Outcome unknown for changes</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>deadline</strong> says how long the caller will wait. <a href="https://grpc.io/docs/guides/deadlines/">gRPC sets none unless you do</a>, so set one on every call. It travels with the request as the time remaining, and some languages pass it on to further calls automatically. When it passes, gRPC cancels the call, but your server code must notice and stop its own work, and <a href="https://grpc.io/docs/what-is-grpc/core-concepts/">changes already made are not undone</a>. The two sides can even disagree: the server finishes successfully while the client reports <code>DEADLINE_EXCEEDED</code>.</p>
+<h3 id="one-connection-one-server">One connection, one server</h3>
+<p>gRPC keeps a long-lived HTTP/2 connection and sends many calls on it. A balancer that shares out <strong>connections</strong> gives that whole connection to one server, so every call from this client <a href="https://grpc.io/blog/grpc-load-balancing/">lands on the same machine</a>, and new servers receive nothing. Calls have to be balanced one by one, which <a href="../proxies-load-balancers/">reverse proxies and load balancers</a> covers.</p>
+<h3 id="browsers-and-grpc-web">Browsers and gRPC-Web</h3>
+<p>Code in a web page cannot speak gRPC directly, because <a href="https://grpc.io/blog/state-of-grpc-web/">no browser API gives it enough control</a> over HTTP/2 requests and frames. <strong>gRPC-Web</strong> is a variant that a browser can use, translated by <a href="https://github.com/grpc/grpc-web">a proxy in front of the service</a> (Envoy by default). It supports unary calls, and server streaming only in its text mode. Client and bidirectional streaming are not supported. For two-way traffic from a browser, see <a href="../realtime/">real-time communication</a>.</p>
+<h2 id="graphql">GraphQL</h2>
+<p>A phone screen shows an order: its status, the customer&#39;s name and the names of the products. With fixed REST replies, <code>GET /orders/42</code> returns every field of the order, most unused. That is <strong>over-fetching</strong>. It gives only the ids of the customer and products, so the app then asks for each of those. That is <strong>under-fetching</strong>, and each step costs a <a href="../tcp-udp/">round trip</a>.</p>
+<p><strong>GraphQL</strong> is a query language for APIs. The server publishes a schema of types and fields:</p>
+<figure class="code"><figcaption><span>graphql</span></figcaption><pre><code>type Order {
+  id: ID!
+  status: String!
+  customer: Customer
+  lines(first: Int!): [Line!]!
+}
+
+type Query {
+  order(id: ID!): Order
+  orders(first: Int!): [Order!]!
+}</code></pre></figure>
+<p><code>!</code> means the value is never <code>null</code>, and <code>[...]</code> is a list. The client sends a <strong>query</strong> naming exactly the fields it wants:</p>
+<figure class="code"><figcaption><span>graphql</span></figcaption><pre><code>query {
+  order(id: &quot;42&quot;) {
+    status
+    customer { name }
+    lines(first: 10) { productName quantity }
+  }
+}</code></pre></figure>
+<p>The reply has the same shape as the query. One request, no unused fields. Changes use a <strong>mutation</strong>, and a <strong>subscription</strong> asks for a stream of updates.</p>
+<h3 id="resolvers">Resolvers</h3>
+<p>Behind each field is a <strong>resolver</strong>, a function that produces its value. <code>order</code> loads an order; <code>customer</code>, given that order, loads its customer. The server walks the query from the top, calling resolvers as it goes. This is why a new field or a new combination needs no new endpoint.</p>
+<p>It also creates a trap. Ask for 50 orders and each one&#39;s customer. One query loads the orders, then the <code>customer</code> resolver runs 50 times and makes 50 more: <strong>51 database calls</strong>. This is the <strong>N+1 problem</strong>. If each call takes 5 ms (an example figure) and they run one after another, that is 255 ms, against 10 ms for two calls.</p>
+<p>The fix is <strong>batching</strong>: wait until the resolvers at one level have said which ids they need, then fetch them all at once. The <a href="https://github.com/graphql/dataloader">DataLoader</a> library does this by collecting the loads made in one turn of the <a href="../inside-a-server/">event loop</a>. Its documentation asks for a new loader <strong>per request</strong>, so that one user&#39;s cached data is never served to another. The batch function must return one result for each key, in the same order.</p>
+<p>N+1 is not special to GraphQL. A loop that calls a service once per item does the same. GraphQL makes it easy to do by accident, because the client decides the loop.</p>
+<h3 id="partial-errors">Partial errors</h3>
+<p>One query can touch five services, and one may fail. GraphQL can return <a href="https://spec.graphql.org/October2021/">both data and errors</a>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>{&quot;data&quot;: {&quot;order&quot;: {&quot;status&quot;: &quot;paid&quot;, &quot;customer&quot;: null}},
+ &quot;errors&quot;: [{&quot;message&quot;: &quot;customer service unavailable&quot;,
+             &quot;path&quot;: [&quot;order&quot;, &quot;customer&quot;]}]}</code></pre></figure>
+<p>The failed field is <code>null</code>, and <code>path</code> says which field the error belongs to, so a client can tell it apart from a customer who does not exist. But <code>null</code> can spread. If the failed field was declared non-null (<code>Customer!</code>), it cannot be <code>null</code>, so its <strong>parent</strong> becomes <code>null</code> instead, and so on upwards, possibly to the whole of <code>data</code>. Marking a field <code>!</code> is therefore a promise about failure too: use it only where the whole object is useless without that field.</p>
+<p>Status codes change their role. Over HTTP, a reply that carries data <a href="https://graphql.org/learn/serving-over-http/">normally uses a 2xx status even when it lists errors</a>. Count errors from the body, or your dashboard will show no failures.</p>
+<h3 id="limiting-what-a-query-can-cost">Limiting what a query can cost</h3>
+<p>In REST the server decides how much work a request does. In GraphQL the caller does. This short query asks for up to 100 × 100 × 100 = <strong>1,000,000</strong> reviews:</p>
+<figure class="code"><figcaption><span>graphql</span></figcaption><pre><code>query {
+  orders(first: 100) {
+    lines(first: 100) {
+      product { reviews(first: 100) { text } }
+    }
+  }
+}</code></pre></figure>
+<p>Batching does not save you from that. The usual <a href="https://graphql.org/learn/security/">defences</a> are layered:</p>
+<ul>
+<li><strong>Require a page size</strong> on every list, with a maximum.</li>
+<li><strong>Limit depth</strong> and the number of top-level fields and repeated aliases, before running anything.</li>
+<li><strong>Estimate cost</strong>: give fields weights, multiply by page sizes, reject queries above a limit, and charge each client&#39;s budget by cost and not by request.</li>
+<li><strong>Trusted documents</strong>: for your own apps, register the allowed queries in advance and accept only their ids. This is the strongest, and unavailable to unknown third parties.</li>
+<li><strong>Timeouts and deadlines</strong> as a last line.</li>
+</ul>
+<p>GitHub&#39;s public GraphQL API <a href="https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api">requires <code>first</code> or <code>last</code></a> on every list connection, between 1 and 100, and refuses calls that could return more than 500,000 nodes.</p>
+<p>Authorization needs the same care. A field can be reached by many paths, so check permissions where the data is loaded, not at one entry point.</p>
+<h3 id="caching">Caching</h3>
+<p>A REST <code>GET</code> has a URL, which browsers, proxies and CDNs can use as a cache key. GraphQL requests are commonly a <code>POST</code> to one address, with the query in the body, which shared caches do not store by default. The protocol <a href="https://graphql.org/learn/serving-over-http/">allows <code>GET</code> for queries</a> (never for mutations), and with trusted documents the URL can carry a short id, which restores much of HTTP caching. Otherwise caching moves into the client, which stores objects by id, and into the server, field by field. <a href="../cdn-multilayer/">Caching</a> returns in Part 4.</p>
+<h3 id="evolving-the-schema">Evolving the schema</h3>
+<p>Clients name the fields they use, so adding fields does not disturb them, and the server can see which fields are still requested. A field to be removed can be marked <a href="https://spec.graphql.org/October2021/"><code>@deprecated</code></a> with a reason. Removing it, or making a nullable input required, still breaks clients.</p>
+<h2 id="build-it">Build it</h2>
+<p>Two programs, standard library only. Neither is a protobuf or GraphQL library: each shows the mechanism in a few lines.</p>
+<h3 id="the-wire-format">The wire format</h3>
+<p>Save as <code>wire.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+
+def varint(n):
+    out = bytearray()
+    while n &gt; 127:
+        out.append(n &amp; 127 | 128)   # 7 bits, and &quot;more follows&quot;
+        n &gt;&gt;= 7
+    out.append(n)
+    return bytes(out)
+
+def encode(fields):
+    &quot;&quot;&quot;fields: a list of (field number, int or str).&quot;&quot;&quot;
+    out = bytearray()
+    for number, value in fields:
+        if isinstance(value, int):           # wire type 0: varint
+            out += varint(number &lt;&lt; 3 | 0) + varint(value)
+        else:                                # wire type 2: length
+            data = value.encode()
+            out += varint(number &lt;&lt; 3 | 2)
+            out += varint(len(data)) + data
+    return bytes(out)
+
+def read_varint(data, at):
+    n = shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        n |= (byte &amp; 127) &lt;&lt; shift
+        if byte &lt; 128:
+            return n, at
+        shift += 7
+
+def decode(data, schema):
+    &quot;&quot;&quot;schema: field number -&gt; name. Unknown numbers are skipped.&quot;&quot;&quot;
+    result, at = {}, 0
+    while at &lt; len(data):
+        tag, at = read_varint(data, at)
+        number, wire_type = tag &gt;&gt; 3, tag &amp; 7
+        value, at = read_varint(data, at)
+        if wire_type == 2:                   # value was a length
+            value, at = data[at:at + value].decode(), at + value
+        elif wire_type != 0:
+            raise ValueError(&quot;wire type not handled here&quot;)
+        if number in schema:
+            result[schema[number]] = value
+    return result
+
+order = {&quot;id&quot;: 1042, &quot;item&quot;: &quot;lamp&quot;, &quot;quantity&quot;: 2}
+binary = encode([(1, 1042), (2, &quot;lamp&quot;), (3, 2)])
+text = json.dumps(order, separators=(&quot;,&quot;, &quot;:&quot;)).encode()
+print(&quot;protobuf:&quot;, binary.hex(&quot; &quot;))
+print(f&quot;sizes: {len(binary)} bytes, JSON {len(text)} bytes&quot;)
+
+V1 = {1: &quot;id&quot;, 2: &quot;item&quot;, 3: &quot;quantity&quot;}
+newer = encode([(1, 1042), (2, &quot;lamp&quot;), (3, 2), (4, &quot;gift wrap&quot;)])
+print(&quot;old reader, new field:  &quot;, decode(newer, V1))
+
+reused = encode([(1, 1042), (2, &quot;lamp&quot;), (3, 50)])  # 3 = discount
+print(&quot;old reader, reused 3:   &quot;, decode(reused, V1))
+
+print(&quot;-1 as int32 takes&quot;, len(varint(2**64 - 1)), &quot;bytes;&quot;,
+      &quot;as sint32&quot;, len(varint((-1 &lt;&lt; 1) ^ (-1 &gt;&gt; 31))))</code></pre></figure>
+<p>Run <code>python wire.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>protobuf: 08 92 08 12 04 6c 61 6d 70 18 02
+sizes: 11 bytes, JSON 38 bytes
+old reader, new field:   {'id': 1042, 'item': 'lamp', 'quantity': 2}
+old reader, reused 3:    {'id': 1042, 'item': 'lamp', 'quantity': 50}
+-1 as int32 takes 10 bytes; as sint32 1</code></pre></figure>
+<ul>
+<li>The first line is the eleven bytes from the table. They are what <code>protoc --encode</code> produces for this message.</li>
+<li>The old reader skipped field 4 and was unharmed: forward compatibility.</li>
+<li>With number 3 reused, the old reader reported a <strong>quantity of 50</strong> that was meant as a discount. No error was raised.</li>
+</ul>
+<p>The decoder handles only two wire types and treats every length-delimited value as text. Real messages also have fixed-width numbers, nesting and repeated fields.</p>
+<h3 id="n-1-and-partial-errors">N+1 and partial errors</h3>
+<p>Save as <code>resolvers.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json
+
+ORDERS = [{&quot;id&quot;: i, &quot;customer_id&quot;: 1 + i % 3} for i in range(1, 7)]
+CUSTOMERS = {1: &quot;Amina&quot;, 2: &quot;Bo&quot;}          # customer 3 is missing
+calls = []                     # every trip to the &quot;database&quot;
+
+def fetch_orders():
+    calls.append(&quot;orders&quot;)
+    return ORDERS
+
+def fetch_customers(ids):
+    calls.append(f&quot;customers {sorted(ids)}&quot;)
+    return {i: CUSTOMERS[i] for i in ids if i in CUSTOMERS}
+
+def one_at_a_time(ids):
+    &quot;&quot;&quot;A resolver that asks once for every order.&quot;&quot;&quot;
+    return [fetch_customers([i]).get(i) for i in ids]
+
+def batched(ids):
+    &quot;&quot;&quot;Collect the ids first, then ask once.&quot;&quot;&quot;
+    found = fetch_customers(set(ids))
+    return [found.get(i) for i in ids]
+
+def run(load_customers):
+    &quot;&quot;&quot;Answers: { orders { id customer { name } } }&quot;&quot;&quot;
+    calls.clear()
+    orders = fetch_orders()
+    names = load_customers([o[&quot;customer_id&quot;] for o in orders])
+    data, errors = [], []
+    for at, (order, name) in enumerate(zip(orders, names)):
+        customer = None if name is None else {&quot;name&quot;: name}
+        if name is None:
+            errors.append({&quot;message&quot;: &quot;customer not found&quot;,
+                           &quot;path&quot;: [&quot;orders&quot;, at, &quot;customer&quot;]})
+        data.append({&quot;id&quot;: order[&quot;id&quot;], &quot;customer&quot;: customer})
+    reply = {&quot;data&quot;: {&quot;orders&quot;: data}}
+    if errors:
+        reply[&quot;errors&quot;] = errors
+    return reply
+
+for loader in (one_at_a_time, batched):
+    reply = run(loader)
+    print(f&quot;{loader.__name__}: {len(calls)} database calls&quot;)
+    for call in calls[:3]:
+        print(&quot;   &quot;, call)
+
+for order in reply[&quot;data&quot;][&quot;orders&quot;][:2]:
+    print(&quot;result:&quot;, json.dumps(order))
+for error in reply[&quot;errors&quot;]:
+    print(&quot;error:&quot;, error[&quot;message&quot;], &quot;at&quot;, error[&quot;path&quot;])</code></pre></figure>
+<p>Run <code>python resolvers.py</code>:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>one_at_a_time: 7 database calls
+    orders
+    customers [2]
+    customers [3]
+batched: 2 database calls
+    orders
+    customers [1, 2, 3]
+result: {&quot;id&quot;: 1, &quot;customer&quot;: {&quot;name&quot;: &quot;Bo&quot;}}
+result: {&quot;id&quot;: 2, &quot;customer&quot;: null}
+error: customer not found at ['orders', 1, 'customer']
+error: customer not found at ['orders', 4, 'customer']</code></pre></figure>
+<p>Six orders needed 7 calls one at a time and 2 with batching. Both strategies give the same reply, including errors for the two orders whose customer is missing, each with its own <code>path</code>. There is no query parser here: the query is fixed in the <code>run</code> function.</p>
+<h2 id="worked-example-a-product-team-chooses">Worked example: a product team chooses</h2>
+<p>A shop has a mobile app, a website, a partner API and eight internal services. The order screen needs data from four of them.</p>
+<p><strong>Over a phone network.</strong> Say a round trip is 150 ms (an example). The app needs the order before it knows which customer and products to ask for. Even if those two are fetched in parallel, that is 2 × 150 = 300 ms of travel. One request to something near the services, which makes the same calls over a data center network with 2 ms round trips, costs about 150 + 2 × 2 = <strong>154 ms</strong>. That something can be a GraphQL server or a REST endpoint built for the screen. The gain comes from moving the dependent calls close to the data, not from the query language.</p>
+<p><strong>Between services.</strong> Suppose the pricing service receives 5,000 calls per second and a message is 2,000 bytes as JSON and 900 as protobuf (examples, not measurements). The difference is 5,000 × 1,100 = 5.5 MB per second, about 475 GB a day. Whether that matters depends on what you pay for traffic and processor time. Often the stronger reason is the checked contract.</p>
+<p><strong>The decision.</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Choice</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Partners</td>
+<td>REST</td>
+<td>Any tool can call it; cacheable; familiar</td>
+</tr>
+<tr>
+<td>Mobile and web</td>
+<td>GraphQL, or per-screen REST</td>
+<td>Many screens, different needs</td>
+</tr>
+<tr>
+<td>Service to service</td>
+<td>gRPC</td>
+<td>Typed contract, deadlines, streaming</td>
+</tr>
+</tbody></table></div>
+<p>That is three styles to run, each with its own monitoring, security and tooling. A team of four with one web app should probably use REST everywhere.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>REST over JSON</th>
+<th>gRPC</th>
+<th>GraphQL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Contract</td>
+<td>Optional, by convention</td>
+<td>Required <code>.proto</code></td>
+<td>Required schema</td>
+</tr>
+<tr>
+<td>Readable traffic</td>
+<td>Yes</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>From a browser</td>
+<td>Directly</td>
+<td>Needs gRPC-Web</td>
+<td>Directly</td>
+</tr>
+<tr>
+<td>HTTP caching</td>
+<td>Natural</td>
+<td>Not useful</td>
+<td>Needs extra work</td>
+</tr>
+<tr>
+<td>Streaming</td>
+<td>Not built in</td>
+<td>Four call kinds</td>
+<td>Subscriptions</td>
+</tr>
+<tr>
+<td>Main risk</td>
+<td>Over and under fetching</td>
+<td>Balancing, tooling</td>
+<td>Unbounded query cost</td>
+</tr>
+</tbody></table></div>
+<p>Each can carry the others&#39; weaknesses: a badly designed gRPC service can be as chatty as any REST API, and a REST API can have a strict schema written in OpenAPI, a description format for HTTP APIs. Start from who calls, how often, and who controls their code.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Dropbox</strong> built its internal RPC framework on gRPC, for hundreds of services exchanging millions of requests per second. Their <a href="https://dropbox.tech/infrastructure/courier-dropbox-migration-to-grpc">account of the migration</a> says they made deadlines compulsory, which fixed whole classes of reliability problems, and that reusing their existing protobuf definitions was the main reason for choosing gRPC.</p>
+<p><strong>GitHub</strong> offers both a REST API and a GraphQL API, and the latter&#39;s <a href="https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api">published limits</a> show what cost control looks like: page sizes are compulsory, the number of nodes is capped, and each user has a budget of points per hour.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Treating a stub like a local function.</strong> No deadline, no handling of <code>UNAVAILABLE</code>, a remote call inside a loop.</p>
+<p><strong>Reusing a protobuf field number.</strong> It corrupts data silently.</p>
+<p><strong>Reading only the HTTP status</strong> of gRPC or GraphQL, and reporting that all is well.</p>
+<p><strong>Exposing GraphQL to the internet with no cost limit</strong>, and trusting that your own app only sends small queries. Anyone can send a request without your app.</p>
+<p><strong>One resolver call per item.</strong> It passes every test with three items and fails with three hundred.</p>
+<p><strong>Choosing gRPC for speed without measuring.</strong> If a request spends 200 ms in the database, the encoding is not the problem.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-encode-a-number">1. Encode a number</h3>
+<p>Encode 300 as a varint. Then give the bytes for field 5 holding 300.</p>
+<details><summary>Solution</summary><p>300 = 2 × 128 + 44. First byte: 44 + 128 = 172 = <code>0xac</code>. Second byte: <code>0x02</code>. So 300 is <code>ac 02</code>. The tag is 5 × 8 + 0 = 40 = <code>0x28</code>. The field is <code>28 ac 02</code>.</p>
+</details><h3 id="2-judge-the-changes">2. Judge the changes</h3>
+<p>For each change to a message that old and new programs share: (a) add <code>string coupon = 7</code>; (b) rename <code>item</code> to <code>product_name</code>; (c) change <code>quantity</code> from <code>int32</code> to <code>string</code>; (d) delete <code>item</code> and add <code>string sku = 2</code>.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) Safe.</li>
+<li>(b) Safe in the binary format. Code that uses the name must change, and any JSON form of the message changes its key.</li>
+<li>(c) Unsafe: the wire type changes from varint to length-delimited.</li>
+<li>(d) Unsafe, and the worst, because it fails silently: both are text in field 2, so old programs show the SKU as the item name. Reserve 2 and use a new number.</li>
+</ul>
+</details><h3 id="3-count-the-calls">3. Count the calls</h3>
+<p>A query asks for 20 orders, each with its customer and up to 5 lines, each line with its product. How many database calls are made with one resolver call per item, and with a batched loader per field?</p>
+<details><summary>Solution</summary><p>One per item: 1 for orders, 20 for customers, 20 for lines, and up to 100 for products: <strong>141</strong>. Batched: one each for orders, customers, lines and products: <strong>4</strong>. Batching does not reduce the rows read, only the number of trips.</p>
+</details><h3 id="4-add-a-field">4. Add a field</h3>
+<p>In <code>wire.py</code>, give the order a field 5 holding the number 1, decode it with <code>V1</code>, then add 5 to a new schema <code>V2</code> as <code>priority</code>. What does <code>V2</code> report for the original <code>binary</code> message?</p>
+<details><summary>Solution</summary><p><code>V1</code> skips field 5. <code>V2</code> reading the old message has no <code>priority</code> key at all: the data was never sent. Real generated code would report the default, 0, which is why a new field must have a sensible meaning when it is zero or absent.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>RPC</strong> makes a remote operation look like a function. Stubs are generated; latency, copies and partial failure remain.</li>
+<li><strong>Protobuf</strong> sends field numbers and compact values. Add fields freely, never reuse a number, and reserve what you remove.</li>
+<li><strong>gRPC</strong> runs on HTTP/2 with four call kinds, deadlines you must set, and a status in the trailers.</li>
+<li><strong>GraphQL</strong> lets the client choose fields. Batch resolvers, expect partial errors, limit query cost and plan caching.</li>
+<li>Choose by caller: who they are, what they need and how often they call.</li>
+</ul>
+<p>All of these, like REST, are built on a request that asks and a reply that answers. But a driver&#39;s position changes when nobody asked, and a chat message arrives while the reader is silent. How does a server speak first? <a href="../realtime/">Real-time communication</a> is next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can list what a remote call can do that a local call cannot</li><li>I can encode a small protobuf message by hand</li><li>I can say which schema changes break old programs, and why</li><li>I can choose among the four gRPC call kinds and set deadlines</li><li>I can explain the N+1 problem and write a batched loader</li><li>I can read a GraphQL reply that has both data and errors</li><li>I can propose limits on the cost of a public query</li><li>I can choose an API style for a caller and say what it gives up</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-ordering-food">Start with ordering food</a></li><li><a href="#remote-procedure-calls">Remote procedure calls</a></li><li><a href="#schemas-and-serialization">Schemas and serialization</a></li><li><a href="#grpc">gRPC</a></li><li><a href="#graphql">GraphQL</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-product-team-chooses">Worked example: a product team chooses</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

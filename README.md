@@ -15,7 +15,7 @@ An interactive course that takes a developer from the basics to advanced distrib
 - **Practice.** Exercises with hidden solutions, a quiz that explains every answer, and a checklist for each chapter.
 - **A map of the course.** It shows which chapters build on which, and marks your weak topics from your quiz results.
 
-[![A simulation of adding servers behind a load balancer](images/simulation.png)](https://sanoy24.github.io/system-design-academy-site/#/scalability)
+[![A simulation of adding servers behind a load balancer](images/simulation.png)](https://sanoy24.github.io/system-design-academy-site/scalability/)
 
 ## Progress
 

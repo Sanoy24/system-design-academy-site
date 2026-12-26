@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab: Build Database Replication · System Design Academy</title>
+<meta name="description" content="Write a replicated key-value store in Python: log shipping, catch-up, synchronous writes, read-your-writes, promotion and fencing.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lab: Build Database Replication">
+<meta property="og:description" content="Write a replicated key-value store in Python: log shipping, catch-up, synchronous writes, read-your-writes, promotion and fencing.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/lab/db-replication/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/db-replication/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Build Database Replication","learningResourceType":"Lab","description":"Write a replicated key-value store in Python: log shipping, catch-up, synchronous writes, read-your-writes, promotion and fencing.","url":"https://sanoy24.github.io/system-design-academy-site/lab/db-replication/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="lab/db-replication"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../replication/">3.7 Database Replication</a></p><h1>Build Database Replication</h1></header>
+<div class="prose"><h2 id="objective">Objective</h2>
+<p>Build a small key-value store that keeps a copy of its data on a second machine. You will ship a log from a primary to a replica, catch up after a disconnect, wait for the replica before confirming a write, read your own writes from a replica, and promote a replica when the primary is gone. You write it in five steps, and tests tell you when each step is right.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><a href="../../replication/">Database replication</a>: read up to where it sends you here.</li>
+<li><a href="../../transactions/">Transactions</a>: the write-ahead log and what a commit promises.</li>
+<li><a href="../../connections-timeouts/">Connections, timeouts and retries</a>: why a timeout leaves the outcome unknown.</li>
+<li>You should be able to read Python with classes and threads. A <strong>thread</strong> is one line of execution inside a program. A <strong>condition variable</strong> (<code>threading.Condition</code>) is a lock that a thread can also sleep on until another thread says something changed.</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>A service keeps its data on one machine. If that machine dies, the data is unreachable, and if its disk dies, the data is gone. You want a second machine with the same data, ready to take over.</p>
+<p>You are given two programs that already talk to each other. The primary accepts writes. The replica connects to it and asks for new entries again and again. Nothing is copied.</p>
+<h2 id="what-you-need">What you need</h2>
+<p>Python 3.10 or newer and nothing else. No packages, no Docker, no database. Everything runs on your own computer, on the address <code>127.0.0.1</code>. You need three terminal windows.</p>
+<p>On macOS and Linux, type <code>python3</code> if <code>python</code> is not found. If a port is already in use, choose another number. All the programs take the port as an argument.</p>
+<h2 id="the-files">The files</h2>
+<p>Press <strong>Download the lab</strong> at the top of the page and unpack the ZIP file. Open your terminals in the <code>db-replication</code> folder it contains.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../../labs/db-replication/node.py">node.py</a></td>
+<td>Your starting point, with <code>TODO</code> comments. The only file you edit</td>
+</tr>
+<tr>
+<td><a href="../../labs/db-replication/store.py">store.py</a></td>
+<td>The append-only log and the dictionary built from it</td>
+</tr>
+<tr>
+<td><a href="../../labs/db-replication/wire.py">wire.py</a></td>
+<td>Messages over TCP: one JSON object per line</td>
+</tr>
+<tr>
+<td><a href="../../labs/db-replication/client.py">client.py</a></td>
+<td>Sends one command to a node and prints the reply</td>
+</tr>
+<tr>
+<td><a href="../../labs/db-replication/test_replication.py">test_replication.py</a></td>
+<td>The tests, one group for each step</td>
+</tr>
+<tr>
+<td><a href="../../labs/db-replication/solution/node.py">solution/node.py</a></td>
+<td>One possible answer. Open it after you have tried</td>
+</tr>
+</tbody></table></div>
+<h2 id="start-the-initial-version">Start the initial version</h2>
+<p>In the first terminal, start a primary. In the second, start a replica:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python node.py 7400
+python node.py 7401 --replica-of 127.0.0.1:7400</code></pre></figure>
+<p>In the third, write to the primary and read from both:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py 7400 set name Ada
+python client.py 7400 get name
+python client.py 7401 get name</code></pre></figure>
+<p>The primary answers with the value <code>&quot;Ada&quot;</code>. The replica answers with <code>null</code>, at position 0. Stop both with Ctrl+C.</p>
+<h2 id="how-the-code-is-arranged">How the code is arranged</h2>
+<p>Every change is an <strong>entry</strong> in a log: a position (1, 2, 3 and so on), an epoch, a key and a value. A node&#39;s data is what you get by applying its entries in order. Two nodes with the same entries have the same data. That is the whole idea of replication by log shipping.</p>
+<p>The replica <strong>pulls</strong>. It sends <code>fetch</code> with the position of its last entry. The primary answers with the entries after it. If there are none, the primary holds the request open for up to 0.2 seconds, so a new write leaves at once. The next <code>fetch</code> also tells the primary that everything up to that position has arrived.</p>
+<ul>
+<li><code>Node.handle</code> receives every request. Each connection has its own thread.</li>
+<li><code>set</code>, <code>get</code>, <code>status</code> answer clients. <code>fetch</code> answers replicas.</li>
+<li><code>follow</code> runs in a thread of its own. When the node is a replica, it calls <code>pull_from</code>, which calls <code>receive</code>.</li>
+<li><code>self.changed</code> is both the lock and the way to wait. Change shared data only while holding it, and call <code>notify_all()</code> after a change that someone may be waiting for. <code>wait_for</code> releases the lock while it sleeps.</li>
+</ul>
+<p>An <strong>epoch</strong> is the number of a primary&#39;s term in office. It starts at 1 and grows by one at each promotion. You use it in step 5.</p>
+<h2 id="guided-steps">Guided steps</h2>
+<p>Run all your tests with <code>python test_replication.py</code>. On the untouched starter, all 15 fail, which takes about half a minute because each waits for something that never happens. Run one group at a time while you work. To see the same tests pass against the answer, add <code>--solution</code>.</p>
+<h3 id="step-1-ship-the-log">Step 1: ship the log</h3>
+<p>In <code>fetch</code>, send the entries that follow the replica&#39;s position. <code>Store.after</code> returns them. In <code>receive</code>, append them to the replica&#39;s store.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_replication.py Step1Shipping</code></pre></figure>
+<p><strong>Expected behaviour:</strong> repeat the three terminals above. The replica&#39;s terminal prints a new position after each write, and <code>get</code> on port 7401 returns <code>&quot;Ada&quot;</code>.</p>
+<h3 id="step-2-catch-up-after-a-disconnect">Step 2: catch up after a disconnect</h3>
+<p>Copying while everything is connected is the easy part. When the primary restarts or the network drops, <code>pull_from</code> returns and the replica never tries again. Make <code>follow</code> keep trying.</p>
+<p>Because the replica says where its log ends, the primary needs to remember nothing about it. But a replica must also protect its log. A reply can be delivered twice in real systems, so <code>receive</code> should skip entries it already has and never leave a gap.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_replication.py Step2CatchUp</code></pre></figure>
+<p><strong>Expected behaviour:</strong> stop the replica, write three values to the primary, and start the replica again. It reaches the primary&#39;s position. A replica started without <code>--log</code> copies everything again from position 1. Add <code>--log replica.log</code> to see it continue where it stopped.</p>
+<h3 id="step-3-synchronous-mode">Step 3: synchronous mode</h3>
+<p>So far the primary says <code>ok</code> before any copy exists. This is <strong>asynchronous</strong> replication. With <code>--sync</code>, the primary must not confirm a write until a replica has stored it.</p>
+<p>In <code>fetch</code>, record the replica&#39;s position in <code>self.acked</code> and wake the waiting writes. In <code>set</code>, wait until some replica has reached the new position, for at most <code>self.sync_timeout</code> seconds.</p>
+<p>What if the time runs out? The entry is already in the primary&#39;s log, and it may reach a replica a second later. So the write has neither failed nor succeeded. Reply with <code>&quot;ok&quot;: false</code> and <code>&quot;error&quot;: &quot;unknown&quot;</code>, and keep the position in the reply.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_replication.py Step3Synchronous</code></pre></figure>
+<p><strong>Expected behaviour:</strong> start only <code>python node.py 7400 --sync</code> and write. After 2 seconds the client prints:</p>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;ok&quot;: false, &quot;position&quot;: 1, &quot;epoch&quot;: 1, &quot;error&quot;: &quot;unknown&quot;}</code></pre></figure>
+<p>Now read the key from the primary. The value is there, although the write was not confirmed. Start a replica, and it gets the value too.</p>
+<p>That read shows a weakness of this small store: others can see an entry before any replica has it. Challenge 1 below asks you to remove it.</p>
+<h3 id="step-4-read-your-writes">Step 4: read your writes</h3>
+<p>A user saves a new name, and the next page is served by a replica that has not caught up. The old name appears. The cure here: the reply to a write holds its position, and the client sends that position with its next read, as <code>min_position</code>.</p>
+<p>In <code>get</code>, wait until the log reaches <code>min_position</code>, for at most <code>request.get(&quot;wait&quot;, READ_WAIT)</code> seconds. If it does not, reply <code>&quot;error&quot;: &quot;behind&quot;</code>. The client can then try another node, or the primary.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_replication.py Step4ReadYourWrites</code></pre></figure>
+<p><strong>Expected behaviour:</strong> with a primary and a replica running, <code>python client.py 7401 get name --min 99</code> waits one second and prints an error like this, with your position:</p>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;ok&quot;: false, &quot;error&quot;: &quot;behind&quot;, &quot;position&quot;: 1}</code></pre></figure>
+<h3 id="step-5-promotion-and-fencing">Step 5: promotion and fencing</h3>
+<p>The primary is gone. An operator, or a program, <strong>promotes</strong> a replica: it becomes the primary, in a new epoch. Write these:</p>
+<ol>
+<li><code>promote</code>: if this node is not the primary, raise the epoch by one, save it with <code>self.store.set_epoch</code>, become the primary and clear <code>self.acked</code>.</li>
+<li><code>observe</code>: every request and every fetch reply carries an epoch. A node that hears a newer one must save it. If it believed it was the primary, its role becomes <code>&quot;fenced&quot;</code>, and it refuses writes. Rejecting work from an older epoch is called <strong>fencing</strong>.</li>
+<li><code>receive</code>: take nothing from an older epoch, and nothing if this node has just been promoted.</li>
+<li><code>fetch</code> and <code>discard_log</code>: the old primary may come back with entries that nobody copied. When a replica&#39;s last entry is not in the primary&#39;s log, at that position with that epoch, reply <code>&quot;error&quot;: &quot;diverged&quot;</code>. The replica then throws its log away and copies again from the start.</li>
+</ol>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_replication.py Step5Failover</code></pre></figure>
+<p><strong>Expected behaviour:</strong> see the next section.</p>
+<h2 id="test-cases">Test cases</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>It checks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step1Shipping</td>
+<td>Entries arrive in order, and a replica refuses writes</td>
+</tr>
+<tr>
+<td>Step2CatchUp</td>
+<td>Missed entries arrive after a cut link or a restart, a replica may start first, no duplicates or gaps</td>
+</tr>
+<tr>
+<td>Step3Synchronous</td>
+<td>Confirmed means copied, no replica means unknown, a cut link stops confirmations</td>
+</tr>
+<tr>
+<td>Step4ReadYourWrites</td>
+<td>A late replica says <code>behind</code>, or waits until it has the position</td>
+</tr>
+<tr>
+<td>Step5Failover</td>
+<td>Lost writes, fencing, an older primary ignored, the old primary rejoins</td>
+</tr>
+</tbody></table></div>
+<p>The tests run their nodes inside the test program on free ports, so your running programs do not disturb them. A small forwarder stands between primary and replica, so a test can cut the network and repair it. Tests wait for a condition to become true, not for a fixed time, except where time passing is the thing being tested.</p>
+<h2 id="failure-scenarios-to-try">Failure scenarios to try</h2>
+<p>Use the finished node. Predict each result before you run it. Delete <code>a.log</code> and <code>b.log</code> before starting again.</p>
+<h3 id="lose-writes-in-asynchronous-mode">Lose writes in asynchronous mode</h3>
+<p>Terminal 1 and terminal 2:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python node.py 7400 --log a.log
+python node.py 7401 --replica-of 127.0.0.1:7400 --log b.log</code></pre></figure>
+<p>In terminal 3, write <code>city Oslo</code>. Then stop the <strong>replica</strong> with Ctrl+C, write <code>city Rome</code>, and stop the primary too. Both writes were answered with <code>ok</code>. Now the primary&#39;s machine is dead. Start the replica again, promote it and read:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python node.py 7401 --replica-of 127.0.0.1:7400 --log b.log
+python client.py 7401 promote
+python client.py 7401 get city</code></pre></figure>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;ok&quot;: true, &quot;role&quot;: &quot;primary&quot;, &quot;epoch&quot;: 2, &quot;position&quot;: 1}
+{&quot;ok&quot;: true, &quot;value&quot;: &quot;Oslo&quot;, &quot;position&quot;: 1, &quot;epoch&quot;: 2}</code></pre></figure>
+<p>A confirmed write has gone. Repeat with <code>--sync</code> on the primary: the write of <code>Rome</code> is answered <code>unknown</code>, not <code>ok</code>, so no promise is broken.</p>
+<h3 id="two-primaries">Two primaries</h3>
+<p>Start the two nodes again with fresh logs. Write something, then promote the replica while the primary is still running. Now both accept writes:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py 7401 promote
+python client.py 7400 set seat amina
+python client.py 7401 set seat bilal</code></pre></figure>
+<p>Both say <code>ok</code>, and each node has a different owner for the seat. This is <strong>split brain</strong>. Now let a client that has heard of epoch 2 talk to the old primary:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py 7400 set seat carla --epoch 2
+python client.py 7400 set seat dawit</code></pre></figure>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;ok&quot;: false, &quot;error&quot;: &quot;fenced&quot;, &quot;epoch&quot;: 2, &quot;primary&quot;: null}
+{&quot;ok&quot;: false, &quot;error&quot;: &quot;fenced&quot;, &quot;epoch&quot;: 2, &quot;primary&quot;: null}</code></pre></figure>
+<p>It stays fenced, also for clients that send no epoch. But notice the limit: until <strong>someone told it</strong>, it accepted writes. A node cut off from everyone never hears the news. Run the same experiment with <code>--sync</code> on port 7400, and see that the old primary can then no longer say <code>ok</code>, because its replica has left.</p>
+<h3 id="bring-the-old-primary-back">Bring the old primary back</h3>
+<p>Tell it to follow the new primary, and watch its terminal:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py 7400 follow 127.0.0.1:7401
+python client.py 7400 get seat</code></pre></figure>
+<p>It discards its log, copies the new one, and answers <code>&quot;bilal&quot;</code>. Amina&#39;s write, which was confirmed, has gone.</p>
+<h3 id="restart-a-fenced-node">Restart a fenced node</h3>
+<p>Fence a node again, stop it, and start it with the same <code>--log</code> but without <code>--replica-of</code>. What is it now? Its log holds the new epoch, but not the fact that it was replaced, so it says it is the primary of epoch 2, at the same time as the real one. Try <code>set</code> with <code>--epoch 2</code> on both. What should the node have saved, and why is an epoch alone not enough?</p>
+<h3 id="a-slow-or-missing-replica">A slow or missing replica</h3>
+<p>With <code>--sync --sync-timeout 5</code>, stop the replica and send a write. How long does the client wait? What happens to the store&#39;s availability when its <strong>one</strong> replica is down? What would change with two replicas, if one acknowledgement is enough?</p>
+<h2 id="independent-challenges">Independent challenges</h2>
+<p>No steps and no solution. Write a test for each before you write the code.</p>
+<ol>
+<li><strong>Commit position.</strong> In synchronous mode, let readers see only entries that a replica has stored. Keep a commit position on the primary and send it to replicas. What should a replica show?</li>
+<li><strong>Quorum of replicas.</strong> With three nodes, require acknowledgement from a majority (the primary counts as one). Which node may you then promote without losing a confirmed write?</li>
+<li><strong>Keep more on rejoin.</strong> Instead of discarding the whole log, find the last position that both logs share and drop only what follows it.</li>
+<li><strong>Snapshots.</strong> A new replica should not need every entry since the beginning. Send a copy of the dictionary with its position, then the log after it.</li>
+<li><strong>Remember the role.</strong> Fix the restart scenario above.</li>
+<li><strong>Automatic failover.</strong> Let replicas promote themselves when the primary is silent. Then find a way to make two of them do it at once. This is the problem that <a href="../../consensus-raft/">consensus</a> solves, including who may choose the next epoch.</li>
+</ol>
+<h2 id="what-you-learned">What you learned</h2>
+<ul>
+<li>Replication by log shipping sends the changes, in order. A position says exactly how far a copy has got.</li>
+<li>A replica that names its own position can catch up after any interruption.</li>
+<li>Asynchronous replication confirms before a copy exists, so a failover can lose confirmed writes.</li>
+<li>Waiting for a replica closes that gap and adds two costs: every write waits for the network, and no replica means no confirmed write.</li>
+<li>A timeout while waiting means <strong>unknown</strong>, not failed.</li>
+<li>A position works as a reading ticket: a replica either has reached it or says that it is behind.</li>
+<li>Promotion is easy. Making sure the old primary cannot go on is the hard part, and an epoch helps only where it is checked.</li>
+</ul>
+<p>This store is a teaching tool. It has no authentication, never forces its log to disk, keeps every entry for ever, and lets anyone promote a node. A position alone is also not enough after a failover: position 5 of epoch 1 and position 5 of epoch 2 can be different writes. Use a tested database for real data.</p>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

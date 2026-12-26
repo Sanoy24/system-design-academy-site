@@ -1,4 +1,7 @@
-// Small helpers shared by the shell. h() sets text, never HTML, so metadata cannot inject markup.
+// Small helpers shared by the shell.
+import { address } from './routes.js';
+
+// Sets text, never HTML, so metadata cannot inject markup.
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -37,7 +40,7 @@ export function icon(name, d = paths[name]) {
 }
 export const hidden = text => h('span', { class: 'vh' }, text);
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-export const href = (slug, at) => `#/${slug}${at ? '/' + at : ''}`;
+export const href = (slug, at) => address(at ? `${slug}/${at}` : slug);
 
 let timer;
 export function toast(text) {
@@ -48,5 +51,5 @@ export function toast(text) {
   timer = setTimeout(() => el.classList.remove('on'), 3500);
 }
 
-// The id of a heading, as links write it: #/chapter/heading-id.
+// The id of a heading, as links in Markdown write it: #/chapter/heading-id.
 export const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');

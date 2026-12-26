@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics, Logs and Traces · System Design Academy</title>
+<meta name="description" content="Monitoring, Metrics, logs, and traces, Distributed tracing, OpenTelemetry, Prometheus and Grafana. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Metrics, Logs and Traces">
+<meta property="og:description" content="Monitoring, Metrics, logs, and traces, Distributed tracing, OpenTelemetry, Prometheus and Grafana. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/observability/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/observability/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Metrics, Logs and Traces","learningResourceType":"Chapter","teaches":["Monitoring","Metrics, logs, and traces","Distributed tracing","OpenTelemetry","Prometheus and Grafana"],"url":"https://sanoy24.github.io/system-design-academy-site/observability/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="observability"><article class="page"><header class="ch-head"><p class="ch-part">Part 9: Reliability, Security and Observability</p><h1><span class="num">9.4</span> Metrics, Logs and Traces</h1><p class="ch-meta"><span>Builds on <a href="../service-communication/">Service Discovery and Communication</a>, <a href="../latency-throughput/">Latency, Throughput and Concurrency</a></span></p></header>
+<div class="prose"><p>A shop has five services behind one checkout button. At 14:10 customers start to complain that checkout is slow. The on-call engineer opens the dashboard of each server. Processor use is 20%. Memory is fine. Every service says it is up. Each team reports, truthfully, that its own part looks healthy.</p>
+<p>Somewhere inside one request, three seconds are being lost. Nothing on those dashboards can say where, because they describe machines, and the question is about one request that crossed five programs.</p>
+<p>This chapter is about collecting the evidence that answers such questions, before you need it.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Choose between a counter, a gauge and a histogram, and estimate what a set of labels will cost.</li>
+<li>Write the basic Prometheus queries for request rate, error share and latency percentiles, and avoid three classic mistakes in them.</li>
+<li>Write logs that a machine can search, without leaking personal data.</li>
+<li>Explain how a trace ID travels between services in the <code>traceparent</code> header.</li>
+<li>Compare head sampling with tail sampling, and say what each one loses.</li>
+<li>Describe what the OpenTelemetry API, SDK, Collector and protocol each do.</li>
+<li>Decide what goes at the top of a dashboard, and what should wake a person.</li>
+</ul>
+<p>You need <a href="../service-communication/">how services talk</a> and <a href="../latency-throughput/">latency and throughput</a>. This chapter uses percentiles, <a href="../latency-throughput/#tail-latency">tail latency</a> and saturation from the second one.</p>
+<h2 id="a-patient-in-a-hospital">A patient in a hospital</h2>
+<p>A monitor by the bed records heart rate all day. It is cheap, always on, and shows at once that something changed and when, but not why. The nurses write notes, &quot;14:05, chest pain after lunch&quot;, each detailed and costly, which you read once you know the patient and the hour. And the patient&#39;s file records the journey through admission, X-ray and laboratory, showing where the time went across departments. It works only because every department writes the <strong>same patient number</strong> on its form.</p>
+<p>These are metrics, logs and traces. The comparison is weak in one way. A hospital keeps a file for every patient. A busy system often cannot afford to keep the journey of every request, so it must choose which to keep, sometimes before knowing which will matter.</p>
+<h2 id="three-kinds-of-evidence">Three kinds of evidence</h2>
+<p><strong>Monitoring</strong> means collecting chosen numbers about a system and alerting when they look wrong. <strong>Observability</strong> is the ability to tell from outside what a system is doing, including in situations nobody planned a dashboard for. <strong>Telemetry</strong> is the data a running program emits for this purpose. <strong>Instrumenting</strong> a program means adding the code that emits it.</p>
+<p>The three common kinds of telemetry are called <strong>signals</strong>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>What one item is</th>
+<th>Question it answers</th>
+<th>Cost grows with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Metric</td>
+<td>A number at a time</td>
+<td>Is something wrong? Since when?</td>
+<td>Number of series</td>
+</tr>
+<tr>
+<td>Log</td>
+<td>A record of one event</td>
+<td>What exactly happened here?</td>
+<td>Events written</td>
+</tr>
+<tr>
+<td>Trace</td>
+<td>The path of one request</td>
+<td>Where did the time go?</td>
+<td>Requests kept</td>
+</tr>
+</tbody></table></div>
+<p>The last column is the reason all three exist. A metric that counts requests costs about the same at 10 requests per second as at 10,000, because it only increases a number. A log line per request costs a thousand times more at the higher rate.</p>
+<h2 id="metrics">Metrics</h2>
+<p>A <strong>metric</strong> is a named measurement. Recorded again and again, it forms a <strong>time series</strong>: a list of (time, value) pairs. Metrics are the most common case of the <a href="../specialized-databases/">time series data</a> that special databases store. That chapter explains downsampling and the compression that makes each point small.</p>
+<p>The examples here use <a href="https://prometheus.io/docs/concepts/data_model/">Prometheus</a>, a widely used open source metrics system, in which &quot;every time series is uniquely identified by its metric name and optional key-value pairs called labels&quot;.</p>
+<h3 id="counter-gauge-histogram">Counter, gauge, histogram</h3>
+<p>A <strong>counter</strong> only goes up, and returns to zero when the process restarts. Use it for things that happen: requests served, errors, bytes sent. Its raw value (&quot;8,412,977 requests&quot;) means little. Its speed of growth means a lot.</p>
+<p>A <strong>gauge</strong> goes up and down. Use it for a current level: requests in flight, queue length, memory used, open connections. A gauge read every 15 seconds misses anything that rose and fell between two readings.</p>
+<p>A <strong>histogram</strong> records a distribution. It has a set of <strong>buckets</strong>, each with an upper limit, and counts the observations in each. In a <strong>classic</strong> Prometheus histogram the counts are cumulative: the bucket <code>le=&quot;0.5&quot;</code> counts every request that took at most 0.5 seconds. The histogram also keeps the total count and the sum of all observed values.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>http_request_duration_seconds_bucket{le=&quot;0.1&quot;}   7200
+http_request_duration_seconds_bucket{le=&quot;0.5&quot;}   9400
+http_request_duration_seconds_bucket{le=&quot;1&quot;}     9700
+http_request_duration_seconds_bucket{le=&quot;+Inf&quot;} 10000
+http_request_duration_seconds_count             10000
+http_request_duration_seconds_sum                2210.5</code></pre></figure>
+<p>Read it downwards. 7,200 requests took at most 0.1 s. Another 2,200 took between 0.1 and 0.5 s. 300 took longer than 1 s.</p>
+<p>A <strong>summary</strong> type computes percentiles inside the program, but the <a href="https://prometheus.io/docs/practices/histograms/">results cannot be combined across processes</a>.</p>
+<p>Prometheus also has <strong>native histograms</strong>, which choose bucket limits automatically, give finer resolution and store one histogram as one series. They <a href="https://prometheus.io/docs/specs/native_histograms/">became a stable feature in version 3.8</a>, but a server still has to be told to scrape them (<code>scrape_native_histograms</code>), and your client library has to produce them. This chapter uses classic histograms, which you will meet everywhere.</p>
+<h3 id="labels-and-cardinality">Labels and cardinality</h3>
+<p>A <strong>label</strong> is a key and value attached to a measurement, such as <code>route=&quot;/checkout&quot;</code> or <code>status=&quot;500&quot;</code>. Labels let you slice: errors by route, latency by version.</p>
+<p>The price is that <a href="https://prometheus.io/docs/practices/naming/">every unique combination of label values is a new time series</a>. The number of series is the metric&#39;s <strong>cardinality</strong>, and it is a product, not a sum. Take a request counter with example numbers:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>services 8 x instances 10 x routes 20 x methods 3 x statuses 5
+= 24,000 series</code></pre></figure>
+<p>That is manageable. Now turn it into a histogram with 12 buckets, plus <code>_sum</code> and <code>_count</code>. Each combination needs 14 series, so <strong>336,000</strong>. Scraped every 15 seconds, one series gets 5,760 samples a day. Prometheus <a href="https://prometheus.io/docs/prometheus/latest/storage/">stores an average of only 1-2 bytes per sample</a>, so 336,000 series need roughly 2 to 4 GB of disk per day. Disk is only part of the cost: active series and their index are also held in memory, and every query over them has to read them all.</p>
+<p>Now someone adds a <code>user_id</code> label &quot;to debug one customer&quot;. With 100,000 users, the 24,000 combinations of the plain counter can become up to 2.4 billion. The real number is lower, because not every user calls every route, but it can easily be millions, and it keeps growing. The monitoring system runs out of memory, usually in the middle of an incident, when traffic is unusual.</p>
+<p>The official advice is strict: <a href="https://prometheus.io/docs/practices/instrumentation/">try to keep the cardinality of your metrics below 10</a> as a general guideline, and look for another way once it passes 100. The rule of thumb:</p>
+<ul>
+<li><strong>Good labels</strong> have a small, fixed set of values: route template, status class, region, version.</li>
+<li><strong>Bad labels</strong> grow with users or traffic: user ID, order ID, email, raw URL, error message.</li>
+</ul>
+<p><code>/orders/{id}</code> is a route template; <code>/orders/48213</code> creates a series per order. Detail about one user or one order belongs in logs and traces, which store events and not series.</p>
+<h2 id="getting-metrics-out-pull-and-push">Getting metrics out: pull and push</h2>
+<p>In the <strong>pull</strong> model the monitoring server fetches. Each program offers its current values as plain text, usually at <code>/metrics</code>, and Prometheus <strong>scrapes</strong> that page on a schedule. In the <strong>push</strong> model the program sends its values to a collector.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Pull (scrape)</th>
+<th>Push</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who needs to know whom</td>
+<td>Server finds the targets</td>
+<td>Program knows the address</td>
+</tr>
+<tr>
+<td>A silent target</td>
+<td>Visible: the scrape fails</td>
+<td>Looks like &quot;no data&quot;</td>
+</tr>
+<tr>
+<td>Short jobs</td>
+<td>May end before a scrape</td>
+<td>Fits well</td>
+</tr>
+<tr>
+<td>Behind a firewall or NAT</td>
+<td>Server must reach in</td>
+<td>Program connects out</td>
+</tr>
+</tbody></table></div>
+<p>Prometheus prefers pulling, partly because <a href="https://prometheus.io/docs/introduction/faq/">you can more easily and reliably tell if a target is down</a>: a failed scrape is itself a signal. For jobs too short to be scraped there is a Pushgateway, but the documentation says that <a href="https://prometheus.io/docs/practices/pushing/">usually the only valid use</a> is the outcome of a batch job that belongs to no particular machine. It keeps the last pushed value for ever, so a dead job can look fine. OpenTelemetry, described below, mainly pushes. Neither model is wrong. Choose by which row of the table hurts you.</p>
+<p>Either way, values are read at intervals. A counter still includes everything that happened between two readings. A gauge does not.</p>
+<h2 id="asking-questions-with-promql">Asking questions with PromQL</h2>
+<p><strong>PromQL</strong> is the query language of Prometheus. Three ideas cover most daily use.</p>
+<h3 id="rate-of-a-counter">Rate of a counter</h3>
+<p><code>http_requests_total[5m]</code> means &quot;the samples of the last five minutes&quot;. <code>rate()</code> turns them into growth per second:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>rate(http_requests_total[5m])</code></pre></figure>
+<p>A restarted process starts counting from zero. <code>rate()</code> <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">adjusts for such breaks</a>: when a value is lower than the one before, it assumes the counter was reset and counts the new value as growth. What the old process counted after its last scrape is lost. <code>rate()</code> needs at least two samples in the range, so the range must cover several scrape intervals.</p>
+<p><code>increase()</code> gives the growth over the range in place of per second. It extrapolates to the edges of the range, so it may return a non-integer.</p>
+<h3 id="adding-series-together">Adding series together</h3>
+<p><code>sum by (label)</code> adds series and keeps the named label:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>sum by (route) (rate(http_requests_total[5m]))</code></pre></figure>
+<p>The order matters. The documentation says to <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">always take a rate() first, then aggregate</a>, because otherwise <code>rate()</code> cannot detect counter resets. If you first add ten servers&#39; counters into one line and one server restarts, the line drops. <code>rate()</code> takes the drop for a reset of the whole sum and invents a large spike. The second program below shows it with numbers.</p>
+<p>The share of failed requests is one rate divided by another:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>sum(rate(http_requests_total{status=~&quot;5..&quot;}[5m]))
+/
+sum(rate(http_requests_total[5m]))</code></pre></figure>
+<p><code>=~</code> matches a regular expression, so this counts every status from 500 to 599.</p>
+<h3 id="percentiles-from-a-histogram">Percentiles from a histogram</h3>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>histogram_quantile(0.99,
+  sum by (le, route) (
+    rate(http_request_duration_seconds_bucket[5m])))</code></pre></figure>
+<p>From the inside: take the rate of every bucket, add the buckets of all servers while keeping <code>le</code> (the bucket limit) and <code>route</code>, then estimate the p99.</p>
+<p>The word <strong>estimate</strong> matters. The histogram does not know where inside a bucket each request fell. For classic histograms the function <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">assumes they are spread evenly within the bucket</a> and draws a straight line across it. If the limits are 1 and 2.5 seconds and the p99 falls in that bucket, the answer can be anywhere in between, however precise it looks. And if the quantile falls in the last bucket, <code>+Inf</code>, the answer is the upper limit of the bucket before it. A dashboard stuck at exactly 5 s usually means that the real value is higher.</p>
+<p>So place bucket limits near the values you care about. If the promise is &quot;99% under 300 ms&quot;, have a limit at 0.3.</p>
+<h3 id="never-average-percentiles">Never average percentiles</h3>
+<p>The average of ten servers&#39; p99 values is not the p99 of anything: a server with 200 requests counts as much as one with 10,000. <strong>Bucket counts can be added</strong>, so add them first and compute the percentile afterwards, as <code>buckets.py</code> does below.</p>
+<h2 id="what-to-put-first">What to put first</h2>
+<p>A dashboard with sixty graphs answers nothing at 3 in the morning. Start with a few.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Measures</th>
+<th>Best for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Four golden signals</td>
+<td>Latency, traffic, errors, saturation</td>
+<td>A user-facing system</td>
+</tr>
+<tr>
+<td>RED</td>
+<td>Rate, errors, duration</td>
+<td>Each request-serving service</td>
+</tr>
+<tr>
+<td>USE</td>
+<td>Utilisation, saturation, errors</td>
+<td>Each resource</td>
+</tr>
+</tbody></table></div>
+<p>Google&#39;s SRE book names the <a href="https://sre.google/sre-book/monitoring-distributed-systems/">four golden signals</a> and says that if you can only measure four metrics of a user-facing system, focus on these. It adds two points that are easy to miss. Measure the latency of failed requests separately, because a fast error can make average latency look better while things get worse. And some failures look like success, such as a <code>200</code> reply with the wrong content.</p>
+<p><a href="https://grafana.com/blog/2018/08/02/the-red-method-how-to-instrument-your-services/">RED</a> is rate (requests per second), errors and duration, the same three graphs for every service, so anyone on call can read a service they did not write. <a href="https://www.brendangregg.com/usemethod.html">USE</a> says: for every resource (processor, disk, network, connection pool), check utilisation, saturation and errors.</p>
+<p>Use RED to find <strong>which service</strong> is hurting users. Use USE to find <strong>which resource</strong> inside it has run out. A layout that works, top to bottom:</p>
+<ol>
+<li>What users see: success share and p99 of the main journeys.</li>
+<li>RED for each service, in the order a request travels.</li>
+<li>Dependencies: calls in flight, circuit breaker state, fallbacks served.</li>
+<li>Resources: USE for processors, pools and queues.</li>
+</ol>
+<p>Row 3 is where the tools of <a href="../containing-failure/">containing failure</a> become visible. An open breaker or a rising count of fallbacks means users are getting a reduced product while the success share still looks perfect.</p>
+<p><strong>Grafana</strong> is the usual tool for drawing these. It stores none of the data: it <a href="https://grafana.com/docs/grafana/latest/datasources/">queries data sources</a> such as a Prometheus server, a log store or a tracing system, and each panel on a dashboard is one such query.</p>
+<h2 id="logs">Logs</h2>
+<p>A <strong>log</strong> is a record of one event, written when it happens. It can carry any detail, which is its strength.</p>
+<h3 id="structured-logs">Structured logs</h3>
+<p>A line such as <code>Payment failed for user 8812 after 3 tries</code> is pleasant for a person and poor for a machine. A <strong>structured log</strong> writes named fields, commonly as one JSON object per line:</p>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;time&quot;:&quot;2026-12-26T14:10:03.412Z&quot;,&quot;level&quot;:&quot;error&quot;,
+ &quot;service&quot;:&quot;payment&quot;,&quot;event&quot;:&quot;charge_failed&quot;,
+ &quot;trace_id&quot;:&quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;,
+ &quot;order_id&quot;:&quot;o_7731&quot;,&quot;tries&quot;:3,&quot;reason&quot;:&quot;timeout&quot;}</code></pre></figure>
+<p>Now &quot;all failed charges with reason timeout, per minute&quot; is a query and not a text search. Keep the field names the same in every service, and write times in UTC.</p>
+<p>A program writes to standard output, and the platform ships the lines from every machine to one searchable store. A copy that lives only on one machine disappears with it.</p>
+<h3 id="levels">Levels</h3>
+<p>A <strong>log level</strong> says how serious an event is. The usual set:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Means</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>debug</td>
+<td>Detail for developing</td>
+<td>The parsed request</td>
+</tr>
+<tr>
+<td>info</td>
+<td>Normal, worth keeping</td>
+<td>Order created</td>
+</tr>
+<tr>
+<td>warn</td>
+<td>Odd, but handled</td>
+<td>Retry succeeded</td>
+</tr>
+<tr>
+<td>error</td>
+<td>Something failed</td>
+<td>Charge not completed</td>
+</tr>
+</tbody></table></div>
+<p>Production records info and above, and can turn debug on for one service without a release. If <code>error</code> marks things needing no action, such as a wrong password, people stop reading errors.</p>
+<h3 id="correlation">Correlation</h3>
+<p>One checkout produces lines in five services, mixed with thousands of others. A <strong>correlation ID</strong> is an identifier created at the first service, passed on with every call and message, and written in every log line. Searching for it returns one request&#39;s story. With tracing in place, the trace ID does this job.</p>
+<p>Without it you match lines by time, and at 1,000 requests per second hundreds of requests share any given second.</p>
+<h3 id="volume-sampling-and-personal-data">Volume, sampling and personal data</h3>
+<p>At 2,000 requests per second, 10 lines of 500 bytes per request is 10 MB a second, or about <strong>860 GB a day</strong>. Log <strong>sampling</strong> keeps only a share. Keep all errors and warnings, keep a small share of ordinary successes, and decide by trace ID so that a kept request has all its lines. After sampling you can no longer count events from logs, so counting belongs to metrics.</p>
+<p>Sampling must never apply to an <strong>audit log</strong>, the record of who did what. That is a different product with its own retention and access rules.</p>
+<p>Logs are also a common place for secrets to leak, because someone logs a whole request object. The <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">OWASP logging guidance</a> lists data that should usually be removed or masked, including passwords, access tokens, session identifiers, payment card data and sensitive personal data. Practical rules:</p>
+<ul>
+<li>Log named fields you chose. Never log a whole request, header set or user record.</li>
+<li>Mask in the logging library, not at each call site, so that one forgotten call does not leak.</li>
+<li>Give logs a retention period and limited access. A log store with personal data is a copy of your database with weaker protection.</li>
+<li>Escape user input. A newline inside a username can forge a log line. A JSON encoder handles this; string joining does not.</li>
+</ul>
+<p>Managing the secrets themselves belongs to <a href="../security-basics/">security basics</a>.</p>
+<h2 id="traces">Traces</h2>
+<p>Neither metrics nor logs show how the time of <strong>one</strong> request divides between services.</p>
+<p>A <strong>span</strong> is one timed piece of work: it has a name, a start, a duration, a service, some attributes and a status. A <strong>trace</strong> is all the spans of one request. Every span except the first has a <strong>parent</strong>, the span that caused it, so a trace is a tree.</p>
+<ol>
+<li>The gateway receives a request with no trace information, so it creates a <strong>trace ID</strong> and the first span, the <strong>root</strong>.</li>
+<li>It calls checkout and sends the trace ID and its own span ID with the request.</li>
+<li>Checkout creates a span with that trace ID, naming the received span ID as parent.</li>
+<li>Each further call does the same.</li>
+<li>Every service sends its finished spans to a tracing system, which joins them by trace ID and draws the tree.</li>
+</ol>
+<p>The diagram leaves out the client span around each call. The gap between it and the server span below is time on the network and in queues.</p>
+<h3 id="carrying-the-context">Carrying the context</h3>
+<p>Passing those identifiers along is <strong>context propagation</strong>. The W3C <a href="https://www.w3.org/TR/trace-context/">Trace Context</a> standard defines the HTTP header for it, so that tools from different vendors can join one trace:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+             |  |                                |                |
+       version  trace ID, 16 bytes              parent ID, 8     flags</code></pre></figure>
+<p>All fields are lowercase hexadecimal. An ID made only of zeros is invalid, and a header with an invalid ID must be ignored. The <strong>parent ID</strong> is the ID of the caller&#39;s span, so each hop replaces it and keeps the trace ID.</p>
+<p>The last field holds bit flags. The lowest bit is <strong>sampled</strong>. When set, it says that the caller <strong>may have</strong> recorded this trace. When unset, the caller did not. It is a recommendation, not a command: a service can have reasons to decide differently, and a public entry point should not let strangers force it to record everything. Read the bit with a mask, not by comparing the text with <code>01</code>, because other bits may be set.</p>
+<p>A second header, <code>tracestate</code>, carries extra data for particular vendors.</p>
+<p>Propagation must cross every boundary, or the trace breaks in two:</p>
+<ul>
+<li><strong>HTTP and gRPC calls</strong>: headers or metadata.</li>
+<li><strong>Messages</strong>: put <code>traceparent</code> in the message headers, as <a href="../event-driven/">events</a> are consumed later by another process.</li>
+<li><strong>Threads and tasks inside one program</strong>: the current span lives in per-thread or per-task storage, and handing work to a pool can lose it.</li>
+<li><strong>Outside services</strong> will usually not report spans to you. Your client span still shows how long the call took.</li>
+</ul>
+<h3 id="clocks">Clocks</h3>
+<p>Each span is timed by the machine that ran it, and <a href="../time-clocks/">machine clocks disagree</a>. A server span can appear to start before the client span that called it. A span&#39;s <strong>duration</strong> is reliable when measured with the machine&#39;s monotonic clock. The <strong>position</strong> of spans from different machines is only as good as their clock synchronisation, which can be off by milliseconds or worse.</p>
+<p>Tracing tools can correct part of this with a fact about calls: a request is sent before it is received, and a reply is sent before it arrives. Google&#39;s <a href="https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/">Dapper</a> paper describes using it to bound the server&#39;s timestamps. So do not conclude anything from a few milliseconds of gap between two machines.</p>
+<h2 id="sampling-traces">Sampling traces</h2>
+<p>A request through ten services may create twenty or more spans. Keeping all of them often costs more than they are worth. OpenTelemetry&#39;s documentation notes that when most requests succeed quickly, <a href="https://opentelemetry.io/docs/concepts/sampling/">you do not need 100% of your traces</a>.</p>
+<p><strong>Head sampling</strong> decides when the trace starts, for example &quot;keep 1 in 100&quot;, usually by a calculation on the trace ID. The decision travels in the sampled flag, so all services agree. It is cheap, because unwanted spans are never exported. Its weakness is that it knows nothing yet: it drops 99 of every 100 errors, the traces you most wanted.</p>
+<p><strong>Tail sampling</strong> decides after the request has finished. Every service exports every span to a collector, which waits, looks at the whole trace, and keeps it if it has an error, was slow, or falls in a random share. The price:</p>
+<ul>
+<li>All spans still cross the network.</li>
+<li>The collector holds them in memory while it waits.</li>
+<li><a href="https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/tailsamplingprocessor/README.md">All spans of one trace must reach the same collector instance</a>, so several collectors need routing by trace ID in front of them.</li>
+<li>A span that arrives after the decision wait can be lost or leave the trace incomplete.</li>
+</ul>
+<p>Two warnings about numbers. First, <strong>metrics computed inside your program are not affected by trace sampling</strong>: the counter is increased for every request, kept or not. Second, numbers computed <strong>from kept traces</strong> are estimates. Head sampling gives an unbiased but noisy sample. Tail sampling gives a deliberately biased one, in which errors are far more common than in real life. To estimate from it, each trace must be weighted by the inverse of its chance of being kept. The third program below shows this.</p>
+<h2 id="opentelemetry">OpenTelemetry</h2>
+<p>With a library per vendor, changing vendor means instrumenting again. <a href="https://opentelemetry.io/docs/concepts/components/">OpenTelemetry</a>, often written OTel, is an open project that separates producing telemetry from storing it. It has four parts you need to know.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API</td>
+<td>The calls your code makes: start a span, count something</td>
+</tr>
+<tr>
+<td>SDK</td>
+<td>The implementation: sampling, batching, exporting</td>
+</tr>
+<tr>
+<td>Collector</td>
+<td>A separate program that receives, processes, forwards</td>
+</tr>
+<tr>
+<td>OTLP</td>
+<td>The protocol telemetry is sent in</td>
+</tr>
+</tbody></table></div>
+<p>The split between API and SDK matters for libraries. A database driver can call the API without forcing a vendor on you. If the application never sets up an SDK, the calls do nothing.</p>
+<p><strong>OTLP</strong>, the OpenTelemetry Protocol, has <a href="https://opentelemetry.io/docs/specs/otlp/">default ports 4317 for gRPC and 4318 for HTTP</a>.</p>
+<p>The <strong>Collector</strong> is built as pipelines of <a href="https://opentelemetry.io/docs/collector/configuration/">receivers, processors and exporters</a>. This configuration receives OTLP, keeps interesting traces, and prints them:</p>
+<figure class="code"><figcaption><span>yaml</span></figcaption><pre><code>receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+processors:
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - name: errors
+        type: status_code
+        status_code: {status_codes: [ERROR]}
+      - name: slow
+        type: latency
+        latency: {threshold_ms: 1000}
+      - name: one-percent
+        type: probabilistic
+        probabilistic: {sampling_percentage: 1}
+  batch: {}
+exporters:
+  debug: {}
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [tail_sampling, batch]
+      exporters: [debug]</code></pre></figure>
+<p>A trace is kept if <strong>any</strong> policy wants it. A real setup exports to a tracing store in place of <code>debug</code>. This needs the &quot;contrib&quot; build of the Collector, and <code>127.0.0.1</code> accepts only local senders.</p>
+<h3 id="what-is-mature-and-where-data-goes">What is mature, and where data goes</h3>
+<p>Maturity differs by signal and by language, so check the <a href="https://opentelemetry.io/status/">status page</a> before relying on a part. At the end of 2026 it shows traces and metrics as stable for most major languages. Logs are uneven: stable in Java, .NET, C++ and Go, still in development in Python and JavaScript. <strong>Profiles</strong>, a fourth signal that records which code uses processor time and memory, is <a href="https://opentelemetry.io/docs/concepts/signals/profiles/">at alpha</a>.</p>
+<p>OpenTelemetry does not store or draw anything. That is a <strong>backend</strong>: Prometheus for metrics, a log store for logs, and for traces a system such as <a href="https://www.jaegertracing.io/docs/latest/">Jaeger</a>, whose version 2 is built on the Collector (version 1 <a href="https://www.jaegertracing.io/download/">reached end of life</a> at the end of 2025).</p>
+<h2 id="symptoms-causes-and-alerts">Symptoms, causes and alerts</h2>
+<p>A <strong>symptom</strong> is something users feel: errors, slowness, missing results. A <strong>cause</strong> is why: a full disk, an exhausted pool, a bad release.</p>
+<p>Alert a person on symptoms. An alert on checkout&#39;s error share being above 2% for 10 minutes fires whatever broke, including failures nobody predicted. &quot;Processor above 80%&quot; may be perfectly healthy, and silent while every request fails. Prometheus&#39; own advice is to <a href="https://prometheus.io/docs/practices/alerting/">alert on symptoms</a> that users feel, and to have as few alerts as possible.</p>
+<p>Causes still belong on dashboards, and some deserve a <strong>ticket</strong>, a task for working hours, such as a disk that will be full in a week. A <strong>page</strong>, an alert that interrupts or wakes someone, should be urgent and need a human action.</p>
+<p>How bad and for how long an error share must be before it pages is a calculation, based on how much failure you have decided to allow. That method is called burn-rate alerting, and it is in <a href="../slos-incidents/">SLOs and incidents</a>.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="a-tracer-over-five-services">A tracer over five services</h3>
+<p>This program runs five HTTP services, each on its own port (18110 to 18114), inside one process. They pass a real <code>traceparent</code> header. One hidden span is slow. Save it as <code>tracer.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import json, secrets, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import ProxyHandler, Request, build_opener
+
+PORTS = {&quot;gateway&quot;: 18110, &quot;checkout&quot;: 18111, &quot;inventory&quot;: 18112,
+         &quot;pricing&quot;: 18113, &quot;payment&quot;: 18114}
+SPANS = []                      # stands in for a tracing backend
+context = threading.local()     # the current span of this thread
+http = build_opener(ProxyHandler({}))
+
+
+def parse(header):
+    &quot;&quot;&quot;Return (trace_id, parent_id, sampled), or None if unusable.&quot;&quot;&quot;
+    parts = (header or &quot;&quot;).split(&quot;-&quot;)
+    if [len(p) for p in parts] != [2, 32, 16, 2] or parts[0] != &quot;00&quot;:
+        return None
+    _, trace_id, parent_id, flags = parts
+    if any(c not in &quot;0123456789abcdef&quot; for c in &quot;&quot;.join(parts)):
+        return None
+    if set(trace_id) == {&quot;0&quot;} or set(parent_id) == {&quot;0&quot;}:
+        return None
+    return trace_id, parent_id, bool(int(flags, 16) &amp; 1)
+
+
+class Span:
+    def __init__(self, service, name, remote=None):
+        self.service, self.name = service, name
+        self.remote = remote            # parsed traceparent, if any
+
+    def __enter__(self):
+        self.parent = getattr(context, &quot;span&quot;, None)
+        if self.parent:
+            self.trace_id = self.parent.trace_id
+            self.parent_id = self.parent.span_id
+        elif self.remote:
+            self.trace_id, self.parent_id, _ = self.remote
+        else:                           # we are the start of a trace
+            self.parent_id = None
+            self.trace_id = secrets.token_hex(16)
+        self.span_id = secrets.token_hex(8)
+        context.span = self
+        self.start = time.perf_counter()
+        return self
+
+    def __exit__(self, *error):
+        self.end = time.perf_counter()
+        context.span = self.parent
+        SPANS.append(self)
+
+
+def call(service, target):
+    with Span(service, f&quot;call {target}&quot;) as span:
+        header = f&quot;00-{span.trace_id}-{span.span_id}-01&quot;
+        url = f&quot;http://127.0.0.1:{PORTS[target]}/&quot;
+        request = Request(url, headers={&quot;traceparent&quot;: header})
+        with http.open(request, timeout=5) as reply:
+            reply.read()
+
+
+def log(event, **fields):
+    span = context.span
+    record = {&quot;service&quot;: span.service, &quot;event&quot;: event,
+              &quot;trace_id&quot;: span.trace_id, **fields}
+    print(json.dumps(record, indent=1))
+
+
+def work(service):
+    if service == &quot;gateway&quot;:
+        time.sleep(0.005)
+        call(service, &quot;checkout&quot;)
+    elif service == &quot;checkout&quot;:
+        for target in (&quot;inventory&quot;, &quot;pricing&quot;, &quot;payment&quot;):
+            call(service, target)
+    elif service == &quot;inventory&quot;:
+        with Span(service, &quot;db SELECT stock&quot;):
+            time.sleep(0.030)
+    elif service == &quot;pricing&quot;:
+        time.sleep(0.020)
+    elif service == &quot;payment&quot;:
+        time.sleep(0.010)
+        with Span(service, &quot;fraud check (outside API)&quot;):
+            time.sleep(0.400)
+            log(&quot;slow_dependency&quot;, dependency=&quot;fraud&quot;, waited_ms=400)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        service = self.server.service
+        remote = parse(self.headers.get(&quot;traceparent&quot;))
+        with Span(service, &quot;handle request&quot;, remote):
+            work(service)
+        self.send_response(200)
+        self.send_header(&quot;Content-Length&quot;, &quot;0&quot;)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def children(span):
+    found = [s for s in SPANS if s.parent_id == span.span_id]
+    return sorted(found, key=lambda s: s.start)
+
+
+def self_time(span):
+    &quot;&quot;&quot;Time not covered by children. Assumes they run one by one.&quot;&quot;&quot;
+    inside = sum(c.end - c.start for c in children(span))
+    return span.end - span.start - inside
+
+
+def show(span, origin, depth=0):
+    label = &quot;  &quot; * depth + f&quot;{span.service}: {span.name}&quot;
+    print(f&quot;{label:&lt;46}{(span.start - origin) * 1000:6.0f}&quot;
+          f&quot;{(span.end - span.start) * 1000:8.0f}&quot;
+          f&quot;{self_time(span) * 1000:7.0f}&quot;)
+    for child in children(span):
+        show(child, origin, depth + 1)
+
+
+servers = []
+for name, port in PORTS.items():
+    server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, port), Handler)
+    server.service = name
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    servers.append(server)
+
+front = f&quot;http://127.0.0.1:{PORTS['gateway']}/&quot;
+with http.open(front, timeout=5) as r:
+    r.read()
+time.sleep(0.2)     # let the last handler finish its span
+
+root = next(s for s in SPANS if s.parent_id is None)
+print(f&quot;\ntrace {root.trace_id}: {len(SPANS)} spans\n&quot;)
+print(f&quot;{'span':&lt;46}{'start':&gt;6}{'total':&gt;8}{'self':&gt;7}&quot;)
+show(root, root.start)
+worst = max(SPANS, key=self_time)
+print(f&quot;\nmost self time: {worst.service}, {worst.name!r}, &quot;
+      f&quot;{self_time(worst) * 1000:.0f} ms&quot;)
+for server in servers:
+    server.shutdown()
+    server.server_close()</code></pre></figure>
+<p>One run. The IDs and timings vary, and times are in milliseconds:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>{
+ &quot;service&quot;: &quot;payment&quot;,
+ &quot;event&quot;: &quot;slow_dependency&quot;,
+ &quot;trace_id&quot;: &quot;0b8e4e257b9d45c621d36882814c6457&quot;,
+ &quot;dependency&quot;: &quot;fraud&quot;,
+ &quot;waited_ms&quot;: 400
+}
+
+trace 0b8e4e257b9d45c621d36882814c6457: 11 spans
+
+span                                           start   total   self
+gateway: handle request                            0     479      6
+  gateway: call checkout                           6     473      2
+    checkout: handle request                       7     471      0
+      checkout: call inventory                     7      34      2
+        inventory: handle request                  8      32      0
+          inventory: db SELECT stock               8      32     32
+      checkout: call pricing                      40      23      3
+        pricing: handle request                   42      20     20
+      checkout: call payment                      64     415      3
+        payment: handle request                   66     412     10
+          payment: fraud check (outside API)      76     401    401
+
+most self time: payment, 'fraud check (outside API)', 401 ms</code></pre></figure>
+<p><strong>Total time misleads.</strong> The gateway span is the longest but spends only a few milliseconds itself. <strong>Self time</strong>, a span&#39;s duration minus the time covered by its children, finds the culprit: the fraud check holds about 400 ms. The log line carries the same trace ID, so from a slow span you can fetch the logs of exactly that request.</p>
+<p>There is a second finding. Checkout calls inventory, pricing and payment <strong>one after another</strong>: in the run above they start at 7, 40 and 64 ms. Inventory and pricing do not depend on each other and could run together. The longest chain of work that decides the total is the <strong>critical path</strong>; speeding up anything outside it changes nothing.</p>
+<p><code>self_time</code> assumes children do not overlap. With parallel calls, merge their time intervals before subtracting.</p>
+<h3 id="percentiles-and-counter-resets">Percentiles and counter resets</h3>
+<p>This program computes the same p99 three ways for one healthy and one sick server, then shows the two counter mistakes. Save it as <code>buckets.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import math, random
+
+BOUNDS = [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, math.inf]
+
+
+def exact(values, q):
+    ordered = sorted(values)
+    return ordered[math.ceil(q * len(ordered)) - 1]
+
+
+def histogram(values):
+    &quot;&quot;&quot;Cumulative counts: how many observations are &lt;= each bound.&quot;&quot;&quot;
+    return [sum(v &lt;= b for v in values) for b in BOUNDS]
+
+
+def quantile(q, counts):
+    &quot;&quot;&quot;What histogram_quantile() does for classic buckets.&quot;&quot;&quot;
+    rank = q * counts[-1]
+    i = next(i for i, c in enumerate(counts) if c &gt;= rank)
+    if BOUNDS[i] == math.inf:
+        return BOUNDS[i - 1]
+    low = BOUNDS[i - 1] if i else 0.0
+    below = counts[i - 1] if i else 0
+    inside = counts[i] - below
+    return low + (BOUNDS[i] - low) * (rank - below) / inside
+
+
+def increase(samples):
+    &quot;&quot;&quot;Growth of a counter. A drop means the process restarted.&quot;&quot;&quot;
+    total = 0
+    for before, after in zip(samples, samples[1:]):
+        total += after - before if after &gt;= before else after
+    return total
+
+
+rng = random.Random(7)
+a = [rng.uniform(0.02, 0.09) for _ in range(9800)]   # healthy server
+b = [rng.uniform(0.80, 2.40) for _ in range(200)]    # sick server
+
+p99a, p99b = exact(a, 0.99), exact(b, 0.99)
+print(f&quot;p99 of server A             {p99a:6.3f} s  (9,800 requests)&quot;)
+print(f&quot;p99 of server B             {p99b:6.3f} s  (200 requests)&quot;)
+print(f&quot;average of the two p99s     {(p99a + p99b) / 2:6.3f} s&quot;)
+print(f&quot;true p99 of all requests    {exact(a + b, 0.99):6.3f} s&quot;)
+summed = [x + y for x, y in zip(histogram(a), histogram(b))]
+print(f&quot;p99 from summed buckets     {quantile(0.99, summed):6.3f} s&quot;)
+
+print(&quot;\nrequests_total, one sample every 15 s&quot;)
+one = [100, 400, 700, 1000, 1300]
+two = [900, 1200, 1500, 50, 350]        # restarted after 1,500
+total = [x + y for x, y in zip(one, two)]
+print(&quot;server 1        &quot;, one, &quot;increase&quot;, increase(one))
+print(&quot;server 2        &quot;, two, &quot;increase&quot;, increase(two))
+print(&quot;sum of increases&quot;, increase(one) + increase(two))
+print(&quot;summed series   &quot;, total)
+print(&quot;increase of the summed series&quot;, increase(total))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>p99 of server A              0.089 s  (9,800 requests)
+p99 of server B              2.379 s  (200 requests)
+average of the two p99s      1.234 s
+true p99 of all requests     1.640 s
+p99 from summed buckets      1.676 s
+
+requests_total, one sample every 15 s
+server 1         [100, 400, 700, 1000, 1300] increase 1200
+server 2         [900, 1200, 1500, 50, 350] increase 950
+sum of increases 2150
+summed series    [1000, 1600, 2200, 1050, 1650]
+increase of the summed series 2850</code></pre></figure>
+<p>The average of the two p99s is wrong by 0.4 s, and with other traffic could err the other way. The summed buckets give 1.676 s, close to the true 1.640 s. The remaining error comes from drawing a straight line across the bucket from 1 to 2.5 s.</p>
+<p>For the counters, the right answer is 2,150. Adding first gives 2,850: the summed line drops from 2,200 to 1,050, the function takes that for a restart from zero, and counts 1,050 requests that never happened. (Unlike Prometheus, this function does not extrapolate.)</p>
+<h3 id="head-sampling-against-tail-sampling">Head sampling against tail sampling</h3>
+<p>One hundred thousand traces, about 0.2% with an error and 1% slow. Save it as <code>sampling.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+rng = random.Random(42)
+TRACES = 100_000
+traces = []
+for _ in range(TRACES):
+    error = rng.random() &lt; 0.002
+    slow = rng.random() &lt; 0.01
+    traces.append((error, slow))
+
+
+def report(name, kept):
+    errors = sum(e for e, _ in kept)
+    slow = sum(s for _, s in kept)
+    print(f&quot;{name:&lt;6}kept {len(kept):&gt;5}  errors {errors:&gt;3}&quot;
+          f&quot;  slow {slow:&gt;4}  error share {errors / len(kept):6.2%}&quot;)
+
+
+report(&quot;all&quot;, traces)
+head = [t for t in traces if rng.random() &lt; 0.01]
+report(&quot;head&quot;, head)
+tail = [t for t in traces if t[0] or t[1] or rng.random() &lt; 0.01]
+report(&quot;tail&quot;, tail)
+
+# Weight each kept trace by 1 / (its chance of being kept).
+errors = sum(1 for t in tail if t[0])
+weight = sum(1 if t[0] or t[1] else 100 for t in tail)
+print(f&quot;\ntail, re-weighted error share {errors / weight:6.2%}&quot;)
+
+rate, spans, seconds, size = 2_000, 20, 30, 500
+held = rate * spans * seconds
+gb = held * size / 1e9
+print(f&quot;tail buffer: {held:,} spans, about {gb:.1f} GB&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>all   kept 100000  errors 177  slow 1001  error share  0.18%
+head  kept  1060  errors   2  slow   16  error share  0.19%
+tail  kept  2172  errors 177  slow 1001  error share  8.15%
+
+tail, re-weighted error share  0.18%
+tail buffer: 1,200,000 spans, about 0.6 GB</code></pre></figure>
+<p>Head sampling kept 2 of 177 errors, so a reported failure will almost certainly have no trace. Tail sampling kept all 177 with about twice the storage, but its raw error share, 8.15%, is 45 times the truth. Weighting repairs it.</p>
+<p>The last line is the price. At 2,000 traces a second with 20 spans each, a 30-second wait holds 1.2 million spans in memory. The 500 bytes per span is an assumption, and real memory use includes overheads.</p>
+<h2 id="worked-example-checkout-is-slow">Worked example: &quot;checkout is slow&quot;</h2>
+<p>Return to the opening, with example numbers.</p>
+<p><strong>1. Is it real, and since when?</strong> The top row shows checkout&#39;s p99 rising from 400 ms to 3.2 s at 14:05. Its error share rose from 0.1% to 0.9%. The p50 barely moved, from 280 to 290 ms. So most users are fine and a slice is very slow. An average would have hidden this.</p>
+<p><strong>2. Which service?</strong> RED per service, side by side:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>p99 before</th>
+<th>p99 now</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>inventory</td>
+<td>40 ms</td>
+<td>45 ms</td>
+</tr>
+<tr>
+<td>pricing</td>
+<td>30 ms</td>
+<td>30 ms</td>
+</tr>
+<tr>
+<td>payment</td>
+<td>250 ms</td>
+<td>3,100 ms</td>
+</tr>
+</tbody></table></div>
+<p>Payment is the suspect. Checkout is slow because it waits for payment.</p>
+<p><strong>3. Where inside it?</strong> The engineer opens several slow traces of checkout, found by filtering for duration above 2 s. In each, a span &quot;acquire database connection&quot; in payment takes about 2.9 s. The fraud check after it takes its usual 180 ms, and the query its usual 20 ms. The database is not slow. Requests are waiting for a <a href="../connections-timeouts/">connection from the pool</a>.</p>
+<p><strong>4. Which instances?</strong> Spans carry the instance and the release version as attributes. Every slow trace ran on one of payment&#39;s 20 instances, the only one on version 2.18, deployed at 14:02 as the first step of a gradual release. That explains the slice: this instance gets 5% of the traffic. USE for its pool: utilisation 100%, saturation about 180 requests waiting, errors 10 acquire timeouts a second.</p>
+<p><strong>5. Why?</strong> In the slow traces, the fraud check comes <strong>after</strong> the connection is acquired. In traces from version 2.17 it comes before. A log line with one of the trace IDs confirms it: <code>connection held 200 ms</code>. The new code keeps a connection during a call that does not need one. Each instance has 10 connections and gets 60 requests a second. Holding a connection for 200 ms in place of 20 ms cut the pool&#39;s limit from 10 / 0.02 = 500 to 10 / 0.2 = <strong>50</strong> requests per second. That is <a href="../latency-throughput/#little-s-law">Little&#39;s law</a>. The other 10 a second wait until the 3-second limit and fail, which is 10 of the 1,200 requests payment gets each second, or 0.8%.</p>
+<p><strong>6. Act.</strong> Roll back 2.18, confirm that p99 returns, then fix the code.</p>
+<p>Metrics found the service and the time, traces found the span and the instance, and a log line confirmed the reason. The trace ID and the version attribute linked them.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>You gain</th>
+<th>You pay</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>More labels</td>
+<td>Sharper questions</td>
+<td>Series multiply</td>
+</tr>
+<tr>
+<td>More histogram buckets</td>
+<td>Better percentiles</td>
+<td>One series per bucket</td>
+</tr>
+<tr>
+<td>Debug logs on</td>
+<td>Detail</td>
+<td>Storage, noise, leak risk</td>
+</tr>
+<tr>
+<td>Head sampling</td>
+<td>Low overhead</td>
+<td>Rare failures missed</td>
+</tr>
+<tr>
+<td>Tail sampling</td>
+<td>Errors and slow kept</td>
+<td>Memory, routing, traffic</td>
+</tr>
+<tr>
+<td>Auto-instrumentation</td>
+<td>Fast coverage</td>
+<td>Generic span names</td>
+</tr>
+</tbody></table></div>
+<p>One program on one server needs only structured logs, a few metrics and an outside uptime check. Tracing earns its cost when a request crosses processes, and tail sampling when head sampling misses the traces you need.</p>
+<p>Telemetry can also hurt. Export it asynchronously, from a bounded buffer that drops data when full, so a stalled logging backend never stalls checkout. And monitoring on the same infrastructure as the service goes dark with it, so keep one check outside.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Google Dapper.</strong> Google&#39;s tracing system needed little work from application developers because it instrumented a small number of common libraries, and it sampled. The <a href="https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/">paper</a> reports that for high-volume services a sampling rate as low as 1/1024 still gave an adequate amount of trace data.</p>
+<p><strong>Google SRE.</strong> The <a href="https://sre.google/sre-book/monitoring-distributed-systems/">monitoring chapter</a> warns that with an average latency of 100 ms at 1,000 requests per second, 1% of requests might easily take 5 seconds.</p>
+<p><strong>Prometheus.</strong> Besides scraping and PromQL, it can attach <strong>exemplars</strong> to histograms: example trace IDs that let you jump from a slow bucket on a graph to a trace in it. This is <a href="https://prometheus.io/docs/prometheus/latest/feature_flags/">behind a feature flag</a> at the time of writing.</p>
+<p><strong>OpenTelemetry Collector.</strong> Its <a href="https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/processor/tailsamplingprocessor/README.md">tail sampling processor</a> waits 30 seconds by default (<code>decision_wait</code>) and keeps 50,000 traces in memory by default (<code>num_traces</code>). At 2,000 new traces a second, 30 seconds of waiting means 60,000 traces, more than that default, so old ones would be dropped early. Check both settings against your own traffic.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Averaging percentiles across servers.</strong> The number is not a percentile of anything. Add bucket counts, then compute.</p>
+<p><strong>Summing counters before <code>rate()</code>.</strong> A single restart creates a false spike.</p>
+<p><strong>A label with user or order IDs.</strong> Series multiply without limit until the monitoring system fails.</p>
+<p><strong>Buckets that stop below the problem.</strong> If the largest finite limit is 1 s, a 30-second outage is reported as a p99 of 1 s.</p>
+<p><strong>Logging whole objects.</strong> Tokens and personal data end up in a store that many people can read.</p>
+<p><strong>Dropping the context at a queue or thread pool.</strong> Traces stop exactly where the delay begins.</p>
+<p><strong>Trusting sampled traces for counts.</strong> 8% of kept traces failing may mean that 0.18% of requests did.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-choose-the-type">1. Choose the type</h3>
+<p>For each, choose counter, gauge or histogram: orders placed; jobs waiting in a queue; size of uploaded files; cache hits; database connections in use.</p>
+<details><summary>Solution</summary><p>Orders placed: counter. Jobs waiting: gauge. Upload size: histogram, for the spread. Cache hits: counter (plus one for misses, so the hit rate divides two rates). Connections in use: gauge. A gauge can miss a short spike between scrapes, so add a histogram of the time spent acquiring a connection, which records every event.</p>
+</details><h3 id="2-price-a-label">2. Price a label</h3>
+<p>A histogram with 10 buckets plus <code>_sum</code> and <code>_count</code> has labels for 15 routes and 4 status classes, on 20 instances. How many series? A colleague wants to add <code>customer_tier</code> (3 values), and then <code>customer_id</code> (50,000 values). What do you say?</p>
+<details><summary>Solution</summary><p>15 × 4 × 20 = 1,200 combinations, times 12 series each = <strong>14,400</strong>. With <code>customer_tier</code> it becomes 43,200, which is a real cost but buys a useful question. With <code>customer_id</code> the ceiling is 14,400 × 50,000 = 720 million. Refuse it. Put the customer ID on spans and log lines, where it costs one field per event.</p>
+</details><h3 id="3-break-the-trace">3. Break the trace</h3>
+<p>In <code>tracer.py</code>, change <code>call</code> so that no <code>traceparent</code> header is sent when the target is <code>pricing</code> (use <code>headers={}</code> for it). Predict what the program prints for the pricing spans.</p>
+<details><summary>Solution</summary><p>Use <code>headers={} if target == &quot;pricing&quot; else {&quot;traceparent&quot;: header}</code>. Pricing finds no context and starts a new trace. The tree loses <code>pricing: handle request</code>, and the self time of <code>checkout: call pricing</code> rises to about 23 ms, because no child explains it. The count still says 11, since the program counts spans from both traces. In a real system this looks like an unexplained slow call, plus many one-span traces in the other service.</p>
+</details><h3 id="4-design-it">4. Design it</h3>
+<p>You have a web service, a queue and a worker that sends invoices. Users report that invoices sometimes arrive an hour late. What do you instrument?</p>
+<details><summary>Solution</summary><p>Metrics: age of the oldest message in the queue (a gauge), and a histogram of the time from order creation to invoice sent, with limits up to hours. The second is the symptom users feel, so alert on it. Also counters of messages consumed, failed and redelivered.</p>
+<p>Logs: structured lines with the trace ID, the order ID and the attempt number.</p>
+<p>Traces: put <code>traceparent</code> in the message headers, so the producer and consumer spans join. A delay of an hour appears as the gap between publish and consume. With tail sampling such a trace is a problem, since it lasts far longer than the decision wait. Record the queue delay as an attribute on the consumer span and in the histogram instead of relying on one complete trace.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Metrics</strong> say that something is wrong and since when. <strong>Logs</strong> say what happened. <strong>Traces</strong> say where one request spent its time.</li>
+<li><strong>Counters</strong> are read with <code>rate()</code>, <strong>gauges</strong> as they are, <strong>histograms</strong> with <code>histogram_quantile()</code>. Take rates before sums, and never average percentiles.</li>
+<li>Every combination of label values is a series. <strong>Cardinality</strong> is a product, so keep unbounded values out of labels.</li>
+<li><strong>Structured logs</strong> with a shared ID can be searched. Secrets and personal data must be kept out of them.</li>
+<li><strong>Context propagation</strong> carries the trace ID and parent span ID in <code>traceparent</code>. One boundary that drops it splits the trace.</li>
+<li><strong>Head sampling</strong> is cheap and blind. <strong>Tail sampling</strong> keeps what matters and needs memory and routing.</li>
+<li>Start dashboards with what users feel, and page people for symptoms.</li>
+</ul>
+<p>You can now see what a system does. But how much failure is acceptable, when should a person be woken, and what happens in the first ten minutes after that? Those questions are the subject of <a href="../slos-incidents/">SLOs and incidents</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can choose between a counter, a gauge and a histogram and say why</li><li>I can multiply out the series count of a metric and spot an unbounded label</li><li>I can write queries for request rate, error share and p99, in the right order</li><li>I can explain how a classic histogram percentile is estimated and when it misleads</li><li>I can write a structured log line and name data that must never be in it</li><li>I can read a `traceparent` header and follow it through a call and a message</li><li>I can compare head and tail sampling and re-weight a biased sample</li><li>I can find the span with the most self time in a trace and say what to check next</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-patient-in-a-hospital">A patient in a hospital</a></li><li><a href="#three-kinds-of-evidence">Three kinds of evidence</a></li><li><a href="#metrics">Metrics</a></li><li><a href="#getting-metrics-out-pull-and-push">Getting metrics out: pull and push</a></li><li><a href="#asking-questions-with-promql">Asking questions with PromQL</a></li><li><a href="#what-to-put-first">What to put first</a></li><li><a href="#logs">Logs</a></li><li><a href="#traces">Traces</a></li><li><a href="#sampling-traces">Sampling traces</a></li><li><a href="#opentelemetry">OpenTelemetry</a></li><li><a href="#symptoms-causes-and-alerts">Symptoms, causes and alerts</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-checkout-is-slow">Worked example: "checkout is slow"</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

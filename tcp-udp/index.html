@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCP and UDP · System Design Academy</title>
+<meta name="description" content="TCP and UDP, handshakes, flow control and congestion control, QUIC. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TCP and UDP">
+<meta property="og:description" content="TCP and UDP, handshakes, flow control and congestion control, QUIC. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/tcp-udp/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/tcp-udp/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"TCP and UDP","learningResourceType":"Chapter","teaches":["TCP and UDP","handshakes, flow control and congestion control","QUIC"],"url":"https://sanoy24.github.io/system-design-academy-site/tcp-udp/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="tcp-udp"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.2</span> TCP and UDP</h1><p class="ch-meta"><span>Builds on <a href="../network-basics/">Networks, IP Addresses and Ports</a>, <a href="../latency-throughput/">Latency, Throughput and Concurrency</a></span></p></header>
+<div class="prose"><p>A player in an online game presses &quot;jump&quot;. A bank&#39;s server records a transfer. Both send a few bytes across the same internet, and both will sometimes lose a packet on the way. What should happen next?</p>
+<p>For the transfer the answer is obvious: send it again until it arrives, exactly once, in order with everything else. For the jump it is far less obvious. By the time a resent packet lands, half a second late, the game has moved on. Delivering it now is worse than useless, and making newer positions queue behind it is worse still.</p>
+<p>The previous chapter left you with a network that delivers packets if it can, in any order, sometimes twice, sometimes never. This chapter is about the two standard things to build on it: <strong>UDP</strong>, which adds almost nothing, and <strong>TCP</strong>, which adds a great deal. Choosing between them, and knowing what each really promises, decides how your system behaves on a bad day.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>Nearly every connection in a system you design (to a database, a cache, another service) is a TCP connection or something built to replace one. Its behaviour explains why the first request is slow, why throughput falls on distant links, and why a dead server can go unnoticed for minutes.</p>
+<p>By the end you should be able to:</p>
+<ul>
+<li>Say what <strong>UDP</strong> provides and what it leaves to you.</li>
+<li>Explain how <strong>TCP</strong> uses <strong>sequence numbers</strong>, <strong>acknowledgements</strong> and <strong>retransmission</strong> to turn lossy packets into a reliable stream.</li>
+<li>Draw the <strong>three-way handshake</strong> and count its cost in <strong>round trips</strong>.</li>
+<li>Explain why a receiver limits a sender (<strong>flow control</strong>) and why the network does too (<strong>congestion control</strong>, including <strong>slow start</strong>).</li>
+<li>Recognise <strong>head-of-line blocking</strong>, <strong>TIME_WAIT</strong> and half-open connections.</li>
+<li>Say what <strong>QUIC</strong> changes and why.</li>
+<li>Choose a transport for a given job and defend it.</li>
+</ul>
+<p>You need <a href="../network-basics/">Networks, IP Addresses and Ports</a> (packets, ports, sockets, NAT) and <a href="../latency-throughput/">Latency and Throughput</a>.</p>
+<h2 id="start-with-two-ways-of-sending">Start with two ways of sending</h2>
+<p>Imagine telling a friend directions.</p>
+<p>You could send <strong>postcards</strong>, one per instruction, and forget about them. Each is complete in itself. It is cheap and quick. A postcard may go missing, or &quot;turn left&quot; may arrive after &quot;turn right&quot;, and you will never know.</p>
+<p>Or you could make a <strong>phone call</strong>. You first check that your friend is on the line. You speak, they say &quot;mm-hm&quot;, and if the line crackles they say &quot;sorry, after the bridge?&quot; and you repeat it. If they are writing slowly, you slow down. If the line is bad, you both speak more carefully. You end by saying goodbye.</p>
+<p>UDP is the postcard. TCP is the phone call.</p>
+<p>The weak point of the comparison: a phone company gives your call a real line. TCP has no line. The &quot;call&quot; exists only as notes kept by the two machines at the ends, while the packets travel by the same best-effort network as any postcard. Keep that in mind, because it explains why a TCP connection can be dead for a long time without either end knowing.</p>
+<p>The <strong>transport layer</strong> is the part of the operating system that does this work. Its first job is shared by both protocols: use <strong>port numbers</strong> to hand data to the right program, and a <strong>checksum</strong> (a number computed from the bytes) to detect most damage.</p>
+<h2 id="udp-send-and-forget">UDP: send and forget</h2>
+<p>The <strong>User Datagram Protocol</strong> (RFC 768) sends a <strong>datagram</strong>: one self-contained message. Its whole header is 8 bytes:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>| source port (2) | destination port (2) |
+| length (2)      | checksum (2)         |
+| data ...                               |</code></pre></figure>
+<p>UDP promises that <em>if</em> a datagram arrives, you receive it whole, as one message, with the boundaries you sent. It does not promise that it arrives, arrives once, or arrives in order. There is no set-up: the first packet carries data.</p>
+<p>Datagrams have a size limit, 65,507 bytes over IPv4, but you should stay far below it. A large datagram is split into IP fragments, and losing any one of them loses the whole message. About 1,200 bytes is a common safe choice, under the MTU of nearly every path.</p>
+<p>Here are a UDP server and client in one program, <code>udp.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+
+server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # DGRAM: UDP
+server.bind((&quot;127.0.0.1&quot;, 0))
+
+client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for text in (&quot;turn left&quot;, &quot;then right&quot;, &quot;stop&quot;):
+    client.sendto(text.encode(), server.getsockname())     # no connect
+
+server.settimeout(1)
+for _ in range(3):
+    data, sender = server.recvfrom(2048)
+    print(len(data), data.decode())
+
+nobody = (&quot;127.0.0.1&quot;, server.getsockname()[1])
+server.close()
+count = client.sendto(b&quot;anyone there?&quot;, nobody)
+print(&quot;sent&quot;, count, &quot;bytes to nobody&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>9 turn left
+10 then right
+4 stop
+sent 13 bytes to nobody</code></pre></figure>
+<p>Two things to notice. Three sends produced three receives, each one a whole message. And sending to a port with nobody listening &quot;succeeded&quot;: <code>sendto</code> returning means the data left your program, and nothing more. (On loopback, datagrams arrive in order and are rarely lost. Do not take that as a property of UDP.)</p>
+<h2 id="building-reliability-yourself">Building reliability yourself</h2>
+<p>To understand what TCP does, do a little of it by hand. Suppose you must deliver four messages over UDP, and the network loses packets.</p>
+<p>The simplest plan has three parts:</p>
+<ol>
+<li>Give every message a number.</li>
+<li>The receiver replies to each with an <strong>acknowledgement</strong> (ACK) naming the number.</li>
+<li>The sender waits for the ACK. If it does not come in time, it sends the message again (a <strong>retransmission</strong>).</li>
+</ol>
+<p>This is called <strong>stop-and-wait</strong>. <code>lossy.py</code> runs it, with a receiver that pretends the network loses two particular packets, so that every run behaves the same:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import threading
+
+server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+server.bind((&quot;127.0.0.1&quot;, 0))
+address = server.getsockname()
+
+def receiver():
+    expected, arrivals = 1, 0
+    while expected &lt;= 4:
+        data, sender = server.recvfrom(100)
+        arrivals += 1
+        number = int(data.split()[0])
+        if arrivals == 2:                   # pretend: message lost
+            print(&quot;          network loses message&quot;, number)
+            continue
+        if number == expected:
+            print(&quot;          receiver keeps&quot;, data.decode())
+            expected += 1
+        else:
+            print(&quot;          receiver ignores repeat of&quot;, number)
+        if arrivals == 4:                   # pretend: ACK lost
+            print(&quot;          network loses ACK&quot;, number)
+            continue
+        server.sendto(str(number).encode(), sender)
+    server.settimeout(1)
+
+thread = threading.Thread(target=receiver)
+thread.start()
+
+client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+client.settimeout(0.3)
+for number, word in enumerate([&quot;to&quot;, &quot;be&quot;, &quot;or&quot;, &quot;not&quot;], start=1):
+    while True:
+        print(f&quot;send {number}&quot;)
+        client.sendto(f&quot;{number} {word}&quot;.encode(), address)
+        try:
+            while int(client.recv(100)) != number:
+                pass                        # an old ACK: keep waiting
+            break
+        except TimeoutError:
+            print(f&quot;no ACK for {number}, send again&quot;)
+thread.join()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>send 1
+          receiver keeps 1 to
+send 2
+          network loses message 2
+no ACK for 2, send again
+send 2
+          receiver keeps 2 be
+send 3
+          receiver keeps 3 or
+          network loses ACK 3
+no ACK for 3, send again
+send 3
+          receiver ignores repeat of 3
+send 4
+          receiver keeps 4 not</code></pre></figure>
+<p>Look closely at the two losses. When the <em>message</em> was lost, sending it again was plainly right. When only the <em>ACK</em> was lost, the sender could not tell the difference, sent it again, and the receiver got it twice. Only the number let the receiver discard the repeat. You met this in <a href="../what-is-system-design/">the first chapter</a>: silence does not say whether the work was done, so repeating must be harmless.</p>
+<p>Stop-and-wait is correct and very slow. It sends one message per round trip. If a round trip takes 100 ms, that is ten messages a second, however fast the link is. TCP&#39;s answer is to have many unacknowledged pieces in flight at once, and most of its complexity follows from that decision.</p>
+<h2 id="round-trips-the-unit-of-network-time">Round trips: the unit of network time</h2>
+<p>The <strong>round-trip time</strong> (RTT) is how long it takes for something to reach the other end and an answer to return. It is the number that governs network performance.</p>
+<p>It has a floor set by physics. Light in optical fibre travels at about 200,000 km per second, roughly two thirds of its speed in a vacuum. For two places 6,000 km apart, one way is at least 6,000 ÷ 200,000 = 0.03 s, so the RTT is at least <strong>60 ms</strong>. Real cables do not run straight and routers add delay, so expect more. No hardware upgrade removes it. Only moving the two ends closer does.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Between</th>
+<th>Typical RTT (orders of magnitude)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Two programs on one machine</td>
+<td>well under 0.1 ms</td>
+</tr>
+<tr>
+<td>Two servers in one data centre</td>
+<td>under 1 ms</td>
+</tr>
+<tr>
+<td>Two cities in one country</td>
+<td>10 to 50 ms</td>
+</tr>
+<tr>
+<td>Two continents</td>
+<td>80 to 300 ms</td>
+</tr>
+</tbody></table></div>
+<p>From here on, count costs in round trips. &quot;It takes 3 RTTs before the first byte&quot; means 3 ms inside a data centre and nearly half a second between continents.</p>
+<h2 id="tcp-a-reliable-stream-of-bytes">TCP: a reliable stream of bytes</h2>
+<p>The <strong>Transmission Control Protocol</strong> (RFC 9293 is its current specification) gives two programs a <strong>connection</strong>: a two-way channel where bytes written at one end come out at the other, in order, without gaps or repeats, for as long as the connection holds.</p>
+<p>The network offers no such thing, so both ends keep state: what has been sent, what has been acknowledged, what has arrived, how fast to go. A connection <em>is</em> that pair of notes, identified by the five-tuple of the previous chapter. Routers in between know nothing about it (NATs and firewalls do keep their own record).</p>
+<h3 id="sequence-numbers-and-acknowledgements">Sequence numbers and acknowledgements</h3>
+<p>TCP numbers <strong>bytes</strong>, not messages. Each piece it sends, called a <strong>segment</strong>, carries the <strong>sequence number</strong> of its first byte. The receiver replies with an <strong>acknowledgement number</strong>: the next byte it is waiting for, which means &quot;I have everything before this&quot;.</p>
+<ol>
+<li>Bytes 1000 to 1499 arrive. The receiver asks for 1500.</li>
+<li>The next segment is lost.</li>
+<li>The one after arrives, leaving a gap. The receiver keeps it aside and again asks for 1500, a <strong>duplicate ACK</strong>.</li>
+<li>The sender resends the missing bytes. (The diagram is shortened: as described below, it normally waits for three duplicates or a timer.)</li>
+<li>The gap is filled, so one ACK covers everything up to 2499.</li>
+</ol>
+<p>Because ACKs are cumulative, a lost ACK often does no harm: the next one covers it. An option called <strong>selective acknowledgement</strong> (SACK, RFC 2018) lets the receiver also list the later blocks it holds, so the sender resends only what is missing.</p>
+<p>The sender decides something is lost in two ways:</p>
+<ul>
+<li><strong>Fast retransmit.</strong> Three duplicate ACKs in a row suggest that later data is arriving and one segment is not, so it is resent at once (RFC 5681).</li>
+<li><strong>Retransmission timeout.</strong> If nothing is acknowledged for long enough, it resends anyway. The wait is computed from measured RTTs and doubles after each failure. Before any measurement it is 1 second (RFC 6298). The RFC also sets a 1 second minimum, though Linux uses a lower one, <a href="https://github.com/torvalds/linux/blob/master/include/net/tcp.h">200 ms</a>.</li>
+</ul>
+<p>A timeout is far more costly than a fast retransmit. Losing the <em>last</em> segment of a response is the awkward case: nothing follows it to produce duplicate ACKs, so the sender may sit waiting for the timer. Modern stacks have extra probes for this, but it is one reason that a little packet loss shows up so clearly in <a href="../latency-throughput/">tail latency</a>.</p>
+<h3 id="the-handshake">The handshake</h3>
+<p>Before any data, the two ends must agree that both exist and choose their starting sequence numbers. This is the <strong>three-way handshake</strong>.</p>
+<ol>
+<li>The client sends a <strong>SYN</strong> (synchronise) segment with its starting number.</li>
+<li>The server replies with its own SYN and acknowledges the client&#39;s.</li>
+<li>The client acknowledges the server&#39;s. It may send data immediately.</li>
+</ol>
+<p>Why three messages? Each direction has its own numbering, and each number must be sent and confirmed. The middle message does two jobs at once. Confirming also protects against an old, delayed SYN from a past connection: the server&#39;s reply would acknowledge a number the client no longer recognises, and the client refuses it. Starting numbers are chosen to be hard to guess, so that an outsider cannot easily inject data.</p>
+<p><strong>The cost is one full round trip before the request can leave.</strong> With a 100 ms RTT, a new connection spends 100 ms before the server hears the question. Encryption adds more (<a href="../tls/">TLS</a>). This is why systems keep connections open and reuse them (<a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a>).</p>
+<p>Failures at this stage look different from each other:</p>
+<ul>
+<li>Nothing listening on the port: the machine answers with a <strong>reset</strong> (RST), and you see &quot;connection refused&quot; immediately.</li>
+<li>Packets dropped or machine gone: no answer. The client resends the SYN with growing gaps, and can take a minute or more to give up unless you set a timeout.</li>
+<li>Server too busy: the operating system keeps a limited queue of half-finished and not-yet-accepted connections. When it is full, new attempts are dropped or delayed. An attacker can fill it on purpose with SYNs and never finish, a <strong>SYN flood</strong>. Linux can resist with <a href="https://docs.kernel.org/networking/ip-sysctl.html">SYN cookies</a>, which encode the needed information in the reply so nothing has to be stored.</li>
+</ul>
+<h3 id="a-stream-has-no-message-boundaries">A stream has no message boundaries</h3>
+<p>This is the most common surprise in network programming. TCP carries <strong>bytes</strong>, not messages. If you write <code>hello</code> and then <code>world</code>, the other side may read <code>helloworld</code>, or <code>hel</code> and then <code>loworld</code>. <code>stream.py</code> shows it, and the fix:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import struct
+import time
+
+def pair():
+    listener = socket.create_server((&quot;127.0.0.1&quot;, 0))
+    client = socket.create_connection(listener.getsockname())
+    server, _ = listener.accept()
+    return client, server
+
+# Without framing: two sends, but what does one read give?
+client, server = pair()
+client.sendall(b&quot;hello&quot;)
+client.sendall(b&quot;world&quot;)
+time.sleep(0.2)                       # let both arrive
+print(&quot;one read got:&quot;, server.recv(100))
+
+# With framing: each message is preceded by its length in 4 bytes.
+def send_message(sock, body):
+    sock.sendall(struct.pack(&quot;!I&quot;, len(body)) + body)
+
+def read_exactly(sock, count):
+    data = b&quot;&quot;
+    while len(data) &lt; count:
+        piece = sock.recv(count - len(data))
+        if not piece:
+            raise ConnectionError(&quot;closed in the middle of a message&quot;)
+        data += piece
+    return data
+
+def read_message(sock):
+    (length,) = struct.unpack(&quot;!I&quot;, read_exactly(sock, 4))
+    return read_exactly(sock, length)
+
+send_message(client, b&quot;hello&quot;)
+send_message(client, b&quot;world&quot;)
+print(&quot;framed:&quot;, read_message(server), read_message(server))
+
+client.close()
+print(&quot;after close, a read returns:&quot;, server.recv(100))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>one read got: b'helloworld'
+framed: b'hello' b'world'
+after close, a read returns: b''</code></pre></figure>
+<p>The first line is what this run did. TCP is free to do otherwise: a single <code>recv</code> may return any non-empty prefix of what has arrived.</p>
+<p>So every protocol on top of TCP must mark where messages end. The two usual ways are a <strong>length in front</strong>, as here, or a <strong>delimiter</strong>, such as the blank line that ends HTTP headers. Code that assumes &quot;one <code>recv</code> is one message&quot; works in testing and fails under load.</p>
+<p>The last line matters too. An empty read means the other side has closed. It is how you learn that no more data is coming.</p>
+<h3 id="what-an-ack-does-not-mean">What an ACK does not mean</h3>
+<p>An acknowledgement comes from the other <strong>operating system</strong>. It says the bytes reached its memory. It does not say the program read them, processed them or saved them. If the server process crashes just afterwards, TCP has done its job perfectly and your order is lost.</p>
+<p>Likewise <code>sendall</code> returning means only that the bytes were handed to your own operating system. To know that work was done, the application must send its own reply, and you are back to timeouts and <a href="../connections-timeouts/">safe repetition</a>.</p>
+<h2 id="flow-control-do-not-drown-the-receiver">Flow control: do not drown the receiver</h2>
+<p>Suppose the sender is fast and the receiving program is slow. Data piles up in the receiver&#39;s memory. <strong>Flow control</strong> prevents it overflowing.</p>
+<p>Every ACK carries the <strong>receive window</strong>: how many more bytes the receiver has room for. The sender never has more than that in flight. If the program stops reading, the window shrinks to zero and the sender stops, probing now and then to see whether it has opened. Your <code>sendall</code> then blocks. This is <strong>backpressure</strong>: slowness at one end travels back to the other, and you will meet the idea again with queues.</p>
+<p>The window field is only 16 bits, so it holds at most 65,535 bytes. That matters because a sender can have at most one window in flight per round trip:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>throughput ≤ window ÷ RTT
+65,535 bytes ÷ 0.1 s = 655,350 bytes/s ≈ 5.2 Mbit/s</code></pre></figure>
+<p>On a 100 ms path, that would cap a connection at about 5 Mbit/s on a link of any speed. The fix is <strong>window scaling</strong> (RFC 7323), agreed during the handshake, which multiplies the field by a power of two. Modern systems use it automatically, though a badly configured firewall that strips the option brings the old limit back.</p>
+<p>Turn the formula round to find how much must be in flight to fill a link. It is the <strong>bandwidth-delay product</strong>: at 1 Gbit/s and 100 ms, 125,000,000 bytes/s × 0.1 s = 12.5 MB.</p>
+<h2 id="congestion-control-do-not-drown-the-network">Congestion control: do not drown the network</h2>
+<p>The receiver may have plenty of room while a router halfway along is overflowing. The routers do not say so directly, so each sender must find out for itself how much the path can take, and share it with everyone else using it.</p>
+<p>Without this, a network can fall into <strong>congestion collapse</strong>: queues overflow, senders retransmit, the extra copies fill the queues further, and very little useful data gets through although every link is busy. The problem was described for the early internet in 1984 (RFC 896), and <strong>congestion control</strong> is the answer built into TCP.</p>
+<p>The sender keeps a second limit, the <strong>congestion window</strong> (cwnd), and may have in flight no more than the smaller of the two windows. It adjusts cwnd by watching what happens.</p>
+<p><strong>Slow start.</strong> A new connection does not know the path, so it begins small: typically <a href="https://www.rfc-editor.org/rfc/rfc6928">10 segments</a>, about 14 kB. Each ACK lets it enlarge the window, so that the window roughly <strong>doubles every round trip</strong>. Despite the name it grows fast. It is &quot;slow&quot; compared with blasting a full window at once.</p>
+<p><strong>Congestion avoidance.</strong> After passing a threshold, or after the first loss, growth becomes gentle: in the classic algorithm, about one segment per round trip.</p>
+<p><strong>Back off on loss.</strong> A lost packet is read as a sign of a full queue. The window is cut sharply (halved in the classic algorithm) and climbs again. The result is a sawtooth: probe upwards, hit a limit, retreat, repeat.</p>
+<p>The classic rules are in RFC 5681. The default in Linux, Windows and Apple systems today is <strong>CUBIC</strong> (RFC 9438), which recovers faster on long, fast paths by growing along a cubic curve. Google&#39;s <strong>BBR</strong> takes another approach, estimating the path&#39;s capacity and delay rather than waiting for loss. All share the same idea: the sender&#39;s speed is discovered, not configured.</p>
+<p>Two consequences matter for design.</p>
+<p><strong>Loss is read as congestion, even when it is not.</strong> A radio link that drops packets because of interference causes TCP to slow down, although no queue was full.</p>
+<p><strong>New connections are slow connections.</strong> The next program counts the round trips needed to send a response, assuming no loss and no other limit, <code>slowstart.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>SEGMENT = 1460                      # data bytes in one segment
+
+def round_trips(size, window_segments=10):
+    sent, trips = 0, 0
+    while sent &lt; size:
+        sent += window_segments * SEGMENT
+        window_segments *= 2        # slow start: double each round
+        trips += 1
+    return trips
+
+print(f&quot;{'response':&gt;9} {'round trips':&gt;12} {'at 100 ms RTT':&gt;14}&quot;)
+for label, size in [(&quot;14 kB&quot;, 14_000), (&quot;100 kB&quot;, 100_000),
+                    (&quot;1 MB&quot;, 1_000_000)]:
+    n = round_trips(size)
+    total = (1 + n) * 100           # plus one for the handshake
+    print(f&quot;{label:&gt;9} {n:&gt;12} {total:&gt;11} ms&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> response  round trips  at 100 ms RTT
+    14 kB            1         200 ms
+   100 kB            3         400 ms
+     1 MB            7         800 ms</code></pre></figure>
+<p>The 1 MB response takes about 800 ms on a fresh connection even if the link could carry it in a few milliseconds. The request travels with the first of those rounds, and the handshake is the extra one.</p>
+<p>On a connection that has already grown its window, the same response can leave in far fewer rounds. A long pause can lose that advantage: the standard says to shrink the window after an idle period, and Linux does so by default (the setting is <a href="https://docs.kernel.org/networking/ip-sysctl.html"><code>tcp_slow_start_after_idle</code></a>).</p>
+<p>This is a model. A real transfer is affected by loss, the receive window, the algorithm and delayed ACKs. Its use is to show why distance and freshness, not only bandwidth, set the speed.</p>
+<h2 id="head-of-line-blocking">Head-of-line blocking</h2>
+<p>TCP delivers bytes strictly in order. So if segment 3 of 10 is lost, segments 4 to 10, which have arrived safely, wait in the receiver&#39;s memory until 3 is resent. At least one round trip passes with the program seeing nothing.</p>
+<p>This is <strong>head-of-line blocking</strong>: the item at the front of a queue holds up everything behind it, whether or not they depend on it.</p>
+<p>For a single file that is right, since a file with a hole is useless. It hurts when one connection carries <strong>several unrelated things</strong>. If a connection is carrying ten images at once, a lost segment belonging to one image stalls all ten. <a href="../http/">HTTP/2</a> does exactly this kind of sharing, so it meets the problem, and it is a main reason QUIC exists.</p>
+<h2 id="closing-time-wait-and-dead-connections">Closing, TIME_WAIT and dead connections</h2>
+<p>Each direction is closed separately. One side sends a <strong>FIN</strong> (&quot;I have no more to send&quot;), which is acknowledged, and later the other does the same.</p>
+<ol>
+<li>A says it has finished sending.</li>
+<li>B acknowledges. It may still send data.</li>
+<li>B says it has finished too.</li>
+<li>A acknowledges, then waits.</li>
+</ol>
+<p>The side that closed first keeps the connection&#39;s record for a while in a state called <strong>TIME_WAIT</strong>. There are two reasons. If the last ACK is lost, B will resend its FIN and someone must still be there to answer. And a delayed packet from this connection must not be mistaken for part of a new one with the same five-tuple. The standard asks for twice the maximum segment lifetime, and Linux uses a fixed <a href="https://github.com/torvalds/linux/blob/master/include/net/tcp.h">60 seconds</a>.</p>
+<p>TIME_WAIT is normal, not a fault. It becomes a problem for a program that opens very many short connections to one destination. With Linux&#39;s default range of <a href="https://docs.kernel.org/networking/ip-sysctl.html">28,232 ephemeral ports</a> (32768 to 60999), if each port is unusable for 60 seconds after closing, you can sustain only about 28,232 ÷ 60 ≈ <strong>470 new connections a second</strong> to one server address and port. Linux has ways to reuse ports safely in some cases, so the real limit depends on settings. The sound fix is to open fewer connections and reuse them.</p>
+<p>There is also an abrupt close: a <strong>reset</strong> (RST) discards the connection at once, and unsent or unread data with it. Programs see &quot;connection reset by peer&quot;.</p>
+<h3 id="the-dead-connection-nobody-noticed">The dead connection nobody noticed</h3>
+<p>Pull the power cable out of a server. It sends no FIN and no RST. The client&#39;s notes still say &quot;connected&quot;. If the client is only <strong>waiting to receive</strong>, it has nothing to retransmit, so it will wait for ever. This is a <strong>half-open connection</strong>. A NAT or firewall that forgot an idle connection produces the same thing.</p>
+<p>TCP has optional <strong>keepalive</strong> probes for this, but the default in Linux is to start after <a href="https://docs.kernel.org/networking/ip-sysctl.html">2 hours</a> of silence, which is useless for most services. The practical tools are your own <strong>timeouts</strong> on every read, and, for long-lived connections, an application-level heartbeat every few seconds. (TCP keepalive is not the same thing as HTTP keep-alive, which is about reusing a connection and belongs to <a href="../http/">the HTTP chapter</a>.)</p>
+<h2 id="quic">QUIC</h2>
+<p>TCP lives in operating system kernels and is inspected by countless network devices, which makes it very hard to change. <strong>QUIC</strong> (RFC 9000) is a newer transport that gets round this by running <strong>on top of UDP</strong>, implemented in the application&#39;s own libraries. UDP supplies only ports and a checksum, and QUIC builds reliability, flow control and congestion control itself.</p>
+<p>It is not &quot;UDP, so unreliable&quot;. It is as reliable as TCP, and differs in these ways:</p>
+<ul>
+<li><strong>Independent streams.</strong> One connection carries many streams, each with its own ordering. A lost packet delays only the streams whose data it held. Head-of-line blocking <em>between</em> streams is gone. Within one stream it remains.</li>
+<li><strong>A faster start.</strong> The transport and encryption handshakes are combined, so a new connection is normally ready after <strong>1 RTT</strong> where TCP plus TLS 1.3 needs 2 (RFC 9001). A client that has connected before can send data in its first flight, called <strong>0-RTT</strong>. Such early data can be captured and replayed by an attacker, so it is only safe for requests that may be repeated harmlessly.</li>
+<li><strong>Connection migration.</strong> A connection is named by an identifier inside the packets, not by the five-tuple. When your phone leaves Wi-Fi for mobile data and gets a new address, the connection can continue.</li>
+<li><strong>Always encrypted</strong>, including most of the transport details, so devices in the middle cannot depend on them, and the protocol can keep changing.</li>
+</ul>
+<p>The price: more processing in the application, years less tuning than kernel TCP, and some networks block or throttle UDP, so clients need a TCP fallback. The main user of QUIC is <a href="../http/">HTTP/3</a>.</p>
+<h2 id="trade-offs-and-comparisons">Trade-offs and comparisons</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>UDP</th>
+<th>TCP</th>
+<th>QUIC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Set-up before data</td>
+<td>none</td>
+<td>1 RTT</td>
+<td>1 RTT, or 0 when resuming</td>
+</tr>
+<tr>
+<td>Delivery</td>
+<td>best effort</td>
+<td>reliable</td>
+<td>reliable</td>
+</tr>
+<tr>
+<td>Order</td>
+<td>none</td>
+<td>one ordered stream</td>
+<td>ordered within each stream</td>
+</tr>
+<tr>
+<td>Message boundaries</td>
+<td>kept</td>
+<td>none</td>
+<td>none within a stream</td>
+</tr>
+<tr>
+<td>Flow and congestion control</td>
+<td>none, your job</td>
+<td>built in</td>
+<td>built in</td>
+</tr>
+<tr>
+<td>Encryption</td>
+<td>none</td>
+<td>none (add TLS)</td>
+<td>built in</td>
+</tr>
+<tr>
+<td>Survives a change of address</td>
+<td>no connection to lose</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+</tbody></table></div>
+<p><strong>Choose TCP</strong> when every byte matters and order matters: web requests, database connections, file transfer, anything you would not want to reinvent. It is the right default.</p>
+<p><strong>Choose UDP</strong> when late data is worthless (live voice and video, game positions), when the exchange is one small question and one answer and a handshake would double the cost (most <a href="../dns/">DNS</a> lookups), or when you are building a transport of your own and are prepared to handle loss <em>and</em> congestion. Sending UDP as fast as you like is not a clever trick: it starves other traffic and fills queues with your own packets.</p>
+<p><strong>Choose QUIC</strong> in practice by choosing HTTP/3, when users are on lossy or changing networks and your servers and clients support it. Inside a data centre, with sub-millisecond round trips and very little loss, its advantages shrink, and TCP&#39;s maturity usually wins.</p>
+<h2 id="worked-example-why-is-the-report-slow-from-abroad">Worked example: why is the report slow from abroad?</h2>
+<p>A service in Europe returns a 2 MB report. Users nearby get it in a moment. Users 150 ms away complain that it takes seconds. The link is 1 Gbit/s. The team proposes a bigger link.</p>
+<p><strong>Check the bandwidth argument.</strong> 2 MB is 16 Mbit. At 1 Gbit/s that is 16 ms of sending. Even ten times the bandwidth would save under 15 ms. Bandwidth is not the problem.</p>
+<p><strong>Count round trips</strong> for a user with a new connection:</p>
+<ol>
+<li>TCP handshake: 1 RTT.</li>
+<li>TLS 1.3 handshake: 1 RTT.</li>
+<li>Request and response under slow start. 2,000,000 bytes is about 1,370 segments. The rounds carry 10, 20, 40, 80, 160, 320, 640 and then 1,280 segments, for totals of 10, 30, 70, 150, 310, 630, 1,270 and 2,550. The eighth round completes it: 8 RTTs.</li>
+</ol>
+<p>Total: 10 RTTs × 150 ms = <strong>1.5 s</strong>, assuming no loss. With loss the window is cut and it gets worse.</p>
+<p><strong>Now the remedies, each tied to a term above:</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Effect</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Keep connections open and reuse them</td>
+<td>Saves 2 RTTs, and the window may already be large</td>
+<td>Idle connections to manage</td>
+</tr>
+<tr>
+<td>Compress the report to 400 kB</td>
+<td>400,000 bytes is 274 segments: 5 rounds, not 8</td>
+<td>Some CPU</td>
+</tr>
+<tr>
+<td>Serve from a location near the user</td>
+<td>Every RTT shrinks, say from 150 to 20 ms</td>
+<td>More infrastructure, and the data must get there</td>
+</tr>
+<tr>
+<td>Buy a bigger link</td>
+<td>Nearly nothing here</td>
+<td>Money</td>
+</tr>
+</tbody></table></div>
+<p>Compression alone, on a warm-up of 2 RTTs, gives 7 RTTs, about 1.05 s. Compression plus a nearby server gives 7 × 20 = 140 ms. The lesson is the habit, not these figures: <strong>count round trips before buying bandwidth.</strong></p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Database and cache connections</strong> are long-lived TCP connections kept in pools, both to avoid the handshake on every query and to avoid restarting slow start. See <a href="../connections-timeouts/">Connection Pooling, Timeouts and Retries</a>.</p>
+<p><strong>DNS</strong> normally uses UDP, one datagram each way, and switches to TCP when an answer is too large. TCP support is required, not optional (RFC 7766).</p>
+<p><strong>Video calls and games</strong> usually send over UDP and decide for themselves what is worth resending. A missing slice of audio is concealed or skipped. A game sends the newest position, which makes an older lost one irrelevant.</p>
+<p><strong>Load balancers</strong> can work at this layer: a <strong>layer 4</strong> balancer forwards TCP or UDP flows by addresses and ports, without reading what is inside (<a href="../proxies-load-balancers/">Reverse Proxies and Load Balancers</a>).</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Assuming one send equals one receive on TCP.</strong> Frame your messages.</p>
+<p><strong>Treating &quot;sent&quot; as &quot;delivered and processed&quot;.</strong> Require a reply from the application.</p>
+<p><strong>Setting no timeouts.</strong> A half-open connection can hold a thread or a pool slot indefinitely.</p>
+<p><strong>Opening a new connection for every request.</strong> You pay a handshake and slow start each time, and may run out of ephemeral ports.</p>
+<p><strong>Thinking UDP is &quot;fast TCP&quot;.</strong> UDP removes waiting by removing guarantees. If you need the guarantees and rebuild them, you have rebuilt TCP, often badly.</p>
+<p><strong>Turning off TCP features to &quot;tune&quot; without measuring.</strong> For example, <strong>Nagle&#39;s algorithm</strong> holds small writes back briefly to combine them, and combined with the receiver&#39;s habit of delaying ACKs it can add tens of milliseconds to chatty protocols. The <code>TCP_NODELAY</code> option disables it. That is a good choice for a protocol sending small urgent messages and a poor one for a program writing one byte at a time. Better still, write a whole message with one call.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-which-transport">1. Which transport?</h3>
+<p>Pick TCP or UDP and give one reason: (a) uploading a photo, (b) a sensor sending the temperature every second, where only the latest reading matters, (c) a chat message, (d) a live video call.</p>
+<details><summary>Solution</summary><ul>
+<li><strong>(a) TCP.</strong> Every byte is needed, and it is large enough to need congestion control.</li>
+<li><strong>(b) UDP is reasonable</strong>, since a new reading replaces a lost one. If readings also feed billing or safety records, they all matter, and then TCP, or an acknowledged protocol, is right. The requirement decides.</li>
+<li><strong>(c) TCP.</strong> It must arrive, in order. The app still needs its own &quot;delivered&quot; reply.</li>
+<li><strong>(d) UDP</strong> (or a protocol over it), since late audio is worse than missing audio.</li>
+</ul>
+</details><h3 id="2-count-the-handshake">2. Count the handshake</h3>
+<p>A client 80 ms RTT away sends one small request on a new TCP connection with TLS 1.3, then a second request on the same connection. How long does each take, ignoring server time and slow start? What would a new QUIC connection take for the first?</p>
+<details><summary>Solution</summary><p>First request: 1 RTT for TCP, 1 for TLS, 1 for request and response: <strong>3 × 80 = 240 ms</strong>.</p>
+<p>Second: the connection is ready, so <strong>80 ms</strong>.</p>
+<p>QUIC, new connection: 1 RTT for the combined handshake and 1 for the request: <strong>160 ms</strong>.</p>
+</details><h3 id="3-window-limit">3. Window limit</h3>
+<p>A connection has a 64 kB (65,535 byte) window and no window scaling, on a 40 ms path. What is its greatest throughput? How large a window is needed to fill a 200 Mbit/s link?</p>
+<details><summary>Solution</summary><p>65,535 ÷ 0.04 = 1,638,375 bytes/s, about <strong>13.1 Mbit/s</strong>.</p>
+<p>To fill 200 Mbit/s: 200,000,000 ÷ 8 = 25,000,000 bytes/s, × 0.04 s = <strong>1,000,000 bytes</strong> (about 1 MB) in flight.</p>
+</details><h3 id="4-break-the-framing">4. Break the framing</h3>
+<p>In <code>stream.py</code>, the sender dies after sending the 4-byte length and half of the body. What does <code>read_message</code> do? What would a version without <code>read_exactly</code> (a single <code>recv(length)</code>) do? Try it.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import struct
+
+listener = socket.create_server((&quot;127.0.0.1&quot;, 0))
+client = socket.create_connection(listener.getsockname())
+server, _ = listener.accept()
+
+client.sendall(struct.pack(&quot;!I&quot;, 10) + b&quot;hello&quot;)   # promised 10
+client.close()
+
+data = b&quot;&quot;
+while len(data) &lt; 14:
+    piece = server.recv(14 - len(data))
+    if not piece:
+        print(&quot;closed early with&quot;, len(data), &quot;of 14 bytes:&quot;, data)
+        break
+    data += piece</code></pre></figure>
+<p>It prints:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>closed early with 9 of 14 bytes: b'\x00\x00\x00\nhello'</code></pre></figure>
+<p><code>read_message</code> raises <code>ConnectionError</code>, which is correct: a half message must not be processed. A single <code>recv(length)</code> would return <code>b&#39;hello&#39;</code> and the program would treat half a message as whole.</p>
+<p>The <code>\n</code> in the output is not a newline that was sent. It is how Python shows the byte with value 10, the length.</p>
+</details><h3 id="5-make-stop-and-wait-give-up">5. Make stop-and-wait give up</h3>
+<p>Change <code>lossy.py</code> so the sender stops after 4 attempts for one message and reports failure. After it gives up, can it know whether the receiver has the message?</p>
+<details><summary>Solution</summary><p>Replace <code>while True:</code> with <code>for attempt in range(4):</code> and add an <code>else:</code> branch to the <code>for</code> that prints a failure and stops:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>for attempt in range(4):
+    client.sendto(f&quot;{number} {word}&quot;.encode(), address)
+    try:
+        while int(client.recv(100)) != number:
+            pass
+        break
+    except TimeoutError:
+        print(f&quot;no ACK for {number}&quot;)
+else:
+    print(f&quot;giving up on {number}&quot;)</code></pre></figure>
+<p><strong>No, it cannot know.</strong> The message may never have arrived, or may have arrived every time while every ACK was lost. More attempts make that less likely but never settle it. TCP is in the same position when it reports a failed connection with data unacknowledged.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>UDP</strong> adds ports and a checksum to IP. Messages keep their boundaries and may be lost, repeated or reordered.</li>
+<li><strong>TCP</strong> gives a reliable, ordered <strong>byte stream</strong> using sequence numbers, acknowledgements and retransmission. Frame your own messages, and do not read an ACK as &quot;the work was done&quot;.</li>
+<li>A new connection costs a <strong>handshake</strong> of one <strong>round trip</strong>, and starts slowly.</li>
+<li><strong>Flow control</strong> protects the receiver. <strong>Congestion control</strong> protects the network, through slow start and backing off on loss.</li>
+<li>In-order delivery brings <strong>head-of-line blocking</strong>. Closing leaves <strong>TIME_WAIT</strong>. A vanished peer may go unnoticed without timeouts.</li>
+<li><strong>QUIC</strong> rebuilds reliability over UDP with independent streams, a shorter handshake and encryption.</li>
+</ul>
+<p>So far you have reached servers by number: <code>203.0.113.10</code>. Nobody wants to type that, and no system should depend on it, since machines are replaced and addresses change. The next chapter, <a href="../dns/">DNS and Domain Resolution</a>, is how names become addresses, and why a change to them can take a surprisingly long time to be noticed.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can say what UDP does and does not promise</li><li>I can draw the three-way handshake and say why it has three messages</li><li>I can explain how TCP detects a lost segment and recovers, in two ways</li><li>I can explain why TCP needs message framing, and write a length prefix</li><li>I can tell flow control from congestion control</li><li>I can estimate the round trips for a response on a new connection</li><li>I can explain head-of-line blocking and how QUIC changes it</li><li>I can explain TIME_WAIT and why a dead connection can go unnoticed</li><li>I can choose a transport for a requirement and name what I give up</li><li>I ran udp.py, lossy.py, stream.py and slowstart.py and predicted the output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-two-ways-of-sending">Start with two ways of sending</a></li><li><a href="#udp-send-and-forget">UDP: send and forget</a></li><li><a href="#building-reliability-yourself">Building reliability yourself</a></li><li><a href="#round-trips-the-unit-of-network-time">Round trips: the unit of network time</a></li><li><a href="#tcp-a-reliable-stream-of-bytes">TCP: a reliable stream of bytes</a></li><li><a href="#flow-control-do-not-drown-the-receiver">Flow control: do not drown the receiver</a></li><li><a href="#congestion-control-do-not-drown-the-network">Congestion control: do not drown the network</a></li><li><a href="#head-of-line-blocking">Head-of-line blocking</a></li><li><a href="#closing-time-wait-and-dead-connections">Closing, TIME_WAIT and dead connections</a></li><li><a href="#quic">QUIC</a></li><li><a href="#trade-offs-and-comparisons">Trade-offs and comparisons</a></li><li><a href="#worked-example-why-is-the-report-slow-from-abroad">Worked example: why is the report slow from abroad?</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

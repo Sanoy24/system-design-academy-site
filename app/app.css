@@ -665,4 +665,5 @@ canvas { display: block; width: 100%; height: 100%; }
   .pager { grid-template-columns: 1fr; }
   .pager .next { grid-column: 1; }
 }
+@media (scripting: none) { .sidebar, .side-toggle, .search-open, #theme { display: none; } main { margin-left: 0; } } /* the text of a page file still reads well */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

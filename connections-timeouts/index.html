@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connection Pooling, Timeouts and Retries · System Design Academy</title>
+<meta name="description" content="Connection pooling, Network latency and timeouts, Retries and communication failures, backoff and jitter, idempotent requests. A free chapter with...">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Connection Pooling, Timeouts and Retries">
+<meta property="og:description" content="Connection pooling, Network latency and timeouts, Retries and communication failures, backoff and jitter, idempotent requests. A free chapter with...">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/connections-timeouts/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/connections-timeouts/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Connection Pooling, Timeouts and Retries","learningResourceType":"Chapter","teaches":["Connection pooling","Network latency and timeouts","Retries and communication failures","backoff and jitter","idempotent requests"],"url":"https://sanoy24.github.io/system-design-academy-site/connections-timeouts/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="connections-timeouts"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.6</span> Connection Pooling, Timeouts and Retries</h1><p class="ch-meta"><span>Builds on <a href="../http/">HTTP: The Request Lifecycle</a>, <a href="../tls/">TLS and Certificates</a></span></p></header>
+<div class="prose"><p>An online shop goes down on a busy afternoon. The database is healthy. The servers have processor time to spare. But every page hangs, including pages that have nothing to do with the part that is slow.</p>
+<p>The cause turns out to be a supplier&#39;s stock service that started answering in thirty seconds instead of thirty milliseconds. Requests waiting for it held on to connections and threads. New requests queued behind them. Users saw nothing happening and pressed reload, which added more. Some code retried the slow calls, which added more again. One slow dependency became a total outage.</p>
+<p>This chapter is about the settings that decide whether that happens: how many connections you keep, how long you wait, and what you do when waiting fails. Each is often a single line of configuration, and often a default that nobody chose.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain what a connection pool saves, size one from measurements, and recognise pool exhaustion.</li>
+<li>Set connect, read and total timeouts, and pass a deadline through a chain of services.</li>
+<li>Explain why a timeout leaves you not knowing what happened.</li>
+<li>Retry safely: which failures, how many times, with what waiting.</li>
+<li>Show how retries multiply through layers and turn a slowdown into an outage.</li>
+<li>Make a request that changes things safe to repeat, using an idempotency key.</li>
+</ul>
+<p>You need <a href="../http/">HTTP</a>, <a href="../tls/">TLS</a> and <a href="../latency-throughput/">latency and throughput</a>, especially Little&#39;s law.</p>
+<h2 id="start-with-a-car-pool">Start with a car pool</h2>
+<p>A company has a few shared cars. Buying a car for every trip and scrapping it afterwards would be absurd, so people borrow one, drive, and bring it back. Three rules keep it working. There are only so many cars, so sometimes you wait. You do not wait for ever: after ten minutes you take the bus or cancel. And a car that broke down is not returned to the shelf for the next person.</p>
+<p>Now imagine the client you were visiting is running three hours late, and your colleagues sit in their borrowed cars outside, waiting. Soon there is no car for anyone, including people whose own clients are on time.</p>
+<p>The comparison is weak in one way. A driver can see whether the client is there. A program waiting for a reply cannot see anything at all.</p>
+<h2 id="connection-pools">Connection pools</h2>
+<h3 id="what-a-new-connection-costs">What a new connection costs</h3>
+<p>You counted it in <a href="../http/#connections-the-cost-under-each-request">the HTTP chapter</a>: a TCP handshake, then a TLS handshake, before the first byte of the request. Between services in one data center that may be a millisecond or two; across an ocean it is hundreds. It also costs processor time on both sides for the cryptography, and a database often does real work to set up each session, such as allocating memory and checking a password.</p>
+<p>There is a less visible cost. The side that closes a TCP connection first keeps a record of it for a while, in the state called <a href="../tcp-udp/">TIME_WAIT</a>. A busy client that opens and closes a connection for every request can run out of the port numbers it needs for new ones.</p>
+<h3 id="the-pool">The pool</h3>
+<p>A <strong>connection pool</strong> is a set of open connections that a program keeps and lends out. To make a request, code <strong>acquires</strong> a connection, uses it, and <strong>releases</strong> it.</p>
+<ol>
+<li>If a connection is idle, lend it out. No handshake.</li>
+<li>If not, and the pool is below its maximum size, open one.</li>
+<li>Otherwise the caller waits, for at most the <strong>acquire timeout</strong>.</li>
+<li>After use, a healthy connection goes back. One that saw an error or a timeout is closed: you do not know what is still on its way down it, and the next user might read the previous user&#39;s late reply.</li>
+</ol>
+<p><strong>Pool exhaustion</strong> is the state in step 3: every connection is in use and callers are queueing or failing.</p>
+<p>You meet pools everywhere. HTTP client libraries keep one per destination. Database drivers have one, or an external program pools on behalf of many clients. With HTTP/2 the picture changes, since one connection carries many requests at once, and the limit becomes the number of concurrent streams.</p>
+<h3 id="how-big">How big?</h3>
+<p><a href="../latency-throughput/">Little&#39;s law</a> gives the number of connections in use at any moment:</p>
+<p><strong>connections in use = requests per second × seconds each one holds a connection</strong></p>
+<p>At 500 requests per second, each holding a connection for 20 ms, that is 500 × 0.02 = <strong>10</strong>. Add headroom for bursts and you might set 20.</p>
+<p>Now the dependency slows down and each request takes 2 s. The same traffic needs 500 × 2 = <strong>1,000</strong> connections. With a pool of 20, only 20 ÷ 2 = 10 requests can finish each second, and the other 490 arriving each second pile up. Nothing about your own traffic changed. <strong>Pool exhaustion is usually a symptom of something downstream becoming slow</strong>, and making the pool 50 times bigger would push that load onto the thing that is already struggling.</p>
+<p>A bigger pool is not free on the other side either. A database can only work on so many things at once, and the maintainers of HikariCP, a widely used Java pool, <a href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing">advise a small pool</a> with callers waiting for it, over a large one that overloads the database. And remember to multiply: 30 copies of your service with a pool of 20 each may open 600 connections, while PostgreSQL, for one, <a href="https://www.postgresql.org/docs/current/runtime-config-connection.html">typically allows 100</a> by default. Sizing database pools properly returns in Part 8, on scaling.</p>
+<h3 id="things-that-go-wrong-in-a-pool">Things that go wrong in a pool</h3>
+<ul>
+<li><strong>Leaks.</strong> Code acquires a connection and, on some error path, never releases it. The pool shrinks over hours until it is empty. Use the construct your language offers for automatic release (<code>with</code>, <code>defer</code>, <code>finally</code>).</li>
+<li><strong>Stale connections.</strong> The server, a firewall or a load balancer closes a connection that has been idle too long, and your pool has not noticed. The next request sent on it fails. Set the client&#39;s <strong>idle timeout shorter</strong> than the server&#39;s, so that you always give up first. Defaults can be short, and can change between versions: in Node 24 an HTTP server closes idle connections after 5 seconds (<a href="https://nodejs.org/api/http.html#serverkeepalivetimeout"><code>keepAliveTimeout</code></a>).</li>
+<li><strong>Connections that live for ever.</strong> A pooled connection never looks up DNS again. After a failover or after you add servers, old connections stay pointed at the old place. A <strong>maximum lifetime</strong> makes the pool replace them gradually.</li>
+<li><strong>Defaults that defeat the pool.</strong> Go&#39;s HTTP transport keeps <a href="https://github.com/golang/go/blob/master/src/net/http/transport.go">2 idle connections per host</a> unless you say otherwise. A service that makes 100 concurrent calls to one destination then keeps closing and reopening most of them.</li>
+<li><strong>A new client per request.</strong> Each has its own empty pool, so nothing is ever reused.</li>
+</ul>
+<h2 id="timeouts">Timeouts</h2>
+<p>A network call has a failure mode that an ordinary function call lacks: it may simply never return. The other machine lost power, a packet filter silently drops your packets, or the server is stuck. Without a limit, your code waits, holding a connection, memory and perhaps a thread. A <strong>timeout</strong> is that limit.</p>
+<p>Many libraries set none. Python sockets wait for ever by default, and the widely used <code>requests</code> library <a href="https://requests.readthedocs.io/en/latest/user/quickstart/#timeouts">says</a> that nearly all production code should set a timeout, because it does not set one for you.</p>
+<h3 id="three-different-limits">Three different limits</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Timeout</th>
+<th>Limits</th>
+<th>A sign when it fires</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Connect</strong></td>
+<td>Establishing the connection</td>
+<td>The host is down or unreachable, or too busy to accept</td>
+</tr>
+<tr>
+<td><strong>Read</strong></td>
+<td>Each wait for more data</td>
+<td>The server went quiet</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td>The whole operation, start to finish</td>
+<td>The answer is taking too long, whatever the reason</td>
+</tr>
+</tbody></table></div>
+<p>The difference between the last two catches people. A read timeout of 5 seconds usually restarts every time some bytes arrive. A server that sends one byte every 4 seconds never triggers it, and the call can last for hours. Only a total limit bounds how long you can be kept. Check what your library&#39;s &quot;timeout&quot; means; <code>requests</code>, for one, documents that neither its connect nor its read timeout limits the total.</p>
+<p>Waiting for a connection from the pool is a fourth place to wait, with its own limit, and it belongs inside the total.</p>
+<p>A connect timeout can be short, since a handshake needs one round trip. The read and total limits depend on how long the work takes.</p>
+<h3 id="choosing-the-number">Choosing the number</h3>
+<p>Too long, and failures hold your resources. Too short, and you abandon work that was about to succeed, then retry it, adding load.</p>
+<p>Start from measurements. Amazon&#39;s engineers <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">describe</a> choosing an acceptable rate of false timeouts, say 0.1%, and taking the matching <a href="../latency-throughput/">percentile</a> of the dependency&#39;s latency, here p99.9, then adding room for network delay. A typical value is useless for this: set the limit at the median and you abandon half of all requests.</p>
+<p>The same article tells of a 20 ms timeout that failed only just after deployments, because new processes had to open a secure connection inside that budget. Your timeout covers everything it covers, including a handshake.</p>
+<h3 id="deadlines">Deadlines</h3>
+<p>Suppose a user&#39;s request goes to service A, which calls B, which calls C, and each call has its own 5-second timeout. The user&#39;s app gives up after 3 seconds. B and C carry on working for someone who has left.</p>
+<p>A <strong>deadline</strong> is a point in time by which the whole job must finish. It is passed down the chain, and each service uses only what remains.</p>
+<ol>
+<li>A has 1,000 ms in total and spends 100 before calling B.</li>
+<li>It tells B that 900 ms remain. B spends 300 on its own work.</li>
+<li>B tells C that 600 ms remain. C knows it must stop then, and may refuse at once if it knows it cannot finish.</li>
+</ol>
+<p>Passing the <em>time remaining</em>, not a clock time, avoids trouble from machines whose clocks disagree. <a href="https://grpc.io/docs/guides/deadlines/">gRPC does this</a> when deadline propagation is enabled, which some of its languages do by default. With plain HTTP you have to carry it yourself, for example in a header field. A server should also check whether its deadline has passed before starting expensive work.</p>
+<h2 id="a-timeout-is-not-an-answer">A timeout is not an answer</h2>
+<p>You saw this in <a href="../what-is-system-design/#when-no-answer-comes">the first chapter</a>, and it governs the rest of this one. When a call times out, at least these are possible:</p>
+<ul>
+<li>The request never arrived.</li>
+<li>It arrived and is waiting in a queue. It may be done a minute from now.</li>
+<li>It is being done right now.</li>
+<li>It was done, and the reply was lost or late.</li>
+<li>It failed, and the news was lost.</li>
+</ul>
+<p>The client cannot tell these apart. So the outcome is <strong>unknown</strong>, which is a third result beside success and failure, and code should treat it as such. In particular, cancelling on your side does not undo anything on the other side. If the call moves money, &quot;it timed out&quot; must never be shown to a user as &quot;it failed&quot;.</p>
+<h2 id="retries">Retries</h2>
+<p>A <strong>retry</strong> sends a request again after a failure. Many failures are brief: a connection that had gone stale, one server restarting, a lost packet. A second attempt often succeeds, and the user never knows.</p>
+<h3 id="what-may-be-retried">What may be retried</h3>
+<p>Two questions, and both must be answered yes.</p>
+<p><strong>Could another attempt succeed?</strong> A refused connection, a reset, a <code>502</code>, <code>503</code>, <code>504</code> or <code>429</code>: possibly. A <code>400</code>, <code>401</code>, <code>403</code>, <code>404</code> or <code>422</code>: no, the same request will get the same answer.</p>
+<p><strong>Is it safe to do the thing twice?</strong> A request is <strong>idempotent</strong> if sending it twice has the same intended effect as sending it once. <code>GET</code>, <code>PUT</code> and <code>DELETE</code> <a href="../http/#methods-what-you-are-asking-for">are by definition</a>, as long as your server honours that. A <code>POST</code> is not, unless you make it so. The exception is a failure that proves nothing was done, such as a connection that was never established.</p>
+<h3 id="exponential-backoff">Exponential backoff</h3>
+<p>Retrying at once rarely helps: whatever was wrong a millisecond ago is still wrong. Worse, if the server is overloaded, immediate retries add to the load that is causing the failures.</p>
+<p><strong>Exponential backoff</strong> waits longer after each failure, doubling each time, up to a cap: 100 ms, 200, 400, 800, and so on.</p>
+<h3 id="jitter">Jitter</h3>
+<p>Backoff alone has a flaw. If a thousand clients failed at the same instant, because a server restarted, they all wait 100 ms and return at the same instant, then all wait 200 ms and return together again. The server is idle between waves and flattened by each one.</p>
+<p><strong>Jitter</strong> adds randomness to the wait so that clients spread out. The simplest strong form, called full jitter, picks a random time between zero and the exponential value. Marc Brooker&#39;s <a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/">analysis of these strategies</a> found that jitter substantially reduces both the total work and the time to finish. You will reproduce that below.</p>
+<h3 id="know-when-to-stop">Know when to stop</h3>
+<p>Set a small maximum number of attempts, often two or three in total, and never let retries run past the deadline. If a response carries <code>Retry-After</code>, obey it: the server knows more than your formula.</p>
+<h2 id="when-retries-make-things-worse">When retries make things worse</h2>
+<p>Consider a chain where each layer makes up to four attempts (one plus three retries):</p>
+<ol>
+<li>The database starts failing because it is overloaded.</li>
+<li>The order service tries each query four times.</li>
+<li>When that fails, the API service tries the order service four times.</li>
+<li>When that fails, the front end tries four times. One click has become 4 × 4 × 4 = <strong>64</strong> queries.</li>
+</ol>
+<p>This is <strong>retry amplification</strong>, and the <a href="https://sre.google/sre-book/addressing-cascading-failures/">Google SRE book</a> uses these very numbers. The database is asked for up to 64 times as much exactly when it can deliver least.</p>
+<p>A <strong>retry storm</strong> is what this looks like from the server: a flood of repeats that keeps a system overloaded even after the original cause is gone. Each failure produces more requests, which produce more failures.</p>
+<p>The defences:</p>
+<ul>
+<li><strong>Retry in one layer only</strong>, usually the one that best knows whether the operation is safe to repeat.</li>
+<li><strong>Limit retries as a share of traffic</strong>, a <strong>retry budget</strong>: for example, stop retrying when retries would exceed some small fraction of requests. A single failure is still retried; a widespread failure is not multiplied.</li>
+<li><strong>Stop calling altogether</strong> for a while when a dependency is clearly failing. That is a <strong>circuit breaker</strong>.</li>
+<li>Have the server <strong>reject early and cheaply</strong> when overloaded.</li>
+</ul>
+<p>Retry budgets and circuit breakers are built in Part 9, on reliability.</p>
+<h2 id="idempotency-keys">Idempotency keys</h2>
+<p>Many important requests are <code>POST</code>s that create something: a payment, an order, a message. Telling users &quot;we do not know, please do not press the button again&quot; is not a design.</p>
+<p>An <strong>idempotency key</strong> is a unique identifier that the client creates for one intended operation and sends with every attempt at it. The server remembers which keys it has handled.</p>
+<ol>
+<li>The client creates <code>k1</code>, a long random value, <strong>once</strong>, when the user decides to pay.</li>
+<li>The server records the key along with the payment and its result.</li>
+<li>The reply is lost. The client retries <strong>with the same key</strong>.</li>
+<li>The server finds the key, does nothing new, and returns the saved result.</li>
+</ol>
+<p>The details are where the bugs live:</p>
+<ul>
+<li><strong>One key per intention, not per attempt.</strong> A new key on each retry protects nothing.</li>
+<li><strong>Check and reserve in one step.</strong> A retry can arrive while the first attempt is still running. If both look, find nothing and proceed, you have paid twice. The reservation must be atomic: a unique constraint in the database does this well. The second request is told to wait or gets a <code>409 Conflict</code>.</li>
+<li><strong>Store it with the effect.</strong> If the payment is saved and the key is not, or the reverse, a crash between the two breaks the guarantee. Save both in one database transaction, a tool Part 3 explains. When the effect happens in someone else&#39;s system, send <em>them</em> a key too.</li>
+<li><strong>Check that the request matches.</strong> The same key with a different amount is a client bug, and should be an error.</li>
+<li><strong>Expire old keys</strong>, later than any client will still be retrying.</li>
+</ul>
+<p>Stripe&#39;s payment API works this way: clients send an <code>Idempotency-Key</code> header, the saved status and body are returned for a repeat, errors included, a changed request with a used key is rejected, and keys may be removed once they are at least 24 hours old (<a href="https://docs.stripe.com/api/idempotent_requests">Stripe documentation</a>). A header field of that name is being standardised, and was still a <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">draft</a> when this was written.</p>
+<p><a href="../delivery-idempotency/">Delivery guarantees</a> takes this further, to messages between services.</p>
+<h2 id="build-it">Build it</h2>
+<p>Three programs, standard library only.</p>
+<h3 id="what-a-pool-does">What a pool does</h3>
+<p>The server below pauses 50 ms on each <strong>new</strong> connection, standing in for the handshakes of a distant server, and 10 ms on each request. Ten threads each make ten requests, with and without a pool. Save as <code>pool.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import queue
+import socket
+import threading
+import time
+
+SETUP, WORK = 0.050, 0.010             # seconds
+ADDRESS = (&quot;127.0.0.1&quot;, 9154)
+
+def serve(conn):
+    time.sleep(SETUP)               # stands in for TCP and TLS set-up
+    with conn:
+        while conn.recv(100):          # one request, one reply
+            time.sleep(WORK)
+            conn.sendall(b&quot;ok&quot;)
+
+def server(listener):
+    while True:
+        conn, _ = listener.accept()
+        worker = threading.Thread(target=serve, args=(conn,), daemon=True)
+        worker.start()
+
+def call(conn):
+    conn.sendall(b&quot;hi&quot;)
+    if conn.recv(100) != b&quot;ok&quot;:
+        raise ConnectionError(&quot;no reply&quot;)
+
+class Pool:
+    def __init__(self, size):
+        self.slots = queue.LifoQueue()
+        for _ in range(size):
+            self.slots.put(None)    # empty slot: connect on first use
+        self.opened = 0
+
+    def request(self, wait):
+        conn = self.slots.get(timeout=wait)   # raises queue.Empty
+        try:
+            if conn is None:
+                conn = socket.create_connection(ADDRESS, timeout=1)
+                self.opened += 1
+            call(conn)
+        except OSError:
+            if conn:
+                conn.close()           # never put a broken one back
+            conn = None
+            raise
+        finally:
+            self.slots.put(conn)
+
+class NoPool:
+    opened = 0
+
+    def request(self, wait):
+        with socket.create_connection(ADDRESS, timeout=1) as conn:
+            self.opened += 1
+            call(conn)
+
+def run(label, client, wait=5.0, callers=10, each=10):
+    times, refused = [], []
+    def caller():
+        for _ in range(each):
+            start = time.perf_counter()
+            try:
+                client.request(wait)
+                times.append(time.perf_counter() - start)
+            except queue.Empty:
+                refused.append(1)
+    threads = [threading.Thread(target=caller) for _ in range(callers)]
+    start = time.perf_counter()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    total = time.perf_counter() - start
+    mean = sum(times) / len(times) * 1000
+    print(f&quot;{label:&lt;22}{client.opened:&gt;6}{len(times):&gt;6}&quot;
+          f&quot;{len(refused):&gt;9}{mean:&gt;8.0f}&quot;
+          f&quot;{max(times) * 1000:&gt;7.0f}{total:&gt;7.2f}&quot;)
+
+listener = socket.create_server(ADDRESS, backlog=200)
+threading.Thread(target=server, args=(listener,), daemon=True).start()
+print(f&quot;{'':&lt;22}opened    ok  refused    mean    max  total&quot;)
+run(&quot;no pool&quot;, NoPool())
+run(&quot;pool of 10&quot;, Pool(10))
+run(&quot;pool of 2&quot;, Pool(2))
+run(&quot;pool of 2, wait 25 ms&quot;, Pool(2), wait=0.025)</code></pre></figure>
+<p>One run, with mean and max in milliseconds and the total in seconds. Timings vary with the machine:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>                      opened    ok  refused    mean    max  total
+no pool                  100   100        0      70     95   0.72
+pool of 10                10   100        0      16     64   0.17
+pool of 2                  2   100        0      38    501   0.61
+pool of 2, wait 25 ms      2    46       54      16     66   0.32</code></pre></figure>
+<ul>
+<li>Without a pool, every request paid the set-up: 100 connections, about 70 ms each.</li>
+<li>A pool of 10 opened 10. Only the first request on each paid.</li>
+<li>A pool of 2 is <strong>too small</strong>: it finished everything, but the total took over three times as long, and one unlucky caller waited half a second. A waiting line in a program is not always served in order.</li>
+<li>With a 25 ms acquire timeout, the same small pool <strong>refused more than half</strong> the requests. That is exhaustion: fast failures in place of slow successes. Which you prefer depends on whether anyone is still waiting for the answer.</li>
+</ul>
+<h3 id="what-backoff-and-jitter-do">What backoff and jitter do</h3>
+<p>This is a simulation with a pretend clock, so it runs instantly. 100 clients all call at once. The server can serve 5 requests in each 100 ms, and rejects the rest, who try again. Save as <code>backoff.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import heapq
+import random
+
+CLIENTS, PER_SLOT, SLOT = 100, 5, 100   # server: 5 requests per 100 ms
+BASE, CAP = 100, 10_000                    # milliseconds
+
+def immediate(attempt):
+    return 1
+
+def exponential(attempt):
+    return min(CAP, BASE * 2 ** attempt)
+
+def full_jitter(attempt):
+    return random.uniform(0, exponential(attempt))
+
+def simulate(delay):
+    random.seed(1)
+    waiting = [(0, c, 0) for c in range(CLIENTS)]   # all at once
+    used = {}                           # requests served in each slot
+    calls, finished = 0, 0
+    while waiting:
+        now, client, attempt = heapq.heappop(waiting)
+        calls += 1
+        slot = int(now // SLOT)
+        if used.get(slot, 0) &lt; PER_SLOT:
+            used[slot] = used.get(slot, 0) + 1
+            finished = now
+        else:                              # rejected: try again later
+            again = now + delay(attempt)
+            heapq.heappush(waiting, (again, client, attempt + 1))
+    return calls, finished / 1000
+
+print(&quot;strategy       calls   last success&quot;)
+for delay in (immediate, exponential, full_jitter):
+    calls, seconds = simulate(delay)
+    print(f&quot;{delay.__name__:&lt;12}{calls:&gt;8}{seconds:&gt;12.1f} s&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>strategy       calls   last success
+immediate      95100         1.9 s
+exponential     1050       132.7 s
+full_jitter      508         7.0 s</code></pre></figure>
+<ul>
+<li><strong>Immediate</strong> retries finish soonest, and only because rejections are free here. They made 951 calls for every successful one. A real server pays for each, and would have served almost nothing.</li>
+<li><strong>Exponential without jitter</strong> is polite and very slow. The clients stay in one herd, so each wave gets 5 served and then everyone sleeps, ever longer.</li>
+<li><strong>Full jitter</strong> spreads them out: half the calls of the previous line, and done about nineteen times sooner.</li>
+</ul>
+<p>The server model is crude, and the exact numbers depend on it. The shape of the result is the point. (The simulation has no limit on attempts, which real code must.)</p>
+<h3 id="retrying-a-payment-safely">Retrying a payment safely</h3>
+<p>Here the server takes 300 ms to charge, and the client only waits 200 ms. Save as <code>idempotent.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+charges = []                       # every payment actually made
+results = {}                    # key -&gt; saved reply, None while busy
+lock = threading.Lock()
+
+class Payments(BaseHTTPRequestHandler):
+    def do_POST(self):
+        key = self.headers.get(&quot;Idempotency-Key&quot;)
+        if key:
+            with lock:             # look and reserve in one step
+                if key in results:
+                    saved = results[key]
+                    if saved is None:
+                        return self.reply(409, &quot;still in progress&quot;)
+                    return self.reply(*saved)
+                results[key] = None
+        time.sleep(0.3)            # the slow part: talking to the bank
+        charges.append(20)
+        answer = (201, f&quot;charge {len(charges)} made&quot;)
+        if key:
+            results[key] = answer
+        self.reply(*answer)
+
+    def reply(self, status, text):
+        try:
+            self.send_response(status)
+            self.send_header(&quot;Content-Length&quot;, str(len(text)))
+            self.end_headers()
+            self.wfile.write(text.encode())
+        except OSError:
+            pass                   # the client stopped waiting
+
+    def log_message(self, *args):
+        pass
+
+def pay(key):
+    headers = {&quot;Idempotency-Key&quot;: key} if key else {}
+    for attempt, pause in enumerate([0.05, 0.2, 0.4], start=1):
+        request = urllib.request.Request(
+            &quot;http://127.0.0.1:9155/pay&quot;, data=b&quot;20&quot;, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=0.2) as reply:
+                text = reply.read().decode()
+                print(f&quot;  attempt {attempt}: {reply.status} {text}&quot;)
+                return
+        except urllib.error.HTTPError as error:
+            print(f&quot;  attempt {attempt}: {error.code} &quot;
+                  f&quot;{error.read().decode()}&quot;)
+        except OSError:
+            print(f&quot;  attempt {attempt}: timed out, outcome unknown&quot;)
+        time.sleep(pause)
+    print(&quot;  gave up&quot;)
+
+server = ThreadingHTTPServer((&quot;127.0.0.1&quot;, 9155), Payments)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+cases = [(&quot;Without a key&quot;, None), (&quot;With a key&quot;, str(uuid.uuid4()))]
+for label, key in cases:
+    charges.clear()
+    print(label)
+    pay(key)
+    time.sleep(0.5)             # let the server finish what it started
+    print(f&quot;  payments made: {len(charges)}&quot;)
+server.shutdown()</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Without a key
+  attempt 1: timed out, outcome unknown
+  attempt 2: timed out, outcome unknown
+  attempt 3: timed out, outcome unknown
+  gave up
+  payments made: 3
+With a key
+  attempt 1: timed out, outcome unknown
+  attempt 2: 409 still in progress
+  attempt 3: 201 charge 1 made
+  payments made: 1</code></pre></figure>
+<p>The first half is the worst case in full: <strong>the user was told nothing worked, and was charged three times.</strong> With a key, the second attempt found the work in progress, and the third got its result.</p>
+<p>The pauses are fixed so that the output is repeatable; real code would use backoff with jitter. The dictionary is a stand-in: it is lost on restart and not shared between servers, never expires, and does not compare request contents. A real system keeps keys in the database.</p>
+<h2 id="worked-example-a-time-budget">Worked example: a time budget</h2>
+<p>A product page must answer within 1,000 ms. Its service does 50 ms of its own work, then calls a price service, then a review service. Measured latency: prices p99.9 is 150 ms; reviews p99.9 is 320 ms.</p>
+<p><strong>Prices are required.</strong> Give each attempt 200 ms, a little above p99.9, and allow one retry after a jittered pause of at most 50 ms. Worst case: 200 + 50 + 200 = 450 ms.</p>
+<p><strong>Reviews are optional.</strong> Give them 400 ms and no retry. If they do not arrive, show the page without them.</p>
+<p><strong>Add it up.</strong> 50 + 450 + 400 = 900 ms, inside 1,000 with 100 spare for queueing and the network to the user. If the calls ran in parallel, the worst case would fall to 50 + 450 = 500 ms.</p>
+<p><strong>Now pass the deadline.</strong> If the price call used its full 450 ms and the service was also slow to start, reviews might have only 250 ms left. The code should give the review call <em>whichever is smaller</em>, its 400 ms or what remains.</p>
+<p><strong>And the pool.</strong> At 200 pages per second, price calls normally take 30 ms: 200 × 0.03 = 6 connections in use. A pool of 20 is comfortable. If the price service stalls, each page holds a connection for 200 ms and then, on the retry, for another 200: 200 × 0.4 = 80 are wanted. The pool runs out, callers fail at the acquire timeout, and the stall is contained to this one dependency. That is the pool doing its second job: <strong>limiting how much of your service one dependency can occupy</strong>. It only works if each dependency has its own pool.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Higher</th>
+<th>Lower</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pool size</td>
+<td>Absorbs bursts; more load and memory downstream</td>
+<td>Protects the dependency; callers queue or fail</td>
+</tr>
+<tr>
+<td>Acquire timeout</td>
+<td>Fewer errors in a short burst; requests pile up</td>
+<td>Fails fast; errors during harmless spikes</td>
+</tr>
+<tr>
+<td>Request timeout</td>
+<td>Fewer false failures; resources held longer</td>
+<td>Frees resources; abandons work that would have succeeded</td>
+</tr>
+<tr>
+<td>Attempts</td>
+<td>Hides more brief faults</td>
+<td>Less added load when something is truly down</td>
+</tr>
+<tr>
+<td>Idle timeout</td>
+<td>Fewer handshakes</td>
+<td>Fewer stale connections and less held memory</td>
+</tr>
+</tbody></table></div>
+<p>Sometimes the right number of retries is none: when someone above you already retries, when the work is expensive and the server is overloaded, or when the answer is no longer wanted. And a queue can be better than retrying: if the work need not happen now, record it and process it later, which Part 6 is about.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Amazon</strong> describes <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">a five-deep chain of service calls with three tries at each layer</a> multiplying load on the database 243 times (3⁵), and advises retrying at a single point. The same article says AWS&#39;s client libraries limit retries with a <em>token bucket</em>, a budget that empties when many calls are failing.</p>
+<p><strong>Google&#39;s SRE book</strong> recommends randomized exponential backoff for every scheduled retry, a limit on attempts per request, and a <a href="https://sre.google/sre-book/addressing-cascading-failures/">retry budget for the whole process</a>, and tells the reader to think about retries across all layers, not one at a time.</p>
+<p><strong>Stripe</strong> makes idempotency part of its public API, as described above, because its clients are moving money across the public internet.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>No timeout, or one nobody chose.</strong> Find out what your HTTP client and database driver do by default.</p>
+<p><strong>Treating a timeout as failure.</strong> Showing &quot;payment failed&quot; and offering a fresh button invites a double charge.</p>
+<p><strong>Retrying everything.</strong> A <code>400</code> will be a <code>400</code> again. A <code>POST</code> without a key may act twice.</p>
+<p><strong>Retrying in every layer.</strong> Each team adds &quot;three retries to be safe&quot;, and the product is what hits the database.</p>
+<p><strong>Backoff without jitter.</strong> Clients that failed together come back together.</p>
+<p><strong>Growing the pool to cure exhaustion.</strong> First find out why connections are held so long.</p>
+<p><strong>One shared pool for everything.</strong> Then one slow dependency takes all the connections, and unrelated requests starve.</p>
+<p><strong>Holding a connection while doing something else</strong>, such as keeping a database connection across a call to another service. It is held for the slowest thing in the middle.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-size-a-pool">1. Size a pool</h3>
+<p>A service handles 300 requests per second. Each makes one database query that holds a connection for 8 ms. How many connections are in use on average? The service runs as 12 copies; each has a pool of 10. What does the database see?</p>
+<details><summary>Solution</summary><p>300 × 0.008 = <strong>2.4</strong> connections in use across the whole service, about 0.2 in each copy.</p>
+<p>The database sees up to 12 × 10 = <strong>120</strong> open connections, nearly all idle, and more than a PostgreSQL default of 100 allows. A pool of 3 or 4 per copy covers bursts generously. Watch how long callers wait for a connection, and adjust from that.</p>
+</details><h3 id="2-retry-or-not">2. Retry or not</h3>
+<p>For each, say whether to retry and why: (a) <code>GET /products</code> timed out; (b) <code>POST /orders</code> without a key got a connection refused; (c) <code>POST /orders</code> without a key timed out after being sent; (d) <code>PUT /users/7/email</code> returned <code>503</code> with <code>Retry-After: 30</code>; (e) <code>GET /report</code> returned <code>403</code>.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) Yes: safe, and may succeed. With backoff, within the deadline.</li>
+<li>(b) Yes. A refused connection means the request was never sent, so nothing was done.</li>
+<li>(c) No, not automatically. The order may exist. Find out, for example by looking for it, or add idempotency keys.</li>
+<li>(d) Yes, after 30 seconds, if anyone is still waiting. Otherwise report the failure.</li>
+<li>(e) No. The same request will be refused again.</li>
+</ul>
+</details><h3 id="3-change-the-herd">3. Change the herd</h3>
+<p>In <code>backoff.py</code>, add &quot;equal jitter&quot;, which waits half the exponential value plus a random amount up to the other half. Predict where it falls, then run it, and decide how far to trust one run.</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>def equal_jitter(attempt):
+    half = exponential(attempt) / 2
+    return half + random.uniform(0, half)</code></pre></figure>
+<p>Add it to the tuple in the last loop. With the seed in the program it takes 489 calls, and the last success is at 5.1 s: apparently better than full jitter (508 calls, 7.0 s).</p>
+<p>Do not conclude that yet. Change the number in <code>random.seed</code> a few times. Averaged over 200 seeds, full jitter took about 505 calls and 4.7 s, and equal jitter about 490 calls and 5.3 s. The two are close here, and one run can rank them either way. Both are far ahead of no jitter, which is the finding to rely on. Brooker&#39;s article, whose model is contention for one record rather than a rate limit, found equal jitter clearly worse, so the choice depends on what is being contended.</p>
+</details><h3 id="4-break-the-key">4. Break the key</h3>
+<p>In <code>idempotent.py</code>, move the line that creates the key so that a new one is made for every attempt. Predict the number of payments. Then, separately, remove <code>with lock:</code> (keep the block inside it) and explain why the output may not change although the program is now wrong.</p>
+<details><summary>Solution</summary><p>A new key per attempt gives <strong>3 payments</strong>: each looks like a new intention.</p>
+<p>Without the lock the output here stays the same, because the attempts are 250 ms apart, so there is never a moment when two look at the dictionary together. With two requests arriving within microseconds of each other, both could find no key and both charge. Tests that pass are weak evidence about concurrency. In a database, a unique constraint on the key gives you the atomic step.</p>
+</details><h3 id="5-stop-the-storm">5. Stop the storm</h3>
+<p>Your mobile app retries 3 times, your API gateway twice, and your service&#39;s database client twice, each time without delay. The database had a 30-second blip, and the system stayed down for 20 minutes. Explain, and propose changes.</p>
+<details><summary>Solution</summary><p>Attempts multiply: up to 4 × 3 × 3 = 36 database calls per user action, all immediate. During the blip, requests piled up and each failure produced more. When the database returned, it faced many times its normal load, timed out again, and so produced yet more retries: a retry storm that no longer needed the original cause.</p>
+<p>Changes: retry in one layer and remove the others; add exponential backoff with jitter and a small attempt limit; add a retry budget; give requests a deadline, so that abandoned work is dropped; have the service reject quickly when overloaded; and check that writes retried this way are idempotent. A circuit breaker would stop the calls during the outage.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A <strong>pool</strong> reuses connections and also limits how much one dependency can take from you. In use = rate × time held. <strong>Exhaustion</strong> usually means something downstream is slow.</li>
+<li>Set <strong>connect</strong>, <strong>read</strong> and <strong>total</strong> limits. Pass a <strong>deadline</strong> down a chain, so nobody works for a caller who has left.</li>
+<li>A timeout means the outcome is <strong>unknown</strong>, not that it failed.</li>
+<li>Retry only what may succeed <strong>and</strong> is safe to repeat, with <strong>exponential backoff and jitter</strong>, a small limit, in <strong>one layer</strong>.</li>
+<li>Retries <strong>multiply</strong>. Budgets and circuit breakers keep a fault from becoming a storm.</li>
+<li>An <strong>idempotency key</strong>, created once per intention and stored atomically with the effect, makes a repeat harmless.</li>
+</ul>
+<p>You can now make one service call another and survive when the other misbehaves. But what should the two of them say? Which address stands for an order, which method cancels it, how to page through ten thousand results, how to report an error so that the caller knows whether to retry, and how to change any of it without breaking clients you do not control. Those are questions of <a href="../rest-apis/">API design</a>, next.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can size a connection pool with Little's law and explain why a bigger one may not help</li><li>I can name the timeouts on a call and say which of them limits its total length</li><li>I can list what may have happened to a request that timed out</li><li>I can decide whether a given failed request should be retried</li><li>I can explain what jitter fixes that backoff alone does not</li><li>I can compute the worst-case load that layered retries produce</li><li>I can design idempotency keys, including concurrent attempts and crashes</li><li>I ran the three programs and can explain each line of their output</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-car-pool">Start with a car pool</a></li><li><a href="#connection-pools">Connection pools</a></li><li><a href="#timeouts">Timeouts</a></li><li><a href="#a-timeout-is-not-an-answer">A timeout is not an answer</a></li><li><a href="#retries">Retries</a></li><li><a href="#when-retries-make-things-worse">When retries make things worse</a></li><li><a href="#idempotency-keys">Idempotency keys</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-time-budget">Worked example: a time budget</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

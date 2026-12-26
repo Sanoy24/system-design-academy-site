@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTTP: The Request Lifecycle · System Design Academy</title>
+<meta name="description" content="HTTP and HTTPS, HTTP/1.1, HTTP/2 and HTTP/3, methods, status codes and headers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HTTP: The Request Lifecycle">
+<meta property="og:description" content="HTTP and HTTPS, HTTP/1.1, HTTP/2 and HTTP/3, methods, status codes and headers. A free chapter with examples, exercises and a quiz.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/http/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/http/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"HTTP: The Request Lifecycle","learningResourceType":"Chapter","teaches":["HTTP and HTTPS","HTTP/1.1, HTTP/2 and HTTP/3","methods, status codes and headers"],"url":"https://sanoy24.github.io/system-design-academy-site/http/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="http"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.4</span> HTTP: The Request Lifecycle</h1><p class="ch-meta"><span>Builds on <a href="../dns/">DNS and Domain Resolution</a></span></p></header>
+<div class="prose"><p>Open a shop&#39;s website on your phone. In well under a second you see a page with a logo, prices and pictures. Behind it, your browser found a server, opened a connection to it, agreed how to keep the conversation private, asked for a page, read the answer, and then asked for dozens of other things the page mentioned.</p>
+<p>Nearly every system you will design speaks this same language, between browsers and servers and between one server and another. When a page is slow, a payment is taken twice or a deployment returns errors, the explanation is usually somewhere in that conversation.</p>
+<p>The language is <strong>HTTP</strong>, the Hypertext Transfer Protocol. A <strong>protocol</strong> is an agreement on what messages look like and who says what, when.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Read an HTTP request and response byte by byte, and say what each line is for.</li>
+<li>Choose a method and a status code, and explain what <strong>safe</strong> and <strong>idempotent</strong> promise.</li>
+<li>Say what it means that HTTP is stateless, and how sites remember you anyway.</li>
+<li>Count the round trips in a request, and say which ones a reused connection avoids.</li>
+<li>Explain what HTTP/2 and HTTP/3 changed, and what they did not.</li>
+<li>Tell head-of-line blocking in HTTP apart from head-of-line blocking in the transport.</li>
+</ul>
+<p>You need <a href="../dns/">DNS and domain resolution</a>, <a href="../tcp-udp/">TCP and UDP</a> and <a href="../latency-throughput/">latency and throughput</a>. In one line each: DNS turns a name into an IP address; TCP is a reliable, ordered stream of bytes that costs one round trip to open; a <strong>round trip</strong> (RTT) is the time for a message to get there and an answer to get back.</p>
+<h2 id="start-with-a-counter-and-a-form">Start with a counter and a form</h2>
+<p>Think of a government office that works only through forms. You walk up to a counter and hand over a slip. The top line says what you want done and to which record: &quot;show me file 42&quot;, or &quot;add this to the register&quot;. Below it are notes about you and about the slip: which language you read, how many pages are attached, your pass. Then the attachment itself, if there is one.</p>
+<p>The clerk hands back a slip of the same shape. The top line says how it went, with a number: done, no such file, you may not see this, our system is broken. Then notes, then the document you asked for.</p>
+<p>Two features of this office matter. First, the form is the same whatever you are asking about, so anyone who can fill it in can deal with any counter. Second, the clerk has no memory of you. Each slip has to contain everything needed to handle it, including who you are.</p>
+<p>Where the comparison fails: a clerk can see you standing there waiting. A server cannot see the client at all. It only sees bytes, which may arrive late, in pieces, or not at all.</p>
+<h2 id="requests-and-responses">Requests and responses</h2>
+<p>HTTP is a conversation of pairs. The <a href="../what-is-system-design/">client</a> sends a <strong>request</strong>, and the server sends back a <strong>response</strong>. A server cannot start the conversation.</p>
+<p>Here is a complete request, as text, followed by its response:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>GET /notes/1 HTTP/1.1
+Host: localhost
+
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+
+Buy milk</code></pre></figure>
+<p>A message has four parts:</p>
+<ol>
+<li><strong>The first line.</strong> In a request: the <strong>method</strong> (<code>GET</code>), the <strong>target</strong> (<code>/notes/1</code>) and the version. In a response: the version, the <strong>status code</strong> (<code>200</code>) and a short reason phrase that is only for people.</li>
+<li><strong>Header fields</strong>, one per line, as <code>Name: value</code>. They are facts about the message.</li>
+<li><strong>An empty line</strong>, which says &quot;the header fields end here&quot;.</li>
+<li><strong>The content</strong> (often called the body), if any: the bytes being carried. They can be text, a picture or anything else.</li>
+</ol>
+<p>In HTTP/1.1 each line ends with two bytes, a carriage return and a line feed, written <code>\r\n</code>.</p>
+<h3 id="where-does-a-message-end">Where does a message end?</h3>
+<p>This is less obvious than it looks. TCP delivers a stream of bytes with no message boundaries: one response might arrive in three pieces, or two responses in one. The reader needs another way to know where one message stops.</p>
+<p>The empty line marks the end of the header fields. For the content, the message says in advance how long it is (<code>Content-Length: 9</code>), or it is sent <strong>chunked</strong>: in pieces, each preceded by its own length, ending with a piece of length zero. Chunked encoding lets a server start sending before it knows the total size, such as a report it is still generating. Closing the connection to mark the end also works for responses, but then nobody can tell a finished response from one that was cut off, and the connection cannot be used again.</p>
+<h3 id="the-parts-of-a-url">The parts of a URL</h3>
+<p>The request above does not contain <code>https://example.com/search?q=tea#results</code> in one piece. A URL is split up:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Example</th>
+<th>Goes where</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scheme</td>
+<td><code>https</code></td>
+<td>Decides how to connect: with TLS, on port 443 unless the URL says otherwise</td>
+</tr>
+<tr>
+<td>Host</td>
+<td><code>example.com</code></td>
+<td>Looked up in DNS, then sent in the <code>Host</code> field</td>
+</tr>
+<tr>
+<td>Path and query</td>
+<td><code>/search?q=tea</code></td>
+<td>The target on the first line</td>
+</tr>
+<tr>
+<td>Fragment</td>
+<td><code>#results</code></td>
+<td>Stays in the browser. It is never sent</td>
+</tr>
+</tbody></table></div>
+<p>The <code>Host</code> field is required in HTTP/1.1 because one IP address often serves many sites. By the time the bytes arrive, the address has told the server nothing about which name you typed.</p>
+<h2 id="methods-what-you-are-asking-for">Methods: what you are asking for</h2>
+<p>The method states the intention. The main ones are:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Asks the server to</th>
+<th>Safe / idempotent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET</code></td>
+<td>Send the thing at this address</td>
+<td>Yes / yes</td>
+</tr>
+<tr>
+<td><code>HEAD</code></td>
+<td>Same as GET, but send only the header fields</td>
+<td>Yes / yes</td>
+</tr>
+<tr>
+<td><code>OPTIONS</code></td>
+<td>Say what can be done here</td>
+<td>Yes / yes</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td>Process this content: create an order, send a message</td>
+<td>No / no</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td>Make the thing at this address be exactly this content</td>
+<td>No / yes</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td>Change part of the thing at this address</td>
+<td>No / no</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td>Remove the thing at this address</td>
+<td>No / yes</td>
+</tr>
+</tbody></table></div>
+<p>The last column is the part people skip, and the part that matters most in system design.</p>
+<p>A method is <strong>safe</strong> if it is only meant to read. The client is not asking for anything to change. That is why a browser may fetch a link before you click it, and why a search engine may follow every link it finds. If your &quot;delete account&quot; link is a <code>GET</code>, a program that follows links can delete accounts.</p>
+<p>A method is <strong>idempotent</strong> if sending the same request twice has the same intended effect on the server as sending it once. &quot;Set the title to <em>Milk</em>&quot; (<code>PUT</code>) can be repeated freely: the title ends up as <em>Milk</em>. &quot;Add one carton to the basket&quot; (<code>POST</code>) cannot: two sends give two cartons.</p>
+<p>Two details are worth getting exactly right:</p>
+<ul>
+<li>Idempotent is about the <strong>effect</strong>, not the answer. The first <code>DELETE /notes/1</code> may answer <code>204 No Content</code> and the second <code>404 Not Found</code>. The note is gone either way, so <code>DELETE</code> is still idempotent.</li>
+<li>These are <strong>promises that your code has to keep</strong>. HTTP does not enforce them. A server can write to its database on <code>GET</code>, and then every retry, prefetch and crawler will trigger it.</li>
+</ul>
+<p>Why does it matter so much? Recall from <a href="../what-is-system-design/#when-no-answer-comes">the first chapter</a> that a client which gets no answer cannot know whether its request was done. For an idempotent request it does not need to know: it can send it again. <a href="../connections-timeouts/">Connections, timeouts and retries</a> builds on exactly this, including what to do about <code>POST</code>.</p>
+<h2 id="status-codes-how-it-went">Status codes: how it went</h2>
+<p>The first digit of a status code gives its class. A client must understand the class even if it has never seen the exact number.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Means</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1xx</td>
+<td>Interim: keep going</td>
+<td><code>100 Continue</code></td>
+</tr>
+<tr>
+<td>2xx</td>
+<td>It worked</td>
+<td><code>200 OK</code>, <code>201 Created</code>, <code>202 Accepted</code>, <code>204 No Content</code></td>
+</tr>
+<tr>
+<td>3xx</td>
+<td>Look elsewhere, or use what you have</td>
+<td><code>301 Moved Permanently</code>, <code>302 Found</code>, <code>304 Not Modified</code></td>
+</tr>
+<tr>
+<td>4xx</td>
+<td>The request is the problem</td>
+<td><code>400</code>, <code>401</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>429</code></td>
+</tr>
+<tr>
+<td>5xx</td>
+<td>The server failed to handle a valid request</td>
+<td><code>500</code>, <code>502</code>, <code>503</code>, <code>504</code></td>
+</tr>
+</tbody></table></div>
+<p>The ones you will meet constantly:</p>
+<ul>
+<li><code>201 Created</code>: something new now exists. <code>202 Accepted</code>: the work has been taken on but is not finished, and may still fail.</li>
+<li><code>304 Not Modified</code>: your cached copy is still good, so no content is sent.</li>
+<li><code>401 Unauthorized</code>: you have not proved who you are. <code>403 Forbidden</code>: the server knows what you asked, and refuses.</li>
+<li><code>404 Not Found</code>: nothing at this address. <code>409 Conflict</code>: the request clashes with the current state.</li>
+<li><code>422 Unprocessable Content</code>: the format is fine but the instructions make no sense.</li>
+<li><code>429 Too Many Requests</code>: you are being slowed down on purpose.</li>
+<li><code>500 Internal Server Error</code>: the server hit something unexpected.</li>
+<li><code>502 Bad Gateway</code>: a server in the middle got an invalid answer from the one behind it. <code>504 Gateway Timeout</code>: the one behind did not answer in time.</li>
+<li><code>503 Service Unavailable</code>: temporarily unable, for example overloaded. It may say when to come back with a <code>Retry-After</code> field.</li>
+</ul>
+<p>The split between 4xx and 5xx is not decoration. It tells programs what to do. A 4xx says that sending the same thing again will not help, except for a few such as <code>429</code>. A 5xx says a later try might work. Monitoring systems count 5xx responses to decide whether your service is broken, and <a href="../proxies-load-balancers/">load balancers</a> may stop sending to a server that returns them.</p>
+<p>So an API that answers <code>200 OK</code> with <code>{&quot;error&quot;: &quot;database down&quot;}</code> in the body is lying to every tool between you and your user. They all see success.</p>
+<h2 id="header-fields-facts-about-the-message">Header fields: facts about the message</h2>
+<p>Header fields are how HTTP grows. New behaviour is usually added as a new field, and programs that do not know it ignore it. Field names are not case-sensitive.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Direction</th>
+<th>Says</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Host</code></td>
+<td>Request</td>
+<td>Which site is being asked</td>
+</tr>
+<tr>
+<td><code>User-Agent</code></td>
+<td>Request</td>
+<td>What program is asking</td>
+</tr>
+<tr>
+<td><code>Accept</code>, <code>Accept-Encoding</code></td>
+<td>Request</td>
+<td>Which formats and compressions the client can read</td>
+</tr>
+<tr>
+<td><code>Authorization</code></td>
+<td>Request</td>
+<td>Proof of who is asking</td>
+</tr>
+<tr>
+<td><code>Content-Type</code></td>
+<td>Both</td>
+<td>What the content is, such as <code>application/json</code></td>
+</tr>
+<tr>
+<td><code>Content-Length</code></td>
+<td>Both</td>
+<td>How many bytes of content follow</td>
+</tr>
+<tr>
+<td><code>Cache-Control</code></td>
+<td>Both</td>
+<td>Who may keep a copy, and for how long</td>
+</tr>
+<tr>
+<td><code>Location</code></td>
+<td>Response</td>
+<td>Where the new or moved thing is</td>
+</tr>
+<tr>
+<td><code>Set-Cookie</code></td>
+<td>Response</td>
+<td>A small value to keep and send back</td>
+</tr>
+<tr>
+<td><code>Cookie</code></td>
+<td>Request</td>
+<td>Values the server asked the client to keep</td>
+</tr>
+<tr>
+<td><code>Retry-After</code></td>
+<td>Response</td>
+<td>How long to wait before trying again</td>
+</tr>
+</tbody></table></div>
+<p><code>Cache-Control</code> is the one that decides how much work never reaches your servers at all. It gets full treatment in Part 4, on caching.</p>
+<h2 id="statelessness">Statelessness</h2>
+<p>HTTP is <strong>stateless</strong>: each request can be understood by itself. The protocol does not say &quot;as I mentioned in my last message&quot;. Even two requests on the same connection are independent as far as their meaning goes.</p>
+<p>This is the same word you met for <a href="../what-is-system-design/#stateless-servers">stateless servers</a>, and it is what makes them possible. If every request carries what is needed to handle it, any server can take any request, and a program in the middle can spread requests across many servers.</p>
+<p>But you stay logged in as you move around a shop, so something is remembering. The usual answer is the <strong>cookie</strong>:</p>
+<ol>
+<li>You log in once. The server checks your password.</li>
+<li>It makes up a long random identifier, stores &quot;this identifier means user 7&quot;, and sends the identifier back in <code>Set-Cookie</code>.</li>
+<li>The browser attaches it to every later request to that site.</li>
+<li>Whichever server receives the request looks the identifier up.</li>
+</ol>
+<p>The protocol stayed stateless: request four carried everything needed to find out who you are. The <em>application</em> has state, and it lives in a shared store, for the reasons you saw in the first chapter. Real identifiers must be unguessable and the cookie protected, which the authentication chapter in Part 9 covers.</p>
+<h2 id="connections-the-cost-under-each-request">Connections: the cost under each request</h2>
+<p>HTTP does not move bytes itself. It needs a connection underneath, and opening one is not free.</p>
+<p>For a new <code>https</code> request over TCP, in order:</p>
+<ol>
+<li><strong>DNS lookup</strong>, if the address is not already cached.</li>
+<li><strong>TCP handshake</strong>: one round trip.</li>
+<li><strong>TLS handshake</strong> (the encryption setup, next section): one more round trip with TLS 1.3, the current version.</li>
+<li><strong>The request and response</strong>: one round trip, plus the time the server takes to do the work.</li>
+</ol>
+<p>So with a 100 ms round trip and 20 ms of server work, the first response takes three round trips and the work, 320 ms, before counting DNS. A second request on the same connection takes 120 ms. Nearly two thirds of the first one was set-up.</p>
+<p>Keeping a connection open to use it again is called a <strong>persistent connection</strong>, or informally <strong>keep-alive</strong>. In HTTP/1.0 you had to ask for it with <code>Connection: keep-alive</code>. From HTTP/1.1 it is the default, and either side says <code>Connection: close</code> when it wants to stop.</p>
+<p>An idle connection still costs memory on both sides, so each closes connections that have been quiet for too long. The other side may not have noticed yet when it sends its next request. That race, and how to manage a set of open connections, is <a href="../connections-timeouts/">chapter 2.6</a>.</p>
+<p>(Do not confuse HTTP keep-alive with <em>TCP</em> keepalive, an optional probe that checks whether an idle TCP connection is still alive.)</p>
+<h2 id="https-the-same-http-inside-tls">HTTPS: the same HTTP, inside TLS</h2>
+<p>Plain HTTP sends readable text. Every machine on the path, from the café&#39;s Wi-Fi router onwards, can read it and can change it.</p>
+<p><strong>HTTPS</strong> is HTTP sent over <strong>TLS</strong> (Transport Layer Security). The messages are the same. The channel around them adds three things:</p>
+<ul>
+<li><strong>Confidentiality</strong>: others on the path cannot read the methods, paths, header fields or content.</li>
+<li><strong>Integrity</strong>: they cannot change the bytes without being detected.</li>
+<li><strong>Server authentication</strong>: the client can check that it is talking to a server entitled to the name in the URL.</li>
+</ul>
+<p>It does not hide everything. An observer still sees which IP address you talk to, roughly how much you send and when, and usually the server name, which is sent in the clear at the start of the TLS handshake. It also says nothing about whether the server is honest: a fraudulent site can have perfectly good HTTPS. How all of this works is <a href="../tls/">the next chapter</a>.</p>
+<h2 id="http-1-1-and-its-queue">HTTP/1.1, and its queue</h2>
+<p>HTTP/1.1 puts messages on the connection one after another, and responses must come back <strong>in the order the requests were sent</strong>. Nothing in a response says which request it answers, apart from its position.</p>
+<p>So suppose a client needs three things, and the first takes the server 500 ms while the others take 50 ms. On one connection, the two quick ones wait behind the slow one. This is <strong>head-of-line blocking</strong> at the HTTP level: the item at the front of the line holds up everything behind it.</p>
+<p>HTTP/1.1 does allow <strong>pipelining</strong>, sending the next request without waiting for the response. It does not remove the problem, because the responses still have to come back in order.</p>
+<p>Browsers work around it by opening several connections to the same site, commonly six. That is six queues instead of one. It costs six handshakes, six sets of memory on the server, and six connections each separately probing how fast the network is, as described under <a href="../tcp-udp/">congestion control</a>.</p>
+<h2 id="http-2-many-streams-on-one-connection">HTTP/2: many streams on one connection</h2>
+<p><strong>HTTP/2</strong> keeps the meaning of HTTP (same methods, status codes and fields) and changes how messages are written on the wire.</p>
+<p>Instead of text, a message is cut into small binary <strong>frames</strong>, each labelled with a <strong>stream</strong> number. A stream is one request and its response. Because every frame says which stream it belongs to, frames of different streams can be mixed on one connection, and responses can finish in any order. This is <strong>multiplexing</strong>.</p>
+<p>Read each group from top to bottom, in the order the bytes are sent.</p>
+<ol>
+<li>In the HTTP/1.1 group, each box is a whole response. Response 1 has to be sent completely before response 2 can start.</li>
+<li>In the HTTP/2 group, each box is one frame, marked with its stream. The responses on streams 2 and 3 are finished while stream 1 is still going.</li>
+</ol>
+<p>HTTP/2 also compresses header fields, which repeat heavily from request to request, using a scheme called HPACK. And it gives each stream its own flow control, so one large download cannot take all the room. A server limits how many streams may be open at once; the specification recommends allowing at least 100.</p>
+<p>The specification allows HTTP/2 without encryption, but no browser does that: in practice it arrives over TLS, and the two sides choose it during the TLS handshake.</p>
+<h3 id="what-http-2-did-not-fix">What HTTP/2 did not fix</h3>
+<p>All streams share one TCP connection, and TCP delivers bytes strictly in order. It knows nothing about streams. If one packet is lost, TCP holds back every byte that arrived after it until the lost one is sent again. A lost piece of response 1 delays responses 2 and 3, even though their bytes are sitting in the receiver&#39;s memory.</p>
+<p>This is <a href="../tcp-udp/">transport head-of-line blocking</a>. HTTP/2 removed the queue in HTTP and left the one in TCP. On a clean network you will not notice. On a lossy one, such as poor mobile coverage, six HTTP/1.1 connections can even do better than one HTTP/2 connection, because a loss on one of them holds up only that one.</p>
+<h2 id="http-3-streams-the-transport-understands">HTTP/3: streams the transport understands</h2>
+<p><strong>HTTP/3</strong> runs on <a href="../tcp-udp/">QUIC</a> instead of TCP. QUIC is a transport built on UDP that provides reliability, congestion control and, unlike TCP, <strong>streams</strong>. Because the transport knows where each stream begins and ends, a lost packet holds up only the streams whose data it carried.</p>
+<p>It changes the set-up cost too. QUIC has TLS 1.3 built into its own handshake, so opening the connection and agreeing the encryption happen together in <strong>one round trip</strong> instead of two. A QUIC connection is also identified by an ID rather than by addresses and ports, so it can survive your phone moving from Wi-Fi to mobile data.</p>
+<p>A client has to find out that a server offers HTTP/3, since it uses UDP and not the usual TCP port. A server can announce it in a response field called <code>Alt-Svc</code> on an earlier HTTP/1.1 or HTTP/2 connection, or in a DNS record of type <code>HTTPS</code>. Some networks block UDP, so clients keep TCP as a fallback.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+<th>HTTP/3</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Transport</td>
+<td>TCP</td>
+<td>TCP</td>
+<td>QUIC, over UDP</td>
+</tr>
+<tr>
+<td>Format</td>
+<td>Text</td>
+<td>Binary frames</td>
+<td>Binary frames</td>
+</tr>
+<tr>
+<td>Concurrent requests on one connection</td>
+<td>One at a time</td>
+<td>Many streams</td>
+<td>Many streams</td>
+</tr>
+<tr>
+<td>A slow response delays the others</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>A lost packet delays the others</td>
+<td>Yes</td>
+<td>Yes, all of them</td>
+<td>Only its own stream</td>
+</tr>
+<tr>
+<td>Round trips to open, with TLS 1.3</td>
+<td>2</td>
+<td>2</td>
+<td>1</td>
+</tr>
+</tbody></table></div>
+<p>Read the last row carefully. For <strong>one request on a new connection</strong>, HTTP/1.1 and HTTP/2 take exactly the same number of round trips, and once a connection is open, one request costs one round trip on all three. The differences appear with a new connection (HTTP/3), with many requests at once (HTTP/2 and 3), and with packet loss (HTTP/3).</p>
+<h2 id="watch-a-request-happen">Watch a request happen</h2>
+<p>The simulation follows an HTTPS request from the DNS lookup to the last response. Its times are examples: 20 ms to ask a nearby DNS resolver that already knows the answer, 50 ms of server work, and a round trip you choose. It ignores the time to push bytes onto the wire and assumes the responses are small. Movement on screen is slowed down.</p>
+<p><viz-http-lifecycle></viz-http-lifecycle></p>
+<p>Try these, predicting the total before you press Play:</p>
+<ol>
+<li><strong>New</strong> connection, version <strong>2</strong>, round trip <strong>80</strong>. Then change only <strong>Connection</strong> to <strong>Reused</strong>.</li>
+<li>Back to <strong>New</strong>. Compare versions <strong>2</strong> and <strong>3</strong> at round trips of 20 and 200.</li>
+<li><strong>Reused</strong>, <strong>3</strong> requests, version <strong>1.1</strong>, then <strong>2</strong>.</li>
+<li><strong>3</strong> requests, <strong>Trouble: Loss</strong>, versions <strong>2</strong> and <strong>3</strong>. Watch which requests finish first.</li>
+<li><strong>Trouble: Hang</strong>, versions <strong>1.1</strong> and <strong>2</strong>.</li>
+</ol>
+<p>What you should have seen:</p>
+<ul>
+<li><strong>Reuse</strong> took the total at 80 ms from 310 ms to 130 ms. DNS and both handshakes vanished.</li>
+<li><strong>HTTP/3</strong> saved exactly one round trip on a new connection: 20 ms when the round trip is 20, and 200 ms when it is 200. The further away your users are, the more it is worth.</li>
+<li><strong>Three requests</strong> on HTTP/1.1 cost three turns, 390 ms against 130 ms. A real browser would open more connections instead, and pay a handshake for each.</li>
+<li><strong>Loss</strong> added a round trip in every version. On HTTP/2 all three requests arrived late. On HTTP/3 only the one with the missing packet did. (The extra round trip is typical when later packets reveal the gap. Losing the very last packet takes longer to notice.)</li>
+<li><strong>Hang</strong> ended in a timeout: the client stopped waiting. On HTTP/1.1 the other two requests were never sent. On HTTP/2 they succeeded.</li>
+</ul>
+<h2 id="worked-example-where-does-a-page-s-time-go">Worked example: where does a page&#39;s time go?</h2>
+<p>A user is 100 ms of round trip away from your server. A product page is one HTML document that refers to 12 small files. The browser learns their names only when the HTML arrives. The server takes 20 ms per request and the DNS lookup 20 ms. Ignore bandwidth, and assume no loss.</p>
+<p><strong>The HTML, on a new connection, version 2.</strong> DNS 20, TCP 100, TLS 100, request and response 120. That is 340 ms before the browser can ask for anything else.</p>
+<p><strong>The 12 files, HTTP/1.1 on that one connection.</strong> One after another: 12 × 120 = 1,440 ms. Total: <strong>1,780 ms</strong>.</p>
+<p><strong>HTTP/1.1 with six connections.</strong> The browser has one open and opens five more, which need 200 ms of handshakes before they can carry anything. The open connection fetches files at 120 ms each in the meantime. With the work shared out as connections become free, the last file arrives 440 ms after the HTML. Total: <strong>780 ms</strong>.</p>
+<p><strong>HTTP/2.</strong> All 12 requests go at once on the open connection: one round trip plus 20 ms. Total: 340 + 120 = <strong>460 ms</strong>.</p>
+<p><strong>HTTP/3.</strong> The handshake is one round trip shorter. Total: <strong>360 ms</strong>.</p>
+<p><strong>The next page, same HTTP/2 connection.</strong> HTML 120, files 120: <strong>240 ms</strong>, or less if the files are cached and not asked for at all.</p>
+<p>Now draw conclusions, carefully. Going from one queue to concurrent requests was worth far more than anything else. Moving from HTTP/2 to HTTP/3 saved 100 ms, once, for a new visitor. And two cheaper changes are still available: fetch fewer things, and move the server closer, which shrinks <em>every</em> round trip.</p>
+<p>These numbers flatter the protocols. With large files, bandwidth and <a href="../tcp-udp/">slow start</a> dominate, and the gap between the versions narrows.</p>
+<h2 id="build-it">Build it</h2>
+<h3 id="speak-http-by-hand">Speak HTTP by hand</h3>
+<p>A server using Python&#39;s standard library. Save it as <code>raw_server.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+class Notes(BaseHTTPRequestHandler):
+    protocol_version = &quot;HTTP/1.1&quot;       # keep the connection open
+
+    def do_GET(self):
+        if self.path == &quot;/notes/1&quot;:
+            self.reply(200, &quot;Buy milk\n&quot;)
+        else:
+            self.reply(404, &quot;No such note\n&quot;)
+
+    def reply(self, status, text):
+        body = text.encode()
+        self.send_response(status)
+        self.send_header(&quot;Content-Type&quot;, &quot;text/plain; charset=utf-8&quot;)
+        self.send_header(&quot;Content-Length&quot;, str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):       # keep the terminal quiet
+        pass
+
+ThreadingHTTPServer((&quot;127.0.0.1&quot;, 9150), Notes).serve_forever()</code></pre></figure>
+<p>And a client that uses no HTTP library at all, only a socket. Save it as <code>raw_client.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+
+def read_response(stream):
+    head = b&quot;&quot;
+    while not head.endswith(b&quot;\r\n\r\n&quot;):   # until the blank line
+        line = stream.readline()
+        if not line:
+            raise ConnectionError(&quot;the server closed the connection&quot;)
+        head += line
+    length = 0
+    for line in head.split(b&quot;\r\n&quot;):
+        if line.lower().startswith(b&quot;content-length:&quot;):
+            length = int(line.split(b&quot;:&quot;)[1])
+    return head + stream.read(length)         # exactly that many bytes
+
+with socket.create_connection((&quot;127.0.0.1&quot;, 9150)) as sock:
+    stream = sock.makefile(&quot;rb&quot;)
+    for path in [&quot;/notes/1&quot;, &quot;/notes/2&quot;]:   # one connection for both
+        request = f&quot;GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n&quot;
+        print(&quot;--- sent ---&quot;)
+        print(request.replace(&quot;\r\n&quot;, &quot;\n&quot;), end=&quot;&quot;)
+        sock.sendall(request.encode())
+        print(&quot;--- received ---&quot;)
+        response = read_response(stream).decode()
+        print(response.replace(&quot;\r\n&quot;, &quot;\n&quot;), end=&quot;&quot;)</code></pre></figure>
+<p>Run the server in one terminal and the client in another. This is the output of one run; the date and version will differ on your machine:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>--- sent ---
+GET /notes/1 HTTP/1.1
+Host: localhost
+
+--- received ---
+HTTP/1.1 200 OK
+Server: BaseHTTP/0.6 Python/3.13.5
+Date: Fri, 25 Dec 2026 08:39:22 GMT
+Content-Type: text/plain; charset=utf-8
+Content-Length: 9
+
+Buy milk
+--- sent ---
+GET /notes/2 HTTP/1.1
+Host: localhost
+
+--- received ---
+HTTP/1.1 404 Not Found
+Server: BaseHTTP/0.6 Python/3.13.5
+Date: Fri, 25 Dec 2026 08:39:22 GMT
+Content-Type: text/plain; charset=utf-8
+Content-Length: 13
+
+No such note</code></pre></figure>
+<p>That is all HTTP/1.1 is on the wire. The client reads lines until the empty one, then reads exactly <code>Content-Length</code> bytes and stops. If it read &quot;until there is nothing more&quot;, it would wait for ever, because the server is keeping the connection open. This client is for learning: it does not handle chunked responses, and a real program should use a library.</p>
+<h3 id="time-the-phases-of-a-real-request">Time the phases of a real request</h3>
+<p><code>trace.py</code> times each step of one HTTPS exchange with <code>example.com</code>, a domain reserved for examples, then repeats the request on the same connection. It uses <code>HEAD</code>, so no page content is transferred.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import ssl
+import time
+
+HOST = &quot;example.com&quot;
+
+def timed(label, action):
+    start = time.perf_counter()
+    result = action()
+    print(f&quot;{label:&lt;22}{(time.perf_counter() - start) * 1000:7.1f} ms&quot;)
+    return result
+
+def exchange(conn, path):
+    request = f&quot;HEAD {path} HTTP/1.1\r\nHost: {HOST}\r\n\r\n&quot;
+    conn.sendall(request.encode())
+    data = b&quot;&quot;
+    while b&quot;\r\n\r\n&quot; not in data:     # HEAD: header fields, no body
+        chunk = conn.recv(4096)
+        if not chunk:
+            raise ConnectionError(&quot;closed early&quot;)
+        data += chunk
+    return data.decode().split(&quot;\r\n&quot;)[0]     # the status line
+
+context = ssl.create_default_context()        # checks the certificate
+context.set_alpn_protocols([&quot;http/1.1&quot;])
+
+address = timed(&quot;DNS lookup&quot;, lambda: socket.getaddrinfo(
+    HOST, 443, type=socket.SOCK_STREAM))[0][4]
+raw = timed(&quot;TCP handshake&quot;, lambda: socket.create_connection(
+    address[:2], timeout=5))
+with timed(&quot;TLS handshake&quot;, lambda: context.wrap_socket(
+        raw, server_hostname=HOST)) as conn:
+    status = timed(&quot;First request&quot;, lambda: exchange(conn, &quot;/&quot;))
+    timed(&quot;Second, same conn.&quot;, lambda: exchange(conn, &quot;/&quot;))
+    chosen = conn.selected_alpn_protocol()
+    print(status, &quot;|&quot;, conn.version(), &quot;|&quot;, chosen)</code></pre></figure>
+<p><code>set_alpn_protocols</code> tells the server which HTTP version this client speaks, using the TLS extension that browsers use to choose HTTP/2. One run printed this; yours will differ, with the distance to the server and with what is cached:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>DNS lookup               17.4 ms
+TCP handshake            10.3 ms
+TLS handshake            26.9 ms
+First request            53.7 ms
+Second, same conn.       13.1 ms
+HTTP/1.1 200 OK | TLSv1.3 | http/1.1</code></pre></figure>
+<p>The second request took a fraction of the whole first exchange, about 13 ms against 108 ms. It is also faster than the first <em>request</em>, although both are one round trip. From outside we cannot see why; the server may have had something to prepare the first time. Measure several times before drawing conclusions from a single trace.</p>
+<h3 id="see-the-queue-and-its-removal">See the queue, and its removal</h3>
+<p>Node.js includes both HTTP/1.1 and HTTP/2. <code>versions.js</code> asks one server for a slow thing and two quick ones, first on a single HTTP/1.1 connection, then on a single HTTP/2 connection.</p>
+<figure class="code"><figcaption><span>javascript</span></figcaption><pre><code>const http = require('node:http');
+const http2 = require('node:http2');
+
+const DELAY = { '/slow': 500, '/a': 50, '/b': 50 };  // work, in ms
+const paths = Object.keys(DELAY);
+const handle = (req, res) =&gt;
+  setTimeout(() =&gt; res.end('ok'), DELAY[req.url]);
+
+const started = () =&gt; {
+  const t0 = performance.now();
+  return path =&gt; console.log(`  ${path.padEnd(6)}done at `
+    + `${Math.round(performance.now() - t0)} ms`);
+};
+
+function overHttp1() {
+  return new Promise(resolve =&gt; {
+    const server = http.createServer(handle).listen(9151, () =&gt; {
+      // One connection only, kept open and reused.
+      const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+      console.log('HTTP/1.1, one connection');
+      const done = started();
+      let left = paths.length;
+      for (const path of paths) {
+        http.get({ port: 9151, path, agent }, res =&gt; {
+          res.resume().on('end', () =&gt; {
+            done(path);
+            if (--left &gt; 0) return;
+            agent.destroy();
+            server.close(resolve);
+          });
+        });
+      }
+    });
+  });
+}
+
+function overHttp2() {
+  return new Promise(resolve =&gt; {
+    const server = http2.createServer(handle).listen(9152, () =&gt; {
+      const session = http2.connect('http://localhost:9152');
+      console.log('HTTP/2, one connection');
+      const done = started();
+      let left = paths.length;
+      for (const path of paths) {
+        const stream = session.request({ ':path': path });
+        stream.resume().on('end', () =&gt; {
+          done(path);
+          if (--left === 0) { session.close(); server.close(resolve); }
+        });
+      }
+    });
+  });
+}
+
+overHttp1().then(overHttp2);</code></pre></figure>
+<p>One run of <code>node versions.js</code> (the milliseconds vary a little):</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>HTTP/1.1, one connection
+  /slow done at 577 ms
+  /a    done at 632 ms
+  /b    done at 695 ms
+HTTP/2, one connection
+  /a    done at 75 ms
+  /b    done at 75 ms
+  /slow done at 524 ms</code></pre></figure>
+<p>With HTTP/1.1 the two quick responses waited behind the slow one. With HTTP/2 they overtook it. This example uses HTTP/2 without TLS, which Node allows and browsers do not.</p>
+<h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gain</th>
+<th>Price</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Keep connections open</td>
+<td>No handshakes per request</td>
+<td>Memory for idle connections; a server that stays busy because clients stay attached</td>
+</tr>
+<tr>
+<td>Many HTTP/1.1 connections</td>
+<td>Concurrency, and a loss stalls only one</td>
+<td>A handshake and server memory for each</td>
+</tr>
+<tr>
+<td>HTTP/2</td>
+<td>Concurrency on one connection, smaller header fields</td>
+<td>One lost packet stalls every stream</td>
+</tr>
+<tr>
+<td>HTTP/3</td>
+<td>One round trip less to open, no transport queue between streams</td>
+<td>UDP is blocked on some networks, so you must keep TCP too; newer tooling</td>
+</tr>
+</tbody></table></div>
+<p>One consequence surprises teams. A <a href="../scalability/">load balancer</a> that shares out <strong>connections</strong> works well when clients open many short ones. A single long-lived HTTP/2 connection can carry thousands of requests, and all of them go to whichever server received the connection. Balancing has to happen per request instead, which <a href="../proxies-load-balancers/">chapter 2.10</a> explains.</p>
+<p>Is HTTP/2 or HTTP/3 worth it between your own services in one data center? Round trips there are well under a millisecond and loss is rare, so the savings are small. Reusing connections matters; the version often does not. For users on phones far away, the newer versions help, and a CDN or hosting provider can usually switch them on for you.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Google</strong> described QUIC&#39;s deployment in a 2017 paper. Compared with TCP and TLS, their early version of QUIC reduced Search latency by 8.0% on desktop and 3.6% on mobile, and YouTube rebuffering by 18.0% and 15.3%. The standardised QUIC that HTTP/3 uses came later and differs in detail, but the reasons for the gain are the ones above: fewer round trips to start, and less head-of-line blocking. (<a href="https://research.google/pubs/the-quic-transport-protocol-design-and-internet-scale-deployment/">Langley et al., SIGCOMM 2017</a>)</p>
+<p><strong>Domain sharding</strong> shows how advice expires. Under HTTP/1.1, sites split their files across <code>www1</code>, <code>www2</code> and so on, so that a browser would open six connections to each. MDN now calls this deprecated: with HTTP/2 it brings nothing and can make things slower. (<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Connection_management_in_HTTP_1.x">MDN on connection management</a>)</p>
+<p>The definitions in this chapter are from the standards: <a href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a> for what HTTP means, <a href="https://www.rfc-editor.org/rfc/rfc9112">9112</a> for HTTP/1.1, <a href="https://www.rfc-editor.org/rfc/rfc9113">9113</a> for HTTP/2, <a href="https://www.rfc-editor.org/rfc/rfc9114">9114</a> for HTTP/3 and <a href="https://www.rfc-editor.org/rfc/rfc9000">9000</a> for QUIC.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Changing things on <code>GET</code>.</strong> Crawlers, prefetchers and retries assume it is safe. Use <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code> for changes.</p>
+<p><strong>Answering 200 for failures.</strong> Clients, caches and monitoring read the status, not your error message.</p>
+<p><strong>Answering 500 for the client&#39;s mistake.</strong> Invalid input is a 4xx. Otherwise your error alarms fire because someone typed a bad date, and clients retry something that can never work.</p>
+<p><strong>Opening a new connection for every call.</strong> In code, this often means creating a new HTTP client object inside the request handler. Create one and reuse it.</p>
+<p><strong>Expecting HTTP/2 to fix a slow server.</strong> Protocols reduce waiting caused by the protocol. A 2-second database query takes 2 seconds on all of them.</p>
+<p><strong>Believing HTTPS means &quot;secure site&quot;.</strong> It means the channel is protected and the name is verified. The server can still be careless, or hostile.</p>
+<p><strong>Secrets in URLs.</strong> HTTPS encrypts the path and query on the way, but URLs are written into server logs and browser history. Put tokens in header fields.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-read-a-message">1. Read a message</h3>
+<p>A client sends <code>POST /orders HTTP/1.1</code> with <code>Content-Length: 17</code>, and the server replies <code>HTTP/1.1 201 Created</code> with <code>Location: /orders/981</code>. What happened, and what may the client do if it receives no reply at all?</p>
+<details><summary>Solution</summary><p>The client asked the server to process 17 bytes of content at <code>/orders</code>. The server created a new order, and says it lives at <code>/orders/981</code>.</p>
+<p>With no reply, the client does not know whether an order exists. <code>POST</code> is not idempotent, so sending it again may create a second order. It should not retry automatically unless the server offers a way to recognise a repeat, which <a href="../connections-timeouts/#idempotency-keys">chapter 2.6</a> builds.</p>
+</details><h3 id="2-pick-the-status">2. Pick the status</h3>
+<p>Choose a code for each: (a) the JSON cannot be parsed; (b) a logged-in user asks for another user&#39;s invoice; (c) your payment provider did not answer your server in time, and your server is acting as a gateway to it; (d) a video was uploaded and will be converted later; (e) the server is shedding load on purpose.</p>
+<details><summary>Solution</summary><ul>
+<li>(a) <code>400 Bad Request</code>. Sending the same bytes again will fail again.</li>
+<li>(b) <code>403 Forbidden</code>. Some services answer <code>404</code> here so that nobody can find out which invoice numbers exist. That is a deliberate and legitimate choice.</li>
+<li>(c) <code>504 Gateway Timeout</code>. Note that the payment may still have happened.</li>
+<li>(d) <code>202 Accepted</code>, with some way to check progress.</li>
+<li>(e) <code>503 Service Unavailable</code>, ideally with <code>Retry-After</code>. If one particular client is sending too much, <code>429</code>.</li>
+</ul>
+</details><h3 id="3-count-the-round-trips">3. Count the round trips</h3>
+<p>A mobile user has a 150 ms round trip. Your API call needs 30 ms of server work, and DNS is already cached. Give the time to the response for: (a) a new HTTP/2 connection, (b) a new HTTP/3 connection, (c) a reused connection. Then: your app makes three calls, each needing the result of the one before. How long with a new HTTP/2 connection?</p>
+<details><summary>Solution</summary><ul>
+<li>(a) TCP 150 + TLS 150 + exchange 180 = <strong>480 ms</strong>.</li>
+<li>(b) QUIC 150 + exchange 180 = <strong>330 ms</strong>.</li>
+<li>(c) <strong>180 ms</strong>.</li>
+</ul>
+<p>Three dependent calls: 480 + 180 + 180 = <strong>840 ms</strong>. HTTP/2 cannot send them together, because each needs the previous answer. The fix is in the API&#39;s design: one call that returns what the screen needs. <a href="../rest-apis/">REST APIs</a> is the place where that is decided.</p>
+</details><h3 id="4-change-the-experiment">4. Change the experiment</h3>
+<p>In <code>versions.js</code>, set <code>maxSockets: 3</code> in the HTTP/1.1 agent. Predict the three finishing times, then run it. What did you pay that the output does not show?</p>
+<details><summary>Solution</summary><p>All three requests go out at once on three connections, so <code>/a</code> and <code>/b</code> no longer wait for <code>/slow</code>. They finish together after their 50 ms of work plus some start-up cost (about 120 ms in one run), and <code>/slow</code> after about 570 ms: much the same shape as HTTP/2.</p>
+<p>The price was three TCP connections and their handshakes. On your own computer a handshake takes almost no time. Across 100 ms of network, with TLS, each extra connection costs 200 ms before it carries its first request, and the server holds memory for all of them.</p>
+</details><h3 id="5-design-review">5. Design review</h3>
+<p>A team&#39;s mobile app loads its home screen with 30 separate small API calls over HTTP/1.1 and is slow on mobile networks. One engineer proposes HTTP/3, another a single endpoint that returns everything. What do you recommend?</p>
+<details><summary>Solution</summary><p>Ask first how the calls depend on each other and how long the server takes for each.</p>
+<p>If they are independent, turning on HTTP/2 or HTTP/3 at the edge is cheap and removes the six-at-a-time queueing without changing the app&#39;s code. Do that first and measure.</p>
+<p>A combined endpoint helps when calls depend on each other, because it moves the waiting from the slow mobile network to the fast network inside your data center. It has a price: the screen waits for the slowest part, one failure may fail everything unless you design partial answers, the endpoint is tied to one screen, and caching becomes all or nothing.</p>
+<p>HTTP/3 also helps with loss and with the handshake, but it cannot shorten a chain of dependent calls.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>HTTP is <strong>requests and responses</strong>: a first line, header fields, an empty line and content. The message itself must say where it ends.</li>
+<li>The <strong>method</strong> says what you want. <strong>Safe</strong> methods only read; <strong>idempotent</strong> ones can be repeated without extra effect. Your code must keep those promises.</li>
+<li>The <strong>status code</strong> tells programs what happened. Use 4xx for the request&#39;s fault and 5xx for the server&#39;s.</li>
+<li>HTTP is <strong>stateless</strong>. Sessions are built on top, usually with cookies and a shared store.</li>
+<li>A new HTTPS connection costs round trips before the first request. <strong>Reuse</strong> removes them.</li>
+<li><strong>HTTP/2</strong> multiplexes streams on one TCP connection. <strong>HTTP/3</strong> moves the streams into QUIC, which saves a round trip on opening and keeps a lost packet from stalling other streams.</li>
+</ul>
+<p>Throughout, one step was left as a box marked &quot;TLS&quot;: one round trip in which two strangers agree on a secret while others listen, and the client becomes sure who it is talking to. <a href="../tls/">The next chapter</a> opens that box.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<p>Tick an item when you can do it without looking back.</p>
+<ul><li>I can write a valid HTTP/1.1 request by hand and explain each line</li><li>I can say whether a method is safe and idempotent, and what that allows a client to do</li><li>I can choose status codes so that clients and monitoring behave correctly</li><li>I can explain how a stateless protocol supports logged-in users</li><li>I can count the round trips for new and reused connections on HTTP/2 and HTTP/3</li><li>I can explain head-of-line blocking in HTTP/1.1, and what remains of it in HTTP/2</li><li>I ran the version experiment and could predict its output before running it</li><li>I can say when upgrading the HTTP version is unlikely to help</li></ul>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-counter-and-a-form">Start with a counter and a form</a></li><li><a href="#requests-and-responses">Requests and responses</a></li><li><a href="#methods-what-you-are-asking-for">Methods: what you are asking for</a></li><li><a href="#status-codes-how-it-went">Status codes: how it went</a></li><li><a href="#header-fields-facts-about-the-message">Header fields: facts about the message</a></li><li><a href="#statelessness">Statelessness</a></li><li><a href="#connections-the-cost-under-each-request">Connections: the cost under each request</a></li><li><a href="#https-the-same-http-inside-tls">HTTPS: the same HTTP, inside TLS</a></li><li><a href="#http-1-1-and-its-queue">HTTP/1.1, and its queue</a></li><li><a href="#http-2-many-streams-on-one-connection">HTTP/2: many streams on one connection</a></li><li><a href="#http-3-streams-the-transport-understands">HTTP/3: streams the transport understands</a></li><li><a href="#watch-a-request-happen">Watch a request happen</a></li><li><a href="#worked-example-where-does-a-page-s-time-go">Worked example: where does a page's time go?</a></li><li><a href="#build-it">Build it</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>

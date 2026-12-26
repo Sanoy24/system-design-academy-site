@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab: Build a Cache with Eviction · System Design Academy</title>
+<meta name="description" content="Write a cache in Python: a linked list, capacity, TTL, LRU, LFU, statistics and a lock, then compare the policies on traffic.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lab: Build a Cache with Eviction">
+<meta property="og:description" content="Write a cache in Python: a linked list, capacity, TTL, LRU, LFU, statistics and a lock, then compare the policies on traffic.">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Build a Cache with Eviction","learningResourceType":"Lab","description":"Write a cache in Python: a linked list, capacity, TTL, LRU, LFU, statistics and a lock, then compare the policies on traffic.","url":"https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<link rel="stylesheet" href="../../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="lab/cache-eviction"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../eviction/">4.2 Expiration and Eviction</a></p><h1>Build a Cache with Eviction</h1></header>
+<div class="prose"><h2 id="objective">Objective</h2>
+<p>Build an in-process cache in Python. It will hold a limited number of entries, let them expire, choose what to throw away with three different policies, count what happens, and work when many threads use it. At the end you run the policies against three kinds of traffic and see that no policy wins every time.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><a href="../../caching-basics/">Why caching works</a>: hit, miss, hit ratio and working set.</li>
+<li><a href="../../eviction/">Expiration and eviction</a>: TTL, lazy expiry, LRU, LFU and FIFO. Read up to where it sends you here.</li>
+<li>You should be able to read and write Python classes and dictionaries. A <strong>thread</strong> is one line of execution inside a program. Several threads run at the same time and share the same variables. A <strong>lock</strong> lets only one thread at a time through a piece of code.</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>A product page reads the same popular products again and again. You want to keep them in memory. But memory is limited, prices change, and several request threads run at once.</p>
+<p>You are given a <code>Cache</code> class that keeps everything it is given, for ever. That is a memory leak with a friendly name. Your job is to turn it into a cache.</p>
+<h2 id="what-you-need">What you need</h2>
+<p>Python 3.10 or newer and nothing else. No packages, no Docker, no network. On macOS and Linux, type <code>python3</code> if <code>python</code> is not found.</p>
+<h2 id="the-files">The files</h2>
+<p>Press <strong>Download the lab</strong> at the top of the page and unpack the ZIP file. Open a terminal in the <code>cache-eviction</code> folder it contains.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../../labs/cache-eviction/cache.py">cache.py</a></td>
+<td>Your starting point, with <code>TODO</code> comments. You edit only this file</td>
+</tr>
+<tr>
+<td><a href="../../labs/cache-eviction/traces.py">traces.py</a></td>
+<td>Makes three kinds of traffic</td>
+</tr>
+<tr>
+<td><a href="../../labs/cache-eviction/compare.py">compare.py</a></td>
+<td>Prints the hit ratio of each policy on each kind</td>
+</tr>
+<tr>
+<td><a href="../../labs/cache-eviction/test_cache.py">test_cache.py</a></td>
+<td>The tests, one group for each step</td>
+</tr>
+<tr>
+<td><a href="../../labs/cache-eviction/solution/cache.py">solution/cache.py</a></td>
+<td>One possible answer. Open it after you have tried</td>
+</tr>
+</tbody></table></div>
+<h2 id="the-initial-version">The initial version</h2>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python cache.py</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>entries: 4
+stored: a b c d
+hit ratio: 0.00</code></pre></figure>
+<p>The demo asks for room for 3 entries and stores 4. All 4 are there. Nothing was counted.</p>
+<h2 id="how-the-code-is-arranged">How the code is arranged</h2>
+<ul>
+<li>A <code>Node</code> is one entry: key, value, expiry time and use count. It also has <code>prev</code> and <code>next</code>, so that it can be a link in a list without any extra object.</li>
+<li><code>Cache.data</code> is a dictionary from key to node. It finds an entry in one step, however many there are.</li>
+<li>A <strong>policy</strong> object (<code>FIFO</code>, <code>LRU</code> or <code>LFU</code>) keeps the order in which nodes should be thrown away. The cache tells it when a node is <code>added</code>, <code>used</code> or <code>removed</code>, and asks it for a <code>victim</code> when room is needed.</li>
+<li><code>clock</code> is a function that returns the time in seconds. The tests pass in a fake one, so they can move time forward without waiting.</li>
+</ul>
+<p>The aim is that <code>get</code>, <code>set</code> and <code>delete</code> take about the same time with 20 entries or 20 million. This is written <strong>O(1)</strong>. The dictionary gives you that for finding. The policy must give it too: any loop over all entries breaks it.</p>
+<h2 id="guided-steps">Guided steps</h2>
+<p>Run all your tests with <code>python test_cache.py</code>. On the untouched starter all 33 fail. Run one group at a time while you work. To see the same tests pass against the answer, add <code>--solution</code>.</p>
+<h3 id="step-1-a-doubly-linked-list">Step 1: a doubly linked list</h3>
+<p>You need a list where you can remove any item from the middle at once. A Python list cannot do that: removing an item means searching for it, then moving everything after it.</p>
+<p>In a <strong>doubly linked list</strong> each node points at the one before and the one after. To remove a node, you make its two neighbours point at each other. No search and no moving.</p>
+<p>The list here is a ring closed by one empty node, <code>self.end</code>. The newest node sits just after it, and the oldest just before it. The empty node means you never have to ask &quot;is this the first one?&quot; or &quot;is it the last one?&quot;.</p>
+<p>Write <code>push_front</code>, <code>remove</code> and <code>back</code>.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step1LinkedList</code></pre></figure>
+<p><strong>Expected behaviour:</strong> after pushing a, b, c, the list reads c, b, a from the front, and <code>back()</code> is a.</p>
+<h3 id="step-2-a-limit-first-in-first-out">Step 2: a limit, first in first out</h3>
+<p>Refuse a capacity below 1. In <code>FIFO</code>, keep the nodes in your list, and return the oldest as the victim. In <code>Cache.set</code>, when the key is new and the cache is full, remove the victim <strong>before</strong> adding the new node. <code>_remove</code> takes a node out of both the dictionary and the policy.</p>
+<p>Writing over an existing key needs no new room.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step2Capacity</code></pre></figure>
+<p><strong>Expected behaviour:</strong> <code>python cache.py</code> now shows 3 entries: b, c and d.</p>
+<h3 id="step-3-time-to-live">Step 3: time to live</h3>
+<p><code>set(key, value, ttl=10)</code> means the entry is good for 10 seconds from now. Store <code>self.clock() + ttl</code> in <code>node.expires_at</code>. An entry is expired when the clock has <strong>reached</strong> that time.</p>
+<p>Use <strong>lazy expiry</strong>: nothing watches the clock. When <code>get</code> finds an expired node, it removes it and treats the request as a miss. <code>delete</code> must also say <code>False</code> for an expired entry.</p>
+<p>Decide carefully what <code>set</code> does to an existing key. Here, the new call wins completely: a new <code>ttl</code> starts a new life, and no <code>ttl</code> means it never expires. Reading an entry does not give it more time. A <code>ttl</code> of 0 or less is a <code>ValueError</code>.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step3TTL</code></pre></figure>
+<p><strong>Expected behaviour:</strong> an entry that nobody asks for stays in memory after it expires. <code>len</code> still counts it.</p>
+<h3 id="step-4-least-recently-used">Step 4: least recently used</h3>
+<p><code>LRU</code> is <code>FIFO</code> with one difference: when a node is used, it moves to the front. Write <code>LRU.used</code>. A read and an overwrite are both uses.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step4LRU</code></pre></figure>
+<p>One test counts the lines of your code that run, and the comparisons between keys and between entries, with 20 entries and with 2000. If the work grows with the size, it fails. It does not measure time.</p>
+<p><strong>Expected behaviour:</strong> <code>python cache.py</code> shows a, c and d, because reading <code>a</code> saved it.</p>
+<h3 id="step-5-least-frequently-used">Step 5: least frequently used</h3>
+<p><code>LFU</code> throws away the entry with the fewest uses. When several are equal, it throws away the one used longest ago.</p>
+<p>Searching every entry for the smallest count would be too slow. Instead keep <strong>one linked list for each use count</strong>: a list of entries used once, a list of entries used twice, and so on, in the dictionary <code>self.lists</code>. Keep in <code>self.lowest</code> the smallest count that has a list.</p>
+<ul>
+<li><code>added</code>: the node has 1 use. So the lowest is now 1.</li>
+<li><code>used</code>: move the node from its list to the next one up. If its old list is now empty, delete it, and if that was the lowest, the lowest goes up by one.</li>
+<li><code>removed</code>: take the node out of its list, and delete the list if it is empty.</li>
+<li><code>victim</code>: the oldest node in the lowest list.</li>
+</ul>
+<p>After <code>removed</code>, <code>lowest</code> may point at a list that no longer exists. Think about why <code>victim</code> never sees that, then check your reasoning with the solution&#39;s comment.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step5LFU</code></pre></figure>
+<p><strong>Expected behaviour:</strong> with room for 2, after using <code>a</code> and <code>b</code> twice each, adding <code>c</code> removes <code>a</code>, not <code>c</code>.</p>
+<h3 id="step-6-statistics">Step 6: statistics</h3>
+<p>Count <code>hits</code>, <code>misses</code>, <code>evictions</code> (removed to make room) and <code>expirations</code> (removed because the time was up). <code>hit_ratio</code> is hits divided by all gets, or 0 before the first get.</p>
+<p>A stored value of <code>None</code> is a hit. So do not decide &quot;miss&quot; by looking at the value.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step6Statistics</code></pre></figure>
+<p><strong>Expected behaviour:</strong> <code>python cache.py</code> ends with <code>hit ratio: 0.50</code>.</p>
+<h3 id="step-7-thread-safety">Step 7: thread safety</h3>
+<p><code>get</code> changes the cache: it reorders lists, counts, and removes expired entries. Two threads doing that at once can leave a list with broken links. So <code>get</code>, <code>set</code> and <code>delete</code> must each hold <code>self.lock</code> for their whole body.</p>
+<p><code>self.lock</code> is a plain <code>threading.Lock</code>. A thread that already holds it and asks again waits for ever. So do not call <code>get</code>, <code>set</code> or <code>delete</code> from inside one of them. <code>_remove</code> takes no lock, which is why it is safe to call.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step7ThreadSafety</code></pre></figure>
+<p>The test stops one thread in the middle of an operation and checks that other threads have to wait. It catches a missing lock. It cannot prove your code is safe: you still have to read it.</p>
+<p><strong>Expected behaviour:</strong> three tests pass, and nothing hangs.</p>
+<h3 id="step-8-compare-the-policies">Step 8: compare the policies</h3>
+<p>Write <code>replay(cache, trace)</code>. A <strong>trace</strong> is a list of keys in the order they were asked for. For each one, <code>get</code> it. On a miss, <code>set</code> it, as if you had just loaded it from the database. Return the share that were hits.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_cache.py Step8Traces
+python compare.py</code></pre></figure>
+<p><strong>Expected behaviour:</strong> this table, the same on every run. Each cache holds 100 entries.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>trace         fifo     lru     lfu
+skewed       52.0%   57.6%   65.9%
+scan         57.9%   60.4%   66.1%
+shifting     60.7%   66.2%   17.8%</code></pre></figure>
+<p>Read it row by row.</p>
+<ul>
+<li><strong>skewed:</strong> a few keys are very popular and stay popular. Counting uses (LFU) finds them best.</li>
+<li><strong>scan:</strong> a job now and then reads 300 keys once each. LRU and FIFO let those push out popular keys. LFU keeps the popular ones, because a key read once has the lowest count.</li>
+<li><strong>shifting:</strong> what is popular changes six times. Plain LFU collapses: the old favourites have high counts that never fall, so the new favourites are the first to be thrown out.</li>
+</ul>
+<p>These are made-up traces. They show how each policy behaves, not what your service would get. To choose a policy, replay a record of your own traffic.</p>
+<h2 id="test-cases">Test cases</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>It checks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step1LinkedList</td>
+<td>Order, removal from middle and ends, empty list</td>
+</tr>
+<tr>
+<td>Step2Capacity</td>
+<td>Limit kept, FIFO order, overwrite, delete frees room</td>
+</tr>
+<tr>
+<td>Step3TTL</td>
+<td>Exact expiry time, lazy removal, overwrite rules</td>
+</tr>
+<tr>
+<td>Step4LRU</td>
+<td>Reads and writes save entries, work stays flat</td>
+</tr>
+<tr>
+<td>Step5LFU</td>
+<td>Counts, ties, the new entry survives, work stays flat</td>
+</tr>
+<tr>
+<td>Step6Statistics</td>
+<td>All four counters, stored <code>None</code></td>
+</tr>
+<tr>
+<td>Step7ThreadSafety</td>
+<td>Other threads wait while one is inside</td>
+</tr>
+<tr>
+<td>Step8Traces</td>
+<td><code>replay</code>, and how the policies rank</td>
+</tr>
+</tbody></table></div>
+<h2 id="failure-scenarios">Failure scenarios</h2>
+<p>Try each one. Say what you expect before you run it.</p>
+<ol>
+<li><strong>Dead entries push out live ones.</strong> Save this as <code>dead.py</code> beside your finished <code>cache.py</code>:</li>
+</ol>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from cache import Cache
+
+now = [0]
+cache = Cache(3, &quot;lru&quot;, clock=lambda: now[0])
+cache.set(&quot;live&quot;, 1)
+cache.set(&quot;short1&quot;, 1, ttl=5)
+cache.set(&quot;short2&quot;, 1, ttl=5)
+now[0] = 100
+cache.set(&quot;new&quot;, 1)
+print(sorted(cache.data))</code></pre></figure>
+<p>It prints <code>[&#39;new&#39;, &#39;short1&#39;, &#39;short2&#39;]</code>. The only good old entry was thrown away, and two expired ones stayed. Lazy expiry alone does this. Real caches also look for expired entries in the background: see <a href="../../eviction/">eviction</a>.</p>
+<ol start="2">
+<li><strong>No lock.</strong> Remove the <code>with self.lock</code> lines and run your own program with 8 threads calling <code>get</code> and <code>set</code> in a loop. It may run correctly many times. Then it may raise <code>KeyError</code> or leave more entries than the capacity. Not seeing a failure proves nothing.</li>
+<li><strong>The wrong size.</strong> Change 100 in <code>compare.py</code> to 10, then to 1000. When does the choice of policy stop mattering?</li>
+<li><strong>A miss under load.</strong> Ten threads ask for the same missing key. Each gets a miss, so each would query the database. Your cache has no way to say &quot;someone is already loading it&quot;. This is a <strong>stampede</strong>, taught in <a href="../../distributed-caching/">distributed caching</a>.</li>
+</ol>
+<h2 id="independent-challenges">Independent challenges</h2>
+<p>No steps and no solution. Write a test for each before you write the code.</p>
+<ol>
+<li><strong>Active expiry.</strong> Add <code>purge(limit)</code> that removes up to <code>limit</code> expired entries without scanning them all. A heap ordered by expiry time (<code>heapq</code>) helps. What happens to heap items whose key was overwritten?</li>
+<li><strong>Expired first.</strong> When room is needed, remove an expired entry before a live one. Run <code>dead.py</code> again.</li>
+<li><strong>LFU that forgets.</strong> Halve every count after each N requests. What happens to the <code>shifting</code> row, and to <code>skewed</code>?</li>
+<li><strong>Admission.</strong> When the cache is full, store a new key only if it has been asked for before recently. How do you remember that without keeping the values?</li>
+<li><strong>One loader.</strong> Add <code>get_or_load(key, load)</code> so that threads which miss on the same key at once call <code>load</code> only once. Loads of other keys must not wait, and a failed load must not block the key for ever.</li>
+<li><strong>Size in bytes.</strong> Limit the total size of the values, not their number. One large value may now push out many.</li>
+</ol>
+<h2 id="what-you-learned">What you learned</h2>
+<ul>
+<li>A fast cache needs two structures: a dictionary to find, and linked lists to order.</li>
+<li>LRU and FIFO differ by one small method.</li>
+<li>LFU can also work in constant time, with one list for each count.</li>
+<li>Lazy expiry is simple, and it lets dead entries take up room.</li>
+<li>A read is a write inside a cache, so reads need the lock too.</li>
+<li>The best policy depends on the traffic. Measure with traffic like yours.</li>
+</ul>
+<p>This cache is a teaching tool. It limits entries, not bytes, it has one lock for everything, and it lives in one process. For real Python programs, <code>functools.lru_cache</code> covers the simple cases, and a shared cache such as <a href="../../redis/">Redis</a> covers many processes.</p>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#the-initial-version">The initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios">Failure scenarios</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
