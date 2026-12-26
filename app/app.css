@@ -60,6 +60,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .topbar { display: none; }
 .sidebar { position: fixed; inset: 0 auto 0 0; width: var(--side); display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); font-size: .9375rem; }
 .side-head { padding: 1.25rem 1rem .75rem; display: grid; gap: 1rem; }
+.side-top { display: flex; align-items: center; justify-content: space-between; }
+.side-top .icon-btn, .side-show { width: 2.5rem; height: 2.5rem; color: var(--muted); }
+.side-top .icon-btn:hover, .side-show:hover { color: var(--strong); }
+.side-show { display: none; position: fixed; z-index: 10; top: .75rem; left: .25rem; }
 .side-head .brand { padding-left: .5rem; font-size: 1.0625rem; }
 .search-open { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; padding: 0 .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); text-align: left; }
 .search-open:hover { border-color: var(--edge); }
@@ -350,9 +354,16 @@ main { margin-left: var(--side); padding: 4rem 3rem 6rem; min-height: 100vh; }
 [data-compact] .sidebar { z-index: 30; top: var(--top); width: min(22rem, 88vw); visibility: hidden; transform: translateX(-100%); transition: transform .18s, visibility .18s; }
 [data-compact] .sidebar.open { visibility: visible; transform: none; }
 [data-compact] .side-head { padding-top: .75rem; }
-[data-compact] .side-head .brand, [data-compact] .side-head kbd { display: none; }
+[data-compact] .side-top, [data-compact] .side-head kbd { display: none; }
 [data-compact] .sidebar li a, [data-compact] .sidebar summary { padding-top: .6rem; padding-bottom: .6rem; }
 [data-compact] main { margin-left: 0; }
+
+/* sidebar hidden by the reader, on a wide screen only: the reading column takes some of the space */
+[data-side=hidden]:not([data-compact]) { --measure: 52rem; }
+[data-side=hidden]:not([data-compact]) .sidebar { display: none; }
+[data-side=hidden]:not([data-compact]) .side-show { display: inline-grid; }
+[data-side=hidden]:not([data-compact]) main { margin-left: 0; }
+[data-side=hidden]:not([data-compact]) .prose { font-size: 1.25rem; }
 .menu-word { display: none; }
 @media (max-width: 999px) { main { padding: 2.5rem 2rem 5rem; } }
 

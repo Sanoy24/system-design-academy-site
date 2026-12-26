@@ -16,7 +16,7 @@
 <link rel="preload" href="vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app/app.css">
-<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {}</script>
 <script type="module" src="app/main.js"></script>
 </head>
 <body>
@@ -26,6 +26,7 @@
   <a class="brand" href="#/">System Design Academy</a>
   <button type="button" class="icon-btn" data-search aria-label="Search chapters"></button>
 </header>
+<button type="button" class="icon-btn side-show" id="side-show" aria-label="Show chapters" title="Show chapters"></button>
 <nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">

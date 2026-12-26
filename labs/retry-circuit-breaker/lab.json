@@ -1,0 +1,7 @@
+{
+  "title": "Build Retries and a Circuit Breaker",
+  "summary": "Write a small client library in Python around a flaky dependency: timeouts, backoff with jitter, a retry budget, a circuit breaker and a fallback. Count what reaches the server.",
+  "minutes": 150,
+  "chapter": "containing-failure",
+  "files": ["README.md", "dependency.py", "shop.py", "client.py", "test_client.py", "solution/client.py"]
+}

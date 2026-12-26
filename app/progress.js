@@ -28,6 +28,7 @@ export function clean(raw) {
   return {
     current: typeof s.current === 'string' ? s.current : null,
     theme: s.theme === 'light' ? 'light' : 'dark',
+    side: s.side === 'hidden' ? 'hidden' : 'shown',
     chapters,
     designs: isObj(s.designs) ? s.designs : {},
   };
@@ -121,6 +122,6 @@ export function importText(text) {
   const next = clean(raw);
   update(s => Object.assign(s, next));
 }
-export const reset = () => update(s => Object.assign(s, clean({ theme: s.theme })));
+export const reset = () => update(s => Object.assign(s, clean({ theme: s.theme, side: s.side })));
 
 globalThis.addEventListener?.('storage', e => { if (e.key === KEY || e.key === null) { getState(); emit(); } });

@@ -4,7 +4,7 @@ import { getState, statusOf } from './progress.js';
 
 const words = { done: 'finished', locked: 'locked', unwritten: 'not written yet', open: '' };
 
-export function buildSidebar(nav, { openSearch, setTheme }) {
+export function buildSidebar(nav, { openSearch, setTheme, hide }) {
   const links = new Map();
   let partNo = 0;
   const groups = parts.map(p => {
@@ -26,7 +26,9 @@ export function buildSidebar(nav, { openSearch, setTheme }) {
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
   nav.append(
     h('div', { class: 'side-head' },
-      h('a', { class: 'brand', href: '#/' }, 'System Design Academy'),
+      h('div', { class: 'side-top' },
+        h('a', { class: 'brand', href: '#/' }, 'System Design Academy'),
+        h('button', { type: 'button', class: 'icon-btn', id: 'side-hide', 'aria-label': 'Hide chapters', title: 'Hide chapters', onclick: hide }, icon('panel'))),
       h('button', { type: 'button', class: 'search-open', onclick: openSearch }, icon('search'), h('span', {}, 'Search'), h('kbd', {}, 'Ctrl K'))),
     scroller,
     h('div', { class: 'side-foot' }, home, themeBtn));

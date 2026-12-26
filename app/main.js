@@ -43,8 +43,25 @@ function toggleMenu(open) {
   if (open) sidebar.reveal();
 }
 
+// ---- hiding the sidebar on a wide screen ----
+function applySide(value) {
+  const root = document.documentElement;
+  if ((root.dataset.side ?? 'shown') === value) return;
+  // The text wraps differently afterwards, so keep the block being read at the same height on the screen.
+  const block = [...main.querySelectorAll('.prose > *, .dash > *')].find(el => el.getBoundingClientRect().bottom > 80);
+  const before = block?.getBoundingClientRect().top;
+  root.dataset.side = value;
+  if (block && scrollY > 0) scrollBy({ top: block.getBoundingClientRect().top - before, behavior: 'instant' });
+}
+function setSide(value) {
+  update(s => { s.side = value; });
+  $(value === 'hidden' ? 'side-show' : 'side-hide').focus({ preventScroll: true });
+}
+
 const openSearch = buildSearch($('search'));
-const sidebar = buildSidebar(side, { openSearch, setTheme });
+const sidebar = buildSidebar(side, { openSearch, setTheme, hide: () => setSide('hidden') });
+$('side-show').append(icon('panel'));
+$('side-show').addEventListener('click', () => { setSide('shown'); sidebar.reveal(); });
 document.querySelector('.topbar [data-search]').append(icon('search'));
 document.querySelector('.topbar [data-search]').addEventListener('click', openSearch);
 menu.addEventListener('click', () => toggleMenu(!side.classList.contains('open')));
@@ -89,7 +106,7 @@ async function route() {
   if (moveFocus && ctx.alive() && !at) main.querySelector('h1')?.focus({ preventScroll: true });
 }
 
-onChange(s => { applyTheme(s.theme); sidebar.refresh(); view.refresh(); });
+onChange(s => { applyTheme(s.theme); applySide(s.side); sidebar.refresh(); view.refresh(); });
 applyTheme(getState().theme);
 addEventListener('hashchange', route);
 // Clicking a link to the address already open fires no hashchange, but should still scroll there.
