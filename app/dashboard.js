@@ -46,11 +46,18 @@ function report(info) {
     !quizzes.length && h('p', { class: 'aside' }, 'After your first chapter quiz, this also shows your scores, weak topics and what to revise.'));
 }
 
+function designs(state) {
+  const n = Object.keys(state.designs).length;
+  return h('section', { 'aria-labelledby': 'designs-title' }, h('h2', { id: 'designs-title' }, 'Design workspace'),
+    h('p', { class: 'aside' }, n ? `You have ${plural(n, 'design')} in this browser.` : 'Take a real problem from its requirements to a diagram, then see which questions your design leaves open.'),
+    h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/design' }, n ? 'Open your designs' : 'Start a design')));
+}
+
 function dataTools() {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
     const f = file.files[0];
     file.value = '';
-    if (!f || !confirm('Replace the progress in this browser with the file?')) return;
+    if (!f || !confirm('Replace the progress and designs in this browser with the file?')) return;
     try { importText(await f.text()); toast('Progress imported.'); } catch (e) { toast(e.message); }
   } });
   const save = () => {
@@ -59,11 +66,11 @@ function dataTools() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return h('section', { class: 'data', 'aria-labelledby': 'data-title' }, h('h2', { id: 'data-title' }, 'Your data'),
-    h('p', {}, 'Progress is saved in this browser only. Export it to keep a copy or move to another device.'),
+    h('p', {}, 'Progress and designs are saved in this browser only. Export them to keep a copy or move to another device.'),
     h('p', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: save }, 'Export progress'),
       h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'Import progress'), file,
-      h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (confirm('Erase all progress in this browser? This cannot be undone.')) { reset(); toast('Progress erased.'); } } }, 'Erase progress')));
+      h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (confirm('Erase all progress and designs in this browser? This cannot be undone.')) { reset(); toast('Progress erased.'); } } }, 'Erase progress')));
 }
 
 export function renderDashboard(ctx) {
@@ -79,7 +86,7 @@ export function renderDashboard(ctx) {
     const s = getState(), i = insights(s, chapters);
     if (hasStarted(s, i) !== started) { view.destroy(); renderDashboard(ctx); scrollTo(0, 0); return; } // imported or erased
     warn.replaceChildren(...(persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it before you leave.')]));
-    if (started) { top.replaceChildren(lead(s, i)); mid.replaceChildren(report(i)); }
+    if (started) { top.replaceChildren(lead(s, i)); mid.replaceChildren(report(i), designs(s)); }
     map.refresh();
   };
   fill();

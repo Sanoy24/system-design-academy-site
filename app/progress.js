@@ -1,4 +1,6 @@
 // The only module that touches localStorage. Pure functions take a state, so Node can test them.
+import { cleanDesigns } from './design.js';
+
 const KEY = 'sda.v1';
 const DAY = 86400000;
 const REVISE_AFTER = [3, 14, 45]; // days since the chapter was finished or last quizzed
@@ -30,7 +32,7 @@ export function clean(raw) {
     theme: s.theme === 'light' ? 'light' : 'dark',
     side: s.side === 'hidden' ? 'hidden' : 'shown',
     chapters,
-    designs: isObj(s.designs) ? s.designs : {},
+    designs: cleanDesigns(s.designs),
   };
 }
 

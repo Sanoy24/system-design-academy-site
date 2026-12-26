@@ -1,5 +1,5 @@
 // Shell: hash router, theme, mobile menu, search dialog.
-// Routes: #/ (dashboard), #/slug, #/slug/heading-id, #/lab/id, #/lab/id/heading-id
+// Routes: #/ (dashboard), #/slug, #/slug/heading-id, #/lab/id, #/lab/id/heading-id, #/design, #/design/id/step
 import { bySlug, chapters } from '../curriculum/curriculum.js';
 import { h, icon, toast } from './dom.js';
 import { getState, update, onChange } from './progress.js';
@@ -84,10 +84,11 @@ async function route() {
   let words = [];
   try { words = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/'); } catch {}
   const lab = words[0] === 'lab' ? words[1] ?? '' : null;
-  const [slug = '', at = ''] = lab === null ? words : [`lab/${lab}`, words[2]];
+  const design = words[0] === 'design' ? words[1] ?? '' : null;
+  const [slug = '', at = ''] = lab !== null ? [`lab/${lab}`, words[2]] : design !== null ? [`design/${design}`, words[2]] : words;
   // a lab belongs to the chapter that lists it, and opens when that chapter is written
   const c = lab === null ? slug && Object.hasOwn(bySlug, slug) && bySlug[slug] : chapters.find(x => x.lab === lab && x.done);
-  if (slug && !c) { toast(`That ${lab === null ? 'chapter' : 'lab'} does not exist.`); location.replace('#/'); return; }
+  if (slug && !c && design === null) { toast(`That ${lab === null ? 'chapter' : 'lab'} does not exist.`); location.replace('#/'); return; }
   if (side.classList.contains('open')) toggleMenu(false);
 
   if (slug === view.slug) { view.goTo(at); return; }
@@ -96,13 +97,14 @@ async function route() {
   view = { slug, destroy() {}, refresh() {}, goTo() {} };
   const mine = view;
   document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : 'System Design Academy';
-  sidebar.setCurrent(c ? c.slug : '');
+  sidebar.setCurrent(c ? c.slug : '', design !== null);
   scrollTo(0, 0);
   // render functions fill `mine` and check alive() after each await, so a slow page cannot replace a newer one
   const ctx = { main, view: mine, alive: () => view === mine, at, setLanding };
   const moveFocus = !first;
   first = false;
-  await (lab !== null ? import('./lab.js').then(m => m.renderLab(c, ctx)) : c ? renderChapter(c, ctx) : renderDashboard(ctx));
+  await (design !== null ? import('./workspace.js').then(m => (design ? m.renderDesign(design, ctx) : m.renderDesigns(ctx)))
+    : lab !== null ? import('./lab.js').then(m => m.renderLab(c, ctx)) : c ? renderChapter(c, ctx) : renderDashboard(ctx));
   if (moveFocus && ctx.alive() && !at) main.querySelector('h1')?.focus({ preventScroll: true });
 }
 

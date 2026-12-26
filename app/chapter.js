@@ -112,6 +112,7 @@ function enhance(body, c, marked) {
   const viz = new Map([...body.querySelectorAll('*')].filter(e => e.localName.startsWith('viz-')).map(e => [e.localName, e]));
   viz.forEach(loadViz);
   for (const el of [...body.querySelectorAll('*')].filter(e => e.localName.startsWith('lab-'))) import('./lab.js').then(m => m.labCard(el));
+  for (const el of [...body.querySelectorAll('*')].filter(e => e.localName.startsWith('design-'))) import('./workspace.js').then(m => m.briefCard(el));
 }
 
 function finishBar(c) {

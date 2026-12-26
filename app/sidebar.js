@@ -23,6 +23,7 @@ export function buildSidebar(nav, { openSearch, setTheme, hide }) {
 
   const themeBtn = h('button', { type: 'button', class: 'side-btn', onclick: () => setTheme(getState().theme === 'light' ? 'dark' : 'light') });
   const home = h('a', { class: 'side-btn', href: '#/' }, 'Dashboard');
+  const designs = h('a', { class: 'side-btn', href: '#/design' }, 'Designs');
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
   nav.append(
     h('div', { class: 'side-head' },
@@ -31,7 +32,7 @@ export function buildSidebar(nav, { openSearch, setTheme, hide }) {
         h('button', { type: 'button', class: 'icon-btn', id: 'side-hide', 'aria-label': 'Hide chapters', title: 'Hide chapters', onclick: hide }, icon('panel'))),
       h('button', { type: 'button', class: 'search-open', onclick: openSearch }, icon('search'), h('span', {}, 'Search'), h('kbd', {}, 'Ctrl K'))),
     scroller,
-    h('div', { class: 'side-foot' }, home, themeBtn));
+    h('div', { class: 'side-foot' }, home, designs, themeBtn));
 
   function refresh() {
     const state = getState();
@@ -56,9 +57,10 @@ export function buildSidebar(nav, { openSearch, setTheme, hide }) {
     const box = scroller.getBoundingClientRect(), r = a.getBoundingClientRect();
     if (r.top < box.top + 40 || r.bottom > box.bottom - 40) scroller.scrollTop += r.top - box.top - box.height / 3;
   }
-  function setCurrent(slug) {
+  function setCurrent(slug, inDesigns = false) {
     links.get(current)?.a.removeAttribute('aria-current');
-    home.toggleAttribute('aria-current', !slug);
+    home.toggleAttribute('aria-current', !slug && !inDesigns);
+    designs.toggleAttribute('aria-current', inDesigns);
     current = slug;
     const open = slug || getState().current || chapters[0].slug;
     const part = bySlug[open]?.part ?? 1;

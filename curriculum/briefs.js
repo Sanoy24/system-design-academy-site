@@ -1,0 +1,36 @@
+// Problems for the design workspace. Numbers are invented for practice. chapter: the design chapter that works through it.
+const brief = (id, title, ask, facts, think, chapter) => ({ id, title, ask, facts, think, chapter });
+
+export const briefs = [
+  brief('url-shortener', 'URL shortener',
+    'People paste a long address and get a short one. Anyone who opens the short address is sent to the long one.',
+    ['50 million new links a month', '100 visits for each new link', 'Links work for five years', 'Owners want to see how often a link was opened'],
+    ['How do you make a short code that no other link has?', 'Which answer may a browser or a CDN remember, and what does that do to the count of visits?', 'Must a visit wait until it is counted?'],
+    'design-url-shortener'),
+  brief('notifications', 'Notification service',
+    'Other teams ask your service to tell a user something: by push message, email or SMS. Outside companies do the last step of the delivery.',
+    ['20 million notifications a day', 'A campaign may ask for 5 million in ten minutes', 'A login code is useless after a minute', 'Users can turn off each kind of message'],
+    ['How do you stop a campaign from delaying login codes?', 'The email company answers slowly for an hour. What happens to everything else?', 'What can make a user get the same message twice, and how far can you prevent it?'],
+    'design-notifications'),
+  brief('image-hosting', 'Image hosting',
+    'Users upload photos and share them by link. Each photo is shown in several sizes, all over the world.',
+    ['2 million uploads a day, 3 MB on average', '200 views for each upload', 'Four sizes of each photo', 'A deleted photo must disappear within an hour'],
+    ['Do the bytes of an upload have to pass through your servers?', 'When are the smaller sizes made, and what does a visitor see before they exist?', 'Which copies of a deleted photo are out of your hands?'],
+    'design-image-hosting'),
+  brief('chat', 'Chat',
+    'People write to each other and in groups of up to 200. Messages arrive at once if the other person is online, and wait for them if not.',
+    ['10 million people a day, 40 messages each', '1.5 million connected at the same moment', 'Several devices for each person', 'History is kept for as long as the account exists'],
+    ['Two people are connected to different servers. How does a message get across?', 'What does "in order" mean in a group, and who decides it?', 'A server with 50,000 connections restarts. What happens in the next ten seconds?'],
+    'design-messaging'),
+  brief('ticket-sale', 'Ticket sale',
+    'Seats for a concert go on sale at ten in the morning. A buyer picks a seat, has a few minutes to pay, and gets the ticket.',
+    ['60,000 seats', '900,000 people waiting at ten', 'Five minutes to pay', 'No seat may ever be sold twice'],
+    ['What holds a seat while its buyer pays, and what frees it if they never do?', 'The payment succeeds, but its answer is lost. What does the buyer see, and what does your data say?', 'Which people should wait outside, and how do you keep that fair?'],
+    'design-ecommerce'),
+  brief('ride-sharing', 'Ride sharing',
+    'A rider asks for a car. The system offers the trip to drivers nearby, one of them accepts, and both follow each other on a map.',
+    ['300,000 drivers online at the peak', 'Each sends a position every four seconds', '1,200 trip requests a second at the peak', 'A driver should be found within ten seconds'],
+    ['Which positions must be stored for good, and which only until the next one arrives?', 'How do you find drivers near a point without looking at all of them?', 'What stops two riders from getting the same driver?'],
+    'design-ride-sharing'),
+];
+export const briefById = Object.fromEntries(briefs.map(b => [b.id, b]));
