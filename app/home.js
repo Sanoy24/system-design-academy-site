@@ -1,4 +1,4 @@
-// The first-visit opening: a live system behind the headline, then its story told while scrolling.
+// The top of the home page: a live system behind the headline, then its story told while scrolling.
 import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, href } from './dom.js';
 import { createView } from './system-view.js';
@@ -41,16 +41,22 @@ function hud(view) {
 const stage = () => h('canvas', { role: 'img', 'aria-label': 'A running system: visitors send requests through a load balancer to four servers, a cache and two databases.' });
 
 /** Title, call to action, and the scrolling story. */
-export function buildTour({ written }) {
+export function buildTour({ written, resume }) {
   const canvas = stage();
   let view;
   const panel = hud(() => view);
   const first = chapters[0];
+  const start = h('a', { class: 'btn primary' });
+  const setResume = r => {
+    start.textContent = r.started && r.chapter ? `Continue with chapter ${r.chapter.number}` : written ? 'Start chapter 1.1' : 'See chapter 1.1';
+    start.setAttribute('href', r.started && r.chapter ? r.link : href(first.slug));
+  };
+  setResume(resume);
   const words = 'Learn to design systems that keep working'.split(' ');
   const hero = h('header', { class: 'step hero', 'data-scene': 'full' }, h('div', { class: 'step-text' },
     h('h1', { tabindex: '-1' }, words.flatMap((w, i) => [h('span', { class: 'word' }, h('span', { style: `--i:${i}` }, w)), ' '])),
     h('p', {}, 'This is a live simulation of one. Break a server and watch the others carry on.'),
-    h('p', { class: 'actions' }, h('a', { class: 'btn primary', href: href(first.slug) }, written ? 'Start chapter 1.1' : 'See chapter 1.1'),
+    h('p', { class: 'actions' }, start,
       h('button', { type: 'button', class: 'btn', onclick: () => sections[1].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }) }, 'Watch it grow from one server')),
     written < chapters.length && h('p', { class: 'aside' }, written ? `${written} of ${chapters.length} chapters are written so far.` : 'The course is still being written.')));
   const sections = [hero, ...STEPS.map(s => {
@@ -81,15 +87,7 @@ export function buildTour({ written }) {
     }
   }, { rootMargin: '-50% 0px -50% 0px' });
   sections.forEach(s => watch.observe(s));
-  return { root, destroy() { watch.disconnect(); view.destroy(); } };
-}
-
-/** For a returning learner: the same live system beside "Continue". */
-export function buildBanner(lead) {
-  const canvas = stage();
-  const root = h('div', { class: 'banner' }, canvas, lead);
-  const view = createView(canvas, { scene: 'full', region: (s, w, h) => (w >= 760 ? { x: w * 0.46, y: h * 0.06, w: w * 0.52, h: h * 0.88 } : { x: w * 0.03, y: h * 0.5, w: w * 0.94, h: h * 0.48 }) });
-  return { root, destroy: view.destroy };
+  return { root, setResume, destroy() { watch.disconnect(); view.destroy(); } };
 }
 
 export const promise = `${chapters.length} chapters in ${parts.length} parts, each building on the ones before it. Choose any chapter to light up the path to it.`;
