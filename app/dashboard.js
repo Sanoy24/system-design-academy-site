@@ -1,10 +1,8 @@
 import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, href, plural, toast } from './dom.js';
 import { getState, insights, statusOf, exportText, importText, reset, persistent } from './progress.js';
-import { buildMap } from './map.js';
-import { buildTour, promise } from './home.js';
+import { buildTour } from './home.js';
 
-const SHOWCASE = 'design-ride-sharing'; // the home page shows how much a real design builds on
 const percent = (a, b) => Math.round((a / b) * 100);
 const link = (c, at) => h('a', { href: href(c.slug, at) }, c.title);
 
@@ -84,26 +82,21 @@ export function renderHome({ main, view }) {
   const read = () => { const s = getState(), i = insights(s, chapters); return { i, r: resumeOf(s, i) }; };
   const { i, r } = read();
   const tour = buildTour({ written: i.written.length, resume: r });
-  const map = buildMap(SHOWCASE, promise);
-  const warn = h('div');
-  view.refresh = () => { warn.replaceChildren(...blocked()); tour.setResume(read().r); map.refresh(); };
-  view.destroy = () => { map.destroy(); tour.destroy(); };
-  main.replaceChildren(tour.root, h('div', { class: 'dash' }, warn, map.root));
+  const warn = h('div', { class: 'dash' });
+  view.refresh = () => { warn.replaceChildren(...blocked()); tour.setResume(read().r); };
+  view.destroy = tour.destroy;
+  main.replaceChildren(tour.root, warn);
   view.refresh();
 }
 
 export function renderProgress({ main, view }) {
-  const info = insights(getState(), chapters);
-  const map = buildMap((info.next ?? info.finished.at(-1) ?? chapters[0]).slug);
   const warn = h('div'), top = h('div'), mid = h('div');
   view.refresh = () => {
     const s = getState(), i = insights(s, chapters);
     warn.replaceChildren(...blocked());
     top.replaceChildren(lead(s, i));
     mid.replaceChildren(report(i), designs(s));
-    map.refresh();
   };
-  view.destroy = map.destroy;
   view.refresh();
-  main.replaceChildren(h('div', { class: 'dash' }, warn, top, mid, map.root, dataTools()));
+  main.replaceChildren(h('div', { class: 'dash' }, warn, top, mid, dataTools()));
 }

@@ -21,14 +21,14 @@ const SLOW = 0.07; // what is left of that pace in slow motion
  * scrolled() says how far the story is scrolled, in screens. onRide(ride, shift) is called when the story has moved;
  * shift(place) is how far the world has moved since the camera stood at that place, in pixels.
  */
-export function createView(canvas, { region, scrolled, onStats, onRide }) {
+export function createView(canvas, { region, scrolled, onRide }) {
   const ctx = canvas.getContext('2d');
   const sys = new System(), rideAt = createRide(sys.nodes);
   sys.tick(9); // traffic is already flowing when the page opens
   const level = {}; // how far each block has risen, 0 to 1
   const heat = {}, fall = {};
   let shown = 0, ride = rideAt(0);
-  let W = 0, H = 0, cam = null, colors, sprites, light, hover = null, frame = 0, last = 0, paused = reduced.matches, visible = true, told = 0;
+  let W = 0, H = 0, cam = null, colors, sprites, light, hover = null, frame = 0, last = 0, paused = reduced.matches, visible = true;
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
 
   function readTheme() {
@@ -332,20 +332,18 @@ export function createView(canvas, { region, scrolled, onStats, onRide }) {
     last = now;
     advance(dt);
     draw(now / 1000);
-    if (now - told > 200) { told = now; onStats?.({ ...sys.stats, waiting: sys.waiting(), down: sys.servers().filter(s => s.down).length }); }
     run();
   }
   function run() {
     if (!frame && (!paused || (!reduced.matches && shown !== scrolled())) && visible && W && !document.hidden && canvas.isConnected) frame = requestAnimationFrame(loop);
   }
-  /** One still picture, for reduced motion and while paused. */
+  /** One still picture, for reduced motion. */
   function still(seconds) {
     if (!W) return;
     for (let i = 0; i < seconds * 30; i++) advance(1 / 30);
     follow(1);
     cam = shoot();
     draw(1);
-    onStats?.({ ...sys.stats, waiting: sys.waiting(), down: 0 });
   }
 
   function resize() {
@@ -394,10 +392,6 @@ export function createView(canvas, { region, scrolled, onStats, onRide }) {
   document.fonts.ready.then(() => { if (paused && cam) draw(1); });
 
   return {
-    breakOne() { const up = sys.servers().filter(s => !s.down); return up.length > 1 && sys.kill(up[Math.floor(Math.random() * up.length)].id); },
-    surge: () => sys.surge(),
-    get paused() { return paused; },
-    set paused(v) { paused = v; if (!v) wake(); },
     destroy() {
       cancelAnimationFrame(frame); paused = true;
       size.disconnect(); seen.disconnect();

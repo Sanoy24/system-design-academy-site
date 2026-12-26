@@ -1,5 +1,5 @@
 // The top of the home page: a live system behind the headline. Scrolling dives into it and follows one request.
-import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
+import { chapters, bySlug } from '../curriculum/curriculum.js';
 import { h, href } from './dom.js';
 import { createView } from './system-view.js';
 import { LENGTH, TOTAL_MS, stopAt } from './ride.js';
@@ -14,36 +14,10 @@ const STORY = [
   { id: 'copy', title: 'A copy stays behind', text: 'The next person who wants this page gets it from the cache, and the database has one job less.', slug: 'caching-patterns' },
   { id: 'home', title: 'The page opens', slug: 'latency-throughput' },
 ];
-const n = x => x.toLocaleString('en');
-
-/** Live counters, and buttons that disturb the system. */
-function hud(view) {
-  const cell = label => { const v = h('dd', {}, '0'); return { v, el: h('div', {}, h('dt', {}, label), v) }; };
-  const ok = cell('Answered'), wait = cell('Waiting in line'), lost = cell('Lost');
-  const say = h('span', { class: 'vh', role: 'status' });
-  const act = (label, fn, text) => h('button', { type: 'button', class: 'btn', onclick: () => { fn(); say.textContent = text; } }, label);
-  const disturb = [act('Break a server', () => view().breakOne(), 'One server is down. The others take its requests.'), act('Send a crowd', () => view().surge(), 'More visitors are arriving.')];
-  const pause = h('button', { type: 'button', class: 'btn quiet', onclick: () => { view().paused = !view().paused; sync(); } });
-  const sync = () => {
-    pause.textContent = view().paused ? 'Play' : 'Pause';
-    for (const b of disturb) b.disabled = view().paused;
-  };
-  return {
-    el: h('div', { class: 'hud' }, h('dl', { 'aria-label': 'The simulated system' }, ok.el, wait.el, lost.el), h('div', { class: 'hud-actions' }, disturb, pause), say),
-    sync,
-    show(s) {
-      ok.v.textContent = n(s.answered); wait.v.textContent = n(s.waiting); lost.v.textContent = n(s.lost);
-      lost.el.classList.toggle('bad', s.lost > 0);
-      wait.el.classList.toggle('busy', s.waiting > 10);
-    },
-  };
-}
 
 export function buildTour({ written, resume }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches; // then the story is a plain list below the picture
   const canvas = h('canvas', { role: 'img', 'aria-label': 'A running system: visitors send requests through a load balancer to four servers, a cache and two databases.' });
-  let view;
-  const panel = hud(() => view);
   const first = chapters[0], starts = [];
   const start = () => { const a = h('a', { class: 'btn primary' }); starts.push(a); return a; };
   const setResume = r => {
@@ -55,7 +29,7 @@ export function buildTour({ written, resume }) {
   const words = 'Learn to design systems that keep working'.split(' ');
   const text = h('div', { class: 'hero-text' },
     h('h1', { tabindex: '-1' }, words.flatMap((w, i) => [h('span', { class: 'word' }, h('span', { style: `--i:${i}` }, w)), ' '])),
-    h('p', {}, 'This is a live simulation of one. Break a server and watch the others carry on.'),
+    h('p', {}, still ? 'This is a simulation of one, with a cache and four servers sharing the work.' : 'This is a live simulation of one. Click a server to break it, and watch the others carry on.'),
     h('p', { class: 'actions' }, start(), !still && h('button', { type: 'button', class: 'btn', onclick: () => goTo('tap') }, 'Follow one request')),
     written < chapters.length && h('p', { class: 'aside' }, written ? `${written} of ${chapters.length} chapters are written so far.` : 'The course is still being written.'));
   const took = h('span');
@@ -68,12 +42,12 @@ export function buildTour({ written, resume }) {
   });
   const end = h('div', { class: 'ride-end' },
     h('h2', {}, 'Now do that all day'),
-    h('p', {}, 'New requests never stop coming, and parts fail while they do. Go on, break one. By the end of this course you will be able to design systems that keep working anyway.'),
-    h('p', { class: 'actions' }, start()));
+    h('p', {}, 'New requests never stop coming, and parts fail while they do. ' + (still ? '' : 'Go on, click a server to break it. ') + 'By the end of this course you will be able to design systems that keep working anyway.'),
+    h('p', { class: 'actions' }, start(), h('a', { class: 'btn', href: '#/map' }, 'See the whole course')));
   const ms = h('b', {}, '0');
   const clock = h('div', { class: 'ride-clock' }, h('p', {}, ms, ' ms'), h('p', { class: 'aside' }, 'on the request’s clock (example times)'),
     h('button', { type: 'button', class: 'btn quiet', onclick: () => goTo('end') }, 'Skip the story'));
-  const stage = h('div', { class: 'stage' }, canvas, text, h('ol', { class: 'beats', 'aria-label': 'The journey of one request' }, beats.map(b => b.el)), end, clock, panel.el);
+  const stage = h('div', { class: 'stage' }, canvas, text, h('ol', { class: 'beats', 'aria-label': 'The journey of one request' }, beats.map(b => b.el)), end, clock);
   const root = h('header', { class: still ? 'ride still' : 'ride', style: still ? null : `--screens:${LENGTH + 1}` }, stage);
   setResume(resume);
 
@@ -102,7 +76,6 @@ export function buildTour({ written, resume }) {
       place(b.el, a, ...(a ? shift(r.lookAt(b.id)) : [0, 0]));
     }
     place(clock, Math.max(0, r.slow * 2 - 1), 0, 0);
-    place(panel.el, Math.max(0, 1 - r.slow * 4), 0, 0);
     ms.textContent = Math.round(r.ms);
     clock.classList.toggle('answered', r.back.length > 0);
     if (r.near('home') && !took.textContent) {
@@ -111,8 +84,8 @@ export function buildTour({ written, resume }) {
     }
     if (gone) took.textContent = '';
   }
-  view = createView(canvas, {
-    onStats: panel.show, onRide,
+  const view = createView(canvas, {
+    onRide,
     scrolled() {
       if (still || !range()) return 0;
       bar ||= under();
@@ -120,13 +93,10 @@ export function buildTour({ written, resume }) {
     },
     // Beside the text on wide screens, below it on narrow ones.
     region(w, h) {
-      if (w >= 900) return { x: w * 0.45, y: h * 0.1, w: w * 0.52, h: h * 0.72 };
+      if (w >= 900) return { x: w * 0.45, y: h * 0.1, w: w * 0.52, h: h * 0.8 };
       const y = text.offsetTop + text.offsetHeight + 8;
-      return { x: w * 0.04, y, w: w * 0.92, h: Math.max(150, h - y - 125) };
+      return { x: w * 0.04, y, w: w * 0.92, h: Math.max(150, h - y - 24) };
     },
   });
-  panel.sync();
   return { root, setResume, destroy: view.destroy };
 }
-
-export const promise = `${chapters.length} chapters in ${parts.length} parts, each building on the ones before it. Choose any chapter to light up the path to it.`;

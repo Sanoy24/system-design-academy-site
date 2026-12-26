@@ -38,15 +38,12 @@ export class System {
     this.moving = [];
     this.lostAt = []; // where requests were lost, for drawing
     this.left = 0;
-    this.spike = 0;
     this.next = 0;
     this.stats = { sent: 0, answered: 0, lost: 0 };
   }
 
   active() { return Object.values(this.nodes).reduce((n, x) => n + x.queue.length + x.busy.length, this.moving.length); }
-  waiting() { return Object.values(this.nodes).reduce((n, x) => n + x.queue.length, 0); }
   servers() { return Object.values(this.nodes).filter(n => n.kind === 's'); }
-  surge() { this.spike = 4; }
 
   kill(id) {
     const n = this.nodes[id];
@@ -104,10 +101,9 @@ export class System {
   step(dt) {
     const nodes = Object.values(this.nodes);
     for (const n of nodes) if (n.down) n.down = Math.max(0, n.down - dt);
-    this.spike = Math.max(0, this.spike - dt);
     this.next -= dt;
     while (this.next <= 0) {
-      this.next += -Math.log(1 - this.random()) / (RATE * (this.spike ? 2.4 : 1));
+      this.next += -Math.log(1 - this.random()) / RATE;
       this.stats.sent++;
       this.send({ trail: ['client'], back: false }, this.nodes.client, 'lb');
     }
