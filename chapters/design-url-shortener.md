@@ -17,6 +17,7 @@ By the end of this chapter you should be able to:
 - Write down the tables, cache entries and background jobs, not only the boxes.
 - Count thousands of visits a second without making a visitor wait.
 - Compare ways to make **unique IDs** on many machines: counters, blocks, Snowflake and UUIDs.
+- Work out what the design costs, find the line that dominates, and say how it is run from day to day.
 - Defend the design against the usual questions, and say what would make you change it.
 
 You need [estimation](#/estimation), [REST APIs](#/rest-apis), [CDNs and multi-layer caching](#/cdn-multilayer) and [database scaling](#/database-scaling). When an older idea returns, this chapter says in a sentence what it is. The links are there if you want all of it again.
@@ -313,6 +314,8 @@ The arithmetic behind the table:
 
 People often ask "how likely is one collision?" and find that it is nearly certain. This is the **birthday problem**: among only 23 people, two probably share a birthday, because every pair counts. It is the wrong question here. Collisions will happen every day, and what matters is that each is **noticed** and costs little.
 
+`codes.py` uses Python's `random` with a fixed seed, so that you get the same numbers. **The service must not.** Whoever sees enough output of such a generator can calculate what comes next. Use the `secrets` module, which Python provides [for exactly this difference](https://docs.python.org/3/library/secrets.html).
+
 **Our choice: random, seven characters.** Six would work too, but one draw in 19 would be a retry, and one guess in 19 would open somebody's link. The last column is about guessing, and it depends only on how full the space is. A counter that is scrambled with a secret key also hides the order and never collides, yet a guess succeeds just as often.
 
 So be honest in the product: **a short link is public**. One guess in 1,174 finds a live link, and a script at 100 guesses a second would find one every 12 seconds. Rate limits slow it, but do not turn a seven-character code into a password. For private documents use a long random value, 22 base62 characters are more than 128 bits, and still check who is asking.
@@ -498,7 +501,7 @@ Two parts are left.
 
 A **CDN**, a network of servers close to visitors, goes in front of everything. It ends the encrypted connection near the visitor and absorbs attacks. For the few links that are very busy, it also keeps the answer for 45 seconds.
 
-A **worker** does what nobody waits for: it removes the targets of expired links, adds old daily counts to totals, reads the CDN's logs, and checks old targets for fraud.
+A **worker** does what nobody waits for: it removes the targets of expired links, adds old daily counts to totals, repairs the cache, reads the CDN's logs, and checks old targets for fraud.
 
 ## The finished design
 
@@ -533,7 +536,7 @@ In number 3, visits work **until the last copy is gone**, so only the third stop
 
 Read the third column again: only two rows say "the truth". Everything else can be lost and built again, which is why losing it is never a disaster.
 
-That is 14 machines and two rented services. Each links database needs about 1.2 TB of disk after five years. `size.sql` gave 231 bytes for a link. The two extra indexes that we add below bring it to 285 when measured in the same way, so 855 GB, and we keep 30% free.
+That is 14 machines and two rented services. Each links database needs about 1.2 TB of disk after five years. `size.sql` gave 231 bytes for a link. The two larger indexes that we add below bring it to 285 when measured in the same way, so 855 GB, and we keep 30% free. (`size.sql` is a first sketch with a `disabled` flag. The final table stores the time of disabling, which takes no space while it is empty, and measured 9 bytes less. We keep the larger number.)
 
 ### Where the parts stand
 
@@ -643,7 +646,7 @@ sequenceDiagram
   participant P as Primary
   participant C as Redis
   participant O as Other servers
-  A->>P: disabled = true
+  A->>P: disabled_at = now()
   P-->>A: committed
   A->>C: SET "disabled"
   Note over A: answer 204
@@ -666,6 +669,10 @@ After an hour the entry expires, and by then the replica has long caught up. If 
 **Unknown codes** are stored as "not found" for 30 seconds, also with `NX`, so that a mistyped address in a popular post does not reach the database each time. Creating a link writes its entry without `NX`, so it replaces such a "not found", and a new link works at once even if the replicas lag.
 
 Add it up: a disabled link works for at most 10 more seconds, from app server memory, **if** the write to Redis succeeded. If it failed, the server tries again, and tells the owner "disabled, may take up to an hour" instead of claiming success. That sentence in the interface is part of the design.
+
+**Two moments remain in which nobody tries again.** The server may die after the commit and before the write to Redis. Or Redis itself fails over: it copies to its standby [with a small delay](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/), so the standby that takes over may never have received the "disabled". In both, Redis says "on", everything looks healthy, and a fraudulent link works for up to an hour. So the worker [writes all recent disables again](#/design-url-shortener/the-jobs-of-the-worker) every 30 seconds. That adds up to 40 seconds in the worst of these cases, inside our minute. For a busy link the CDN's copy could add 45 more, so the worker repeats the purge there as well. **When two stores must agree, trust the one that holds the truth, and repair the other from it, again and again.**
+
+**Many misses at once.** When the entry of a popular link expires, hundreds of requests can miss in the same instant and all ask the database. This is a [cache stampede](#/caching-patterns). Let each app server have only one lookup in progress for a code, while its other requests for that code wait for the answer. Then the database sees at most six.
 
 Here is the race again, as a drawing. It is the reason for `NX`:
 
@@ -714,6 +721,7 @@ Start from the questions the system must answer, each with its frequency:
 | Visits of a code, per day | When an owner looks | Primary key of `visits` |
 | My links, newest first | When an owner looks | Index `links_by_owner` |
 | Which links have expired? | Once a night | Index `links_to_clean` |
+| What was disabled in the last hour? | Every 30 seconds | Index `links_disabled` |
 
 Every question has an index that answers it, and there is no index without a question. That is the whole method.
 
@@ -726,13 +734,16 @@ CREATE TABLE links (
   target     text,                -- NULL once the link has expired
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL DEFAULT now() + interval '5 years',
-  disabled   boolean NOT NULL DEFAULT false
+  disabled_at timestamptz         -- NULL while the link works
 );
 -- "My links, newest first"
 CREATE INDEX links_by_owner ON links (owner_id, created_at DESC);
 -- "What has expired and still has a target?"
 CREATE INDEX links_to_clean ON links (expires_at)
   WHERE target IS NOT NULL;
+-- "What was disabled just now?"
+CREATE INDEX links_disabled ON links (disabled_at)
+  WHERE disabled_at IS NOT NULL;
 
 CREATE TABLE create_requests (
   owner_id   bigint NOT NULL,
@@ -747,11 +758,11 @@ CREATE TABLE create_requests (
 A few rows of `links`, with the targets shortened:
 
 ```text
- code    | owner_id | target               | expires_at | disabled
----------+----------+----------------------+------------+---------
- aZ3kP9x |     1042 | https://tickets.e... | 2031-12-26 | f
- Qm81TbR |     1042 | https://shop.exam... | 2031-12-20 | t
- 7yWcE2k |      311 |                      | 2025-01-09 | f
+ code    | owner_id | target               | expires_at | disabled_at
+---------+----------+----------------------+------------+------------
+ aZ3kP9x |     1042 | https://tickets.e... | 2031-12-26 |
+ Qm81TbR |     1042 | https://shop.exam... | 2031-12-20 | 2026-12-27
+ 7yWcE2k |      311 |                      | 2025-01-09 |
 ```
 
 The first works. The second is disabled: its target is kept, because the owner may ask why. The third has expired: its target is gone and **its code remains**.
@@ -760,7 +771,7 @@ The first works. The second is disabled: its target is kept, because the owner m
 
 **Why a partial index?** `links_to_clean` holds only rows that still have a target. A cleaned link leaves it, so the nightly job never looks at the same link twice, and the index does not grow with links that ended years ago.
 
-**Why PostgreSQL?** We need a primary key that judges races, a transaction over two tables, and three ordinary indexes, for 58 writes a second. Any relational database does this. A [key-value store](#/key-value-document) can do the first lookup just as well, and earns its place when one machine is no longer enough. The section on other designs compares them.
+**Why PostgreSQL?** We need a primary key that judges races, a transaction over two tables, and a few ordinary indexes, for 58 writes a second. Any relational database does this. A [key-value store](#/key-value-document) can do the first lookup just as well, and earns its place when one machine is no longer enough. The section on other designs compares them.
 
 ### The visits database
 
@@ -827,6 +838,15 @@ COMMIT;
 Without the transaction, a crash between the two steps would leave a month that is in the total **and** in the table, and the next run would add it again. A test on PostgreSQL 18, with a `ROLLBACK` in place of `COMMIT` as the crash, left the total at 50 and both days in the table. After a complete run the total was 1,550 and the month was gone.
 
 Drop a month only when no batch for it can still arrive. We keep three months, and servers give up on a batch after a day.
+
+**Repeat recent disables**, every 30 seconds. This query names them, and the worker writes "disabled" to Redis again for each:
+
+```sql
+SELECT code FROM links
+WHERE disabled_at > now() - interval '70 minutes';
+```
+
+It looks like needless work. [Keep the caches honest](#/design-url-shortener/keep-the-caches-honest) names the two moments when it saves the promise. Seventy minutes, because an old entry can live for an hour.
 
 **Check old targets again.** Each night, send the links with the most visits to the fraud check. A page that was harmless at creation may not be today.
 
@@ -929,6 +949,106 @@ In the lab you build the complete service in Python: codes and collisions, targe
 
 <lab-url-shortener></lab-url-shortener>
 
+## What it costs
+
+A design without a price is half a design. Most articles stop before this point, and it is where one of our decisions gets into trouble.
+
+`cost.py` uses the list prices of one provider, Amazon in Virginia, read from [its public price files](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html) on 27 December 2026. Prices change, and other providers differ. The method stays.
+
+```python
+HOURS = 730                         # in a month
+
+
+def hourly(price, count=1):
+    return price * HOURS * count
+
+
+def balancer(visits):               # 1,500 bytes for each visit
+    units = max(1, visits * 1500 / 1e9 / HOURS)
+    return hourly(0.0225) + hourly(0.008) * units
+
+
+def show(title, visits, parts):
+    print(f"{title}, {visits / 1e6:,.0f} million visits a month")
+    for name, dollars in parts.items():
+        print(f"  {name:30}{dollars:8,.0f}")
+    total = sum(parts.values())
+    print(f"  {'total, dollars a month':30}{total:8,.0f}")
+    each = total / visits * 1e6
+    print(f"  {'for a million visits':30}{each:8.2f}\n")
+
+
+show("Small start", 100e6, {
+    "2 app servers": hourly(0.0725, 2),
+    "load balancer": balancer(100e6),
+    "small database and standby": hourly(0.129) + 100 * 0.23,
+})
+
+V = 5e9
+show("Our brief", V, {
+    "6 app servers, 1 worker": hourly(0.0725, 7),
+    "load balancer": balancer(V),
+    "links: 3 databases, 1.2 TB":
+        hourly(0.478, 3) + 3 * 1200 * 0.115,
+    "visits: database and standby": hourly(0.478) + 200 * 0.23,
+    "Redis and standby, 6 GB": hourly(0.158, 2),
+    "CDN: 2.5 TB sent": V * 500 / 1e9 * 0.085,
+    "CDN: $1 for a million requests": V / 1e6 * 1.00,
+})
+
+print(f"34 more app servers, all month: {hourly(0.0725, 34):,.0f}")
+own = hourly(0.2142, 3) + 3 * 1200 * 0.08
+print(f"the 3 links databases on plain servers: {own:,.0f}")
+```
+
+```text
+Small start, 100 million visits a month
+  2 app servers                      106
+  load balancer                       22
+  small database and standby         117
+  total, dollars a month             245
+  for a million visits              2.45
+
+Our brief, 5,000 million visits a month
+  6 app servers, 1 worker            370
+  load balancer                       76
+  links: 3 databases, 1.2 TB       1,461
+  visits: database and standby       395
+  Redis and standby, 6 GB            231
+  CDN: 2.5 TB sent                   213
+  CDN: $1 for a million requests   5,000
+  total, dollars a month           7,746
+  for a million visits              1.55
+
+34 more app servers, all month: 1,799
+the 3 links databases on plain servers: 757
+```
+
+Not included: people, support, logs, extra backups, traffic between zones, and tax. A promise to use the machines for a year or more lowers the price of most of them.
+
+Now read it as a designer:
+
+- **One line is two thirds of the bill.** The CDN takes a dollar for each million requests, and we have 5,000 million. Our requests are tiny, so we pay for their number, not their size. Our [estimate](#/design-url-shortener/estimate-the-size) found 2.9 MB/s going out, which is close to nothing. The bytes were right, and the wrong thing to count.
+- **Machines are cheap here.** 40 app servers that run all month could take the singer's 40,000 visits a second without any CDN. The 34 extra ones cost $1,799, about a third of what the CDN asks for requests.
+- **Running the databases yourself saves about $700 a month**: 757 in place of 1,461. For that you do the failover, the backups and the upgrades, and somebody is woken at night. A day of an engineer's time costs about as much. At this size, rent.
+- **A million visits cost about $1.55**, and one new link, with its hundred visits, about 0.015 cents. That tells you what a free account may do, and what a paid one must bring in.
+
+**So was the CDN a mistake?** No, but buying it at that price would be. It also ends connections near the visitor and stands in front of attacks, which servers in one place cannot do. So keep the part, and shop for it: some offers have a fixed price, such as Amazon's own plans with [a monthly price with no overage charges](https://aws.amazon.com/cloudfront/pricing/), and large customers negotiate. Ask for a price for 5,000 million small requests, not for terabytes. If nobody offers one, use the other design: more app servers, and protection from attacks bought separately.
+
+### How much of it do you need?
+
+The six stages are an order of building, not a shopping list:
+
+| Size | Build | Leave out |
+|---|---|---|
+| **Start**, up to about 100 million visits a month | Stage 2 with two app servers, and one managed database with a standby. About $245 | Redis, replicas for reading, CDN copies, a separate visits database. Counts still go in batches |
+| **Growing**, towards a few thousand million | Stages 3 to 6, each when its graph asks: disk reads, lookup time, write load, one busy link | Shards, queues, several regions, separate services |
+| **Large**, 20 times our brief | What the next section describes: shards or a key-value store, a second region | A queue, unless owners want details of each visit |
+
+100 million a month are 116 visits a second at the peak. One small database answers them, and any cache would be one more thing to keep honest.
+
+What must be right from the first day is small: random codes, the primary key, 302 with `no-store`, the target check, and your own domain. Those are printed on posters. Everything else can be added later without a visitor noticing.
+
 ## Find the limits, then scale
 
 A design is finished for a size. Say which part breaks first as traffic grows, and what you would do then. Do not build it now.
@@ -948,11 +1068,11 @@ A design is finished for a size. Say which part breaks first as traffic grows, a
 | CDN | Nothing works | Point DNS at the load balancer. Practise it: records with a short TTL, and servers that can stand direct traffic for a while |
 | Load balancer | Only busy links work | A managed service in all zones, which hides the loss of one machine |
 | One app server | A few failed requests | The balancer removes it. Up to 5 s of its counts are lost |
-| Redis | Redirects a little slower | Replicas take all lookups, as tested. Short timeouts, so nobody waits for a dead cache |
+| Redis | Redirects a little slower | Replicas take all lookups, as tested. Short timeouts, so nobody waits for a dead cache. The worker repairs what a failover forgot |
 | Links primary | No creating or disabling for a minute or so | Redirects use replicas and caches. A replica is promoted |
 | Both replicas | No creating or disabling | Nobody confirms writes. Lookups go to the primary |
 | Visits database | Counts stop growing | Batches wait in memory, up to the limit |
-| Worker | Nothing for days | Expiry is checked at each visit, so the job only saves space |
+| Worker | Nothing at first | Expiry is checked at each visit. But the repair of Redis stops too, so watch its last run |
 | A zone | Little | Four app servers carry the peak. If the primary was there, see above |
 | Bad release | Possibly everything | [Release step by step](#/safe-delivery), watch the share of 404 |
 
@@ -963,6 +1083,41 @@ Two failures deserve more thought.
 **The primary dies and cannot be reached to disable a fraudulent link.** For a minute the off switch does not work. If that is not acceptable, let the abuse team write "disabled" straight into Redis, and repeat the database write later.
 
 **Everything is healthy and the answer is wrong.** A bug that answers 404 for good links makes no server unhealthy. So measure what visitors see: the share of 302, 404 and 410, and a test link in each region that is opened every minute. A sudden rise of 404 is either a bug or a scanner, and both are worth a look.
+
+## Run it every day
+
+A design meets its availability target on ordinary Tuesdays, when somebody releases a new version or changes a table.
+
+**Release one server at a time.** Start a seventh server with the new version and give it its share of the traffic. Compare its 404 and 5xx with the others for ten minutes, because a version that answers 404 for everything starts perfectly well. Then replace the others one by one. On the signal to stop, a server refuses new requests, finishes the running ones, and **sends its counts**. Without that last step each release loses up to five seconds of visits. [Safe delivery](#/safe-delivery) compares this with blue-green and other methods.
+
+**Change tables in steps.** During a release, old and new versions use the same table. So add first, and remove only when no old version runs. Adding an empty column is instant, even with 3 billion rows. A new index is built with `CREATE INDEX CONCURRENTLY`, which does not block writes. A statement that rewrites all rows would, for hours. This is [expand and contract](#/database-scaling/expand-and-contract).
+
+**Count the connections.** A PostgreSQL server allows [typically 100](https://www.postgresql.org/docs/18/runtime-config-connection.html). If all 5,800 lookups a second reached the replicas and each took 2 ms, about 12 would be in progress at any moment. A pool of 10 connections in each app server gives 60, and 70 during a release. That is plenty. Pools of 50 could ask for 300, and the server would refuse most of them just when it is busiest.
+
+**When the primary dies**, five things must happen, and PostgreSQL [does not do the first by itself](https://www.postgresql.org/docs/18/warm-standby-failover.html):
+
+1. Something notices, and is sure. A managed service does it, or a tool such as Patroni.
+2. The old primary is cut off. If it came back and accepted writes, two machines would own the truth.
+3. The replica that is **further ahead** is promoted. Our quorum commit promises that one of the two has every confirmed link, not that both do. Choosing the wrong one loses links.
+4. The other replica follows the new primary. Until it does, nobody can confirm a write.
+5. App servers open new connections. Pools must throw the dead ones away.
+
+Amazon sells this arrangement ready-made, [one writer and two readers in three zones, with a commit that waits for one of them](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/multi-az-db-clusters-concepts.html). Practise it on a quiet morning, and measure how long creating was away.
+
+**When Redis dies**, its standby takes over. If you run it yourself, that is the work of **Sentinel**: [at least three small processes](https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/) that agree the primary is gone and promote the other. Put one in each zone. **Redis Cluster** is something else: it splits the keys over several primaries, for data or load that one cannot hold. Ours is 4 GB, so we have no use for it.
+
+**A replica is not a backup.** Delete a million links by mistake, and the replicas have deleted them a moment later. So keep a copy of the whole database each night, and all changes since, which together allow [a return to any point in time](#/disaster-recovery/log-archiving-and-point-in-time-recovery). At 200 MB/s, 855 GB take 71 minutes to come back. Restore once a month for real: count the rows, and open a thousand known links. Redis needs no backup.
+
+**Give the service little power.** Its database user may read and insert links and change `disabled_at`. It may not delete a link or change a target:
+
+```sql
+GRANT SELECT, INSERT ON links, create_requests TO shortener;
+GRANT UPDATE (disabled_at) ON links TO shortener;
+```
+
+A stolen password then cannot send three billion links to a fraudster's page. The worker has a user of its own. Passwords live in [a secret store](#/security-basics/secrets), never in the code.
+
+**Virtual machines or containers?** For seven identical programs, whatever your company already runs. A [Kubernetes](#/safe-delivery/orchestration) cluster only for this would be more work than the shortener. Either way, describe servers, networks and databases in files that are reviewed like code, with a tool such as Terraform. This is **infrastructure as code**, and it is how you build the second region without remembering what somebody once clicked.
 
 ## Know that it works
 
@@ -975,6 +1130,10 @@ Servers can all be healthy while visitors see errors. So measure first what visi
 | Share of 404 | About 1% | Over 10%: a bug or a scanner |
 | Creates that succeed | Over 99.9% | Below 95% for 5 minutes |
 | Test link, opened each minute from each region | 302 to the right target | Two failures in a row |
+
+**What does 99.99% allow?** One failed redirect in 10,000, so 500,000 of our 5,000 million a month. This is the [error budget](#/slos-incidents/the-error-budget). At 99.9% it burns ten times too fast and is gone in three days, which is worth waking somebody. Slower damage needs a second alarm: below 99.97% for six hours, seen the next morning. The target is internal (an **SLO**). In a contract with customers (an **SLA**) promise less, such as 99.9%, or each small miss costs money.
+
+**Find one slow visit among millions.** Let the CDN or balancer give each request an ID, pass it on, and write it in each log line. Keep [a trace](#/observability/traces), the time spent in each part, for one request in 1,000 and for all that were slow or failed. Then "a few visits take 2 seconds" becomes "those that miss in Redis while the backup runs".
 
 These explain the first group. Look at them in working hours, before they become a problem:
 
@@ -990,10 +1149,11 @@ These explain the first group. Look at them in working hours, before they become
 A shortener hides where a link goes. That is useful to people who want to hide it, so abuse is a normal state, not an accident.
 
 - **Fraud and malware.** Check targets when a link is created, and again later, because a page can turn bad after a week. Google's Safe Browsing, for example, lets programs [check addresses against its lists of unsafe web resources](https://developers.google.com/safe-browsing/reference). Offer a report button, and show the target before visiting on request.
+- **The checker must not be tricked.** Our service never opens a target, it only sends browsers there. A fraud check or a preview does open it, and somebody will create a link to `http://169.254.169.254/` or to an internal page, to make **your** machine fetch it. This is [server-side request forgery](#/security-basics/server-side-request-forgery). Run the checker in a network of its own that cannot reach anything internal, and check the address it really connects to, after DNS and after each redirect.
 - **Which targets are allowed.** Accept only `http` and `https`. A `javascript:` address has no place here. Refuse control characters, because a line break inside `Location` could [start a new header](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.5). Refuse your own domain, or two links could send a browser in circles.
 - **Keep the domains apart.** Serve short links from one domain and the signed-in website from another, so that no login cookie is ever sent with a visit.
 - **Scanning.** [Limit the 404 answers](#/rate-limiting) for each address, not only the requests, because a scanner misses over 99.9% of the time. It will [move between addresses](#/abuse-ddos), so this slows it and does not stop it.
-- **Creating in bulk.** Limit for each account, with lower limits for new ones.
+- **Creating in bulk.** Programs open accounts by the thousand to create links for spam. Limit for each account, with lower limits for new ones, ask for a confirmed email address, and show a puzzle for humans when many accounts come from one network. Block an account and all its links in one step, because fraud comes in series.
 - **Personal data.** Long addresses can hold names and tokens. Do not write targets to logs, and do not keep visitors' IP addresses for a feature that only needs a sum.
 
 ## Worked example: one link, 40,000 visits a second
@@ -1018,9 +1178,9 @@ Now pay the bill for it:
 
 1. **Counting.** Our servers see 5 of 40,000 visits. The count for these links must come from the CDN's logs, which arrive some minutes later. A link must be counted from one source at a time, or visits count twice.
 2. **Disabling.** The CDN may keep an answer that was up to 10 seconds old already, for 60 more. That is 70 seconds, over our promise of a minute. Use `s-maxage=45`, which gives 55, and [purge](#/cdn-multilayer/purging-and-versioned-urls) as well. At 45 seconds we get about 7 requests a second, still nothing.
-3. **Cost.** The CDN charges for each request. For quiet links the cache does nothing: a link with ten visits a day is never in the CDN's cache when the next one comes.
+3. **Cost.** At list price the CDN charges for each request, [two thirds of our bill](#/design-url-shortener/what-it-costs). For quiet links the cache does nothing: a link with ten visits a day is never in the CDN's cache when the next one comes.
 
-**Decision:** put the CDN in front of all redirects, although quiet links gain no caching from it. We cannot know which link will be busy next, and changing DNS in the middle of a rush is too late. The CDN also helps against [attacks](#/abuse-ddos), so the price per request buys more than one thing. Links get `no-store` until a server sees one pass 100 visits a second, and then `s-maxage=45`. Some CDNs also understand a header of their own, [`CDN-Cache-Control`](https://www.rfc-editor.org/rfc/rfc9213.html), which lets you say `no-store` to browsers and 45 seconds to the CDN without mixing the two. Only a few links ever change, and they are the ones that could hurt the rest.
+**Decision:** put the CDN in front of all redirects, although quiet links gain no caching from it. We cannot know which link will be busy next, and changing DNS in the middle of a rush is too late. The CDN also helps against [attacks](#/abuse-ddos), so the money buys more than one thing, if you find an offer without a price per request. Links get `no-store` until a server sees one pass 100 visits a second, and then `s-maxage=45`. Some CDNs also understand a header of their own, [`CDN-Cache-Control`](https://www.rfc-editor.org/rfc/rfc9213.html), which lets you say `no-store` to browsers and 45 seconds to the CDN without mixing the two. Only a few links ever change, and they are the ones that could hurt the rest.
 
 ## Unique IDs across many machines
 
@@ -1258,7 +1418,7 @@ Every decision in one place, with what would change it.
 | Counts in memory, 5 s | Kafka, or a write for each visit | Little to run, small loss allowed | Visits are billed, or you need detail |
 | Redis | Only the database | Steady latency | The working set fits in database memory |
 | Wait for one replica | Confirm at once | A printed link must not vanish | You need creates to go on without replicas |
-| CDN in front of all | Only for busy links | No warning before a rush | Its price per request is too high |
+| CDN in front of all | More app servers | No warning before a rush, attacks | You only find offers at $1 for a million requests |
 
 And when is none of this needed? If your company wants short links for its own posters, one table in a database you already run, two app servers and no cache will do. Even simpler: a service that sells short links. Remember that you then print someone else's domain on your posters. If you use your own domain with it, you can move later.
 
@@ -1283,6 +1443,8 @@ And when is none of this needed? If your company wants short links for its own p
 **Deleting expired links.** Their codes come back, on posters that still hang.
 
 **Drawing first.** A diagram before the numbers has boxes for problems you do not have. Here the estimate removed the shards and showed that counting needs a design.
+
+**Leaving out the price.** The part that looked free, a CDN for tiny answers, was two thirds of the bill. Multiply every price by your own numbers, per request as well as per gigabyte.
 
 **Stopping at the drawing.** The boxes look finished, but nobody has said what a row looks like, what a cache entry means, or what happens when an answer is lost. That is where designs fail.
 
@@ -1445,6 +1607,7 @@ Now an owner may change where a link goes at any time. Go through the design: re
 - **Unique IDs** trade size, order and coordination. **Snowflake** needs machine numbers and clocks looked after, **UUID version 7** needs almost nothing and is twice as large.
 - **302 with `no-store`** keeps the count and the off switch. Caching at the edge buys enormous capacity and pays with both.
 - Counts are added up in memory and flushed in **closed batches with an ID**, stored in the same transaction. A crash loses seconds, a lost answer loses nothing.
+- **Price the design.** Here the number of requests costs more than all machines together. And a cache that must agree with the database is **repaired from it** regularly.
 - **Grow in stages.** Each part is there because a number showed what broke without it. Only two parts hold the truth, and all others can be rebuilt.
 - Redirects need **any** copy of the data, creating needs the **primary** and one replica. Keep what only owners need off the visitor's path.
 
@@ -1464,5 +1627,7 @@ I can draw the six stages from memory, and say for each new part what broke with
 I can write the tables, indexes and cache entries, and name the question that each index answers.
 I can explain how a disabled link could come back through a cache, and what prevents it.
 I can say what visitors notice when each part or a whole zone fails, and what traffic would make me redesign.
+I can estimate the monthly cost, name the largest line, and say what I would leave out at a tenth of the size.
+I can describe a release, a failover of the primary and a restore, step by step.
 I can say when a key service, a counter, a Bloom filter or a key-value store would be the better choice.
 ```
