@@ -37,8 +37,8 @@ function themeButton(theme) {
 const markPage = page => document.querySelectorAll('[data-page]').forEach(a => (a.dataset.page === page ? a.setAttribute('aria-current', page === 'chapters' ? 'true' : 'page') : a.removeAttribute('aria-current')));
 
 // ---- the chapter list ----
-// On a wide screen the button in the column and "Chapters" in the navbar show or hide it, and the choice is saved.
-// Compact (narrow screens, the home page and the map): "Chapters" opens the list over the page.
+// Two controls do the same: the button at the left of the navbar (from 1000px) and "Chapters". On a wide screen they show or hide the column, and the choice is saved.
+// Compact (narrow screens, the home page and the map): they open the list over the page.
 let full = ''; // 'home' or 'map': pages that use the whole width
 const compact = () => !!full || !wide.matches;
 function setFull(page) {
@@ -47,12 +47,11 @@ function setFull(page) {
   toggleMenu(false);
 }
 function menuButton() {
-  const small = compact(), shown = getState().side === 'shown', text = shown ? 'Hide the chapter list' : 'Show the chapter list';
-  menu.setAttribute('aria-expanded', small ? side.classList.contains('open') : shown);
-  menu.title = small ? '' : text;
-  sideBtn.setAttribute('aria-expanded', shown);
-  sideBtn.title = text;
-  sideBtn.replaceChildren(icon(shown ? 'side-hide' : 'side-show'));
+  const shown = compact() ? side.classList.contains('open') : getState().side === 'shown';
+  for (const b of [sideBtn, menu]) {
+    b.setAttribute('aria-expanded', shown);
+    b.title = shown ? 'Hide the chapter list' : 'Show the chapter list';
+  }
 }
 function toggleMenu(open) {
   document.documentElement.toggleAttribute('data-compact', compact());
@@ -78,9 +77,13 @@ function applySide(value) {
 const openSearch = buildSearch($('search'));
 const sidebar = buildSidebar(side);
 searchBtn.addEventListener('click', openSearch);
-const flipSide = () => update(s => { s.side = s.side === 'hidden' ? 'shown' : 'hidden'; });
-sideBtn.addEventListener('click', flipSide);
-menu.addEventListener('click', () => (compact() ? toggleMenu(!side.classList.contains('open')) : flipSide()));
+sideBtn.append(icon('menu'));
+let opener = menu; // gets the focus back when Escape closes the list
+for (const b of [sideBtn, menu]) b.addEventListener('click', () => {
+  opener = b;
+  if (compact()) toggleMenu(!side.classList.contains('open'));
+  else update(s => { s.side = s.side === 'hidden' ? 'shown' : 'hidden'; });
+});
 scrim.addEventListener('click', () => toggleMenu(false));
 wide.addEventListener('change', () => toggleMenu(false));
 toggleMenu(false);
@@ -96,7 +99,7 @@ $('skip').addEventListener('click', () => main.focus());
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
-  if (e.key === 'Escape' && side.classList.contains('open')) { toggleMenu(false); menu.focus(); }
+  if (e.key === 'Escape' && side.classList.contains('open')) { toggleMenu(false); opener.focus(); }
 });
 
 // ---- router ----
