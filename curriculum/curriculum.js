@@ -109,7 +109,7 @@ part('Advanced Distributed Systems', [
   ch('cross-service-consistency', 'Data Consistency Across Services', ['service-data', 'atomic-commit'], 'Data consistency across services; reconciliation', { done: true }),
   ch('schedulers-workflows', 'Distributed Schedulers and Workflows', ['cross-service-consistency', 'coordination-locks'], 'Distributed schedulers; Workflow orchestration; durable execution', { done: true }),
   ch('search', 'Search Infrastructure and Indexing', ['storage-engines', 'kafka', 'partitioning-sharding'], 'Search infrastructure; Search indexing; inverted index and ranking; geospatial indexes', { done: true }),
-  ch('object-storage', 'Object Storage and Large-Scale Storage', ['quorums', 'consistent-hashing', 'raft-paxos'], 'Large-scale storage systems; Object storage; erasure coding'),
+  ch('object-storage', 'Object Storage and Large-Scale Storage', ['quorums', 'consistent-hashing', 'raft-paxos'], 'Large-scale storage systems; Object storage; erasure coding', { done: true }),
   ch('stream-processing', 'Data Pipelines and Stream Processing', ['kafka', 'time-clocks', 'object-storage'], 'Stream processing; Data pipelines; Real-time processing; windows and watermarks; approximate counting'),
 ]),
 part('Real-World System Design', [
