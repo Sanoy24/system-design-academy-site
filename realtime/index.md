@@ -517,7 +517,7 @@ A shop shows live order status. At peak, 50,000 pages are open. Each order chang
 | SSE | About one network trip | Server to client | Open connections |
 | WebSocket | About one network trip | Both | Connections, and your own protocol |
 
-Also count the operational cost. Polling works with every proxy and every deploy. Persistent connections need heartbeats, draining, resume and a relay. A mobile app in the background cannot keep a socket alive reliably, so phones use the platform's push notification service for that, as in [the notification service project](https://sanoy24.github.io/system-design-academy-site/design-notifications/).
+Also count the operational cost. Polling works with every proxy and every deploy. Persistent connections need heartbeats, draining, resume and a relay. A mobile app in the background cannot keep a socket alive reliably, so phones use the platform's push notification service for that, as in [the notification service project](https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md).
 
 ## In real systems
 

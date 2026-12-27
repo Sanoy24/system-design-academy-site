@@ -2094,7 +2094,7 @@ A bucket with capacity 5 allows up to 10 in some 15 minutes. If the 5 is meant s
 - The limiter must not be the outage: **10 ms, no second try, a breaker, and a fallback** chosen for each limit. Then losing it makes limits rough, and nothing else.
 - A **quota** is about money. It needs a database that counts work done, and never a counter that may disappear.
 
-A limiter answers in a millisecond and forgets within seconds. The next system does the opposite. It accepts a wish now and fulfils it later, with the help of outside companies that are slow, fail, or do the same thing twice, and a login code must not wait behind five million advertisements. That is [the notification service](https://sanoy24.github.io/system-design-academy-site/design-notifications/).
+A limiter answers in a millisecond and forgets within seconds. The next system does the opposite. It accepts a wish now and fulfils it later, with the help of outside companies that are slow, fail, or do the same thing twice, and a login code must not wait behind five million advertisements. That is [the notification service](https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md).
 
 ## Mastery checklist
 

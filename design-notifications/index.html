@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Notification Service · System Design Academy</title>
-<meta name="description" content="Notification service.">
+<title>Design a Notification Service: System Design Interview · System Design Academy</title>
+<meta name="description" content="A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: Notification Service">
-<meta property="og:description" content="Notification service.">
+<meta property="og:title" content="Design a Notification Service: System Design Interview">
+<meta property="og:description" content="A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-notifications/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-notifications/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-notifications/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-notifications/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-notifications/","name":"Design: Notification Service","headline":"Design a Notification Service: System Design Interview","description":"A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Notification service"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Notification Service","item":"https://sanoy24.github.io/system-design-academy-site/design-notifications/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1771 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-notifications"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.4</span> Design: Notification Service</h1><p class="ch-meta"><span>Builds on <a href="../outbox-sagas/">Outbox, Sagas and Distributed Transactions</a>, <a href="../containing-failure/">Circuit Breakers, Bulkheads and Degradation</a>, <a href="../design-rate-limiter/">Design: Rate Limiter Service</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Notification service</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-rate-limiter/" class="prev"><span class="aside">Previous</span><span>11.3 Design: Rate Limiter Service</span></a><a href="../design-file-storage/" class="next"><span class="aside">Next</span><span>11.5 Design: File Storage and Sync</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>On a Friday evening the marketing team of a shop starts a campaign: five million people shall hear about a sale. In the same minute, Sam wants to sign in and asks for a login code. The code goes into the same line as the offers, behind all five million of them. It arrives eight minutes later. Sam has long given up.</p>
+<p>Nothing was broken. Every message was sent, and no server was overloaded. The system did exactly what it was built to do, in the wrong order.</p>
+<p>Now add what the outside world contributes. The email company answers forty times slower than usual, for an hour. The SMS company takes a message, and its answer gets lost, so nobody knows whether the message went out. A phone was sold last week, and its new owner reads the old owner&#39;s news. And somebody who turned offers off yesterday gets one today.</p>
+<p>A notification service has almost no logic of its own. It accepts wishes from other teams, keeps them safely, and hands them to companies that it does not control. All the difficulty is in the waiting, the order, and the cases where nobody knows what happened.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Turn &quot;send the user a message&quot; into requirements, and say how much each kind of message may wait.</li>
+<li>Explain how push messages, email and SMS travel, and what &quot;accepted&quot; does and does not mean.</li>
+<li>Keep a campaign of five million from delaying a login code, and prove it with numbers.</li>
+<li>Find every crash that makes a user get a message twice or never, and say which can be prevented.</li>
+<li>Decide by measurement whether a database can be the queue.</li>
+<li>Contain a slow company, so that its bad hour stays its own problem.</li>
+<li>Respect the person at the other end: choices, unsubscribing, quiet hours, limits, dead addresses.</li>
+<li>Work out what it costs, and which line of the bill changes the design.</li>
+</ul>
+<p>You need <a href="../outbox-sagas/">the outbox and sagas</a>, <a href="../containing-failure/">containing failure</a> and <a href="../design-rate-limiter/">the rate limiter service</a>. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-a-post-room">Start with a post room</h2>
+<p>A large company has a post room. Every department brings letters to one counter. The clerk stamps a receipt, and from then on the letter is the post room&#39;s duty. The department goes back to work.</p>
+<p>Behind the counter are three trays: urgent, normal, and advertising. At the back door wait the couriers of three delivery companies. The post room does not deliver anything itself. It chooses a tray, hands letters to a courier, and writes in a book what was handed over.</p>
+<p>Two rules make it work. The receipt is stamped only when the letter is in the book. And one clerk always stays at the urgent tray, however high the advertising is piled.</p>
+<p>The comparison breaks where it gets interesting. A courier who takes a letter nods, and you see it. A program that calls an outside company sometimes sees nothing at all, and then nobody can say whether the letter left the building.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem before you read on. Decide, write down your reasons, and then compare.</p>
+<p><design-notifications></design-notifications></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;Other teams ask your service to tell a user something: by push message, email or SMS. Outside companies do the last step of the delivery.&quot; The brief adds four facts: 20 million notifications a day, campaigns of 5 million in ten minutes, a login code that is useless after a minute, and users who can turn off each kind of message.</p>
+<p>Some words first. A <strong>notification</strong> is what a team asks for: &quot;tell Sam that the parcel has left&quot;. A <strong>delivery</strong> is one notification on one <strong>channel</strong>: push, email or SMS. One notification can become two deliveries. A <strong>provider</strong> is the outside company that does the last step on a channel.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>May a message be sent twice?</td>
+<td>A login code yes, an offer no</td>
+<td>What to do when nobody knows</td>
+</tr>
+<tr>
+<td>May a message be lost?</td>
+<td>Never after we said &quot;accepted&quot;</td>
+<td>The answer waits for the disk</td>
+</tr>
+<tr>
+<td>Who decides on which channel?</td>
+<td>Our service, from the kind</td>
+<td>Teams send data, not addresses</td>
+</tr>
+<tr>
+<td>Can everything be turned off?</td>
+<td>All but login codes</td>
+<td>A check just before sending</td>
+</tr>
+<tr>
+<td>How exact is &quot;in ten minutes&quot;?</td>
+<td>A goal, not a promise</td>
+<td>Offers may wait when others need the way</td>
+</tr>
+<tr>
+<td>Who writes the text?</td>
+<td>Each team, as a stored template</td>
+<td>Text can change without a release</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>: accept a notification, send it on the right channels, start and stop a campaign, let users choose, show a team what became of its message.</p>
+<p><strong>Non-functional requirements</strong>:</p>
+<ul>
+<li><strong>A login code is with the SMS company within 5 seconds, 99.9% of the time</strong>, also during a campaign.</li>
+<li><strong>What we accepted is not lost</strong>, and if it was not sent, the reason is on record.</li>
+<li><strong>Accepting works 99.95% of the time.</strong> The teams can repeat a request, so this need not be higher.</li>
+<li><strong>A provider that is slow or away harms only its own channel.</strong></li>
+<li><strong>Nobody gets an offer that they turned off</strong> before it left our servers.</li>
+</ul>
+<p>Notice what is missing: a promise that a message arrives. No service like this can make it. The phone may be off for a week.</p>
+<p>Three <strong>kinds</strong> of message stand for all the others. Everything that differs between them is data, a row in a table of rules, and not code:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Channels, lane</th>
+<th>End time</th>
+<th>If nobody knows whether it was sent</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>login_code</code></td>
+<td>SMS, urgent</td>
+<td>60 seconds</td>
+<td>Send again</td>
+</tr>
+<tr>
+<td><code>order_shipped</code></td>
+<td>Push and email, normal</td>
+<td>24 hours</td>
+<td>Send again</td>
+</tr>
+<tr>
+<td><code>offer</code></td>
+<td>Push, or email without a phone, bulk</td>
+<td>24 hours, or earlier if the campaign says so (here 4 hours)</td>
+<td>Do not send again</td>
+</tr>
+</tbody></table></div>
+<p>The <strong>end time</strong> is the moment after which a message is worth nothing. It is the most useful field of the whole design. Without it a repaired system spends its first hour sending things that nobody wants any more, before the things that people wait for.</p>
+<p>Out of scope: writing the texts, choosing whom to send offers to, chat between users, and messages inside an open app, which <a href="../design-notifications/#extend-the-design">Extend the design</a> adds.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>The brief gives totals. The mix is our assumption: 10 million offers a day in two campaigns, 9.7 million order messages, and 300,000 login codes. A campaign reaches 60% of its people by push and the others by email. Save this as <code>capacity.py</code>. The bytes for each row are measured later, on <a href="../design-notifications/#measure-the-tables">the real tables</a>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>DAY = 86_400
+PEAK = 3                           # assumed: peak over average
+CODES, ORDERS, OFFERS = 0.3e6, 9.7e6, 10e6      # a day, assumed mix
+CAMPAIGN, MINUTES = 5e6, 10        # from the brief
+PUSH_SHARE = 0.6                   # of a campaign, the rest is email
+
+average = (CODES + ORDERS + OFFERS) / DAY
+print(f&quot;notifications: {average:,.0f}/s average&quot;)
+asked = (CODES + ORDERS) / DAY * PEAK
+print(f&quot;requests to accept at the peak: {asked:,.0f}/s&quot;)
+wave = CAMPAIGN / (MINUTES * 60)
+print(f&quot;a campaign on top of that: {wave:,.0f}/s\n&quot;)
+
+calls = {                          # calls a second, seconds for each
+    &quot;push&quot;: (ORDERS / DAY * PEAK + wave * PUSH_SHARE, 0.1),
+    &quot;email&quot;: (ORDERS / DAY * PEAK + wave * (1 - PUSH_SHARE), 0.2),
+    &quot;sms&quot;: (CODES / DAY * PEAK, 0.3),
+}
+print(&quot;provider  calls/s  seconds each  in progress&quot;)
+for name, (rate, seconds) in calls.items():
+    print(f&quot;{name:8} {rate:8,.0f} {seconds:13} &quot;
+          f&quot;{rate * seconds:12,.0f}&quot;)
+total = sum(rate for rate, _ in calls.values())
+print(f&quot;all      {total:8,.0f}\n&quot;)
+
+deliveries = CODES + ORDERS * 2 + OFFERS
+DELIVERY, NOTIFICATION, KEY = 614, 232, 224    # bytes, size.sql
+print(f&quot;deliveries: {deliveries / 1e6:.1f} million a day&quot;)
+for name, rows, size, days in (
+        (&quot;deliveries&quot;, deliveries, DELIVERY, 30),
+        (&quot;notifications&quot;, CODES + ORDERS, NOTIFICATION, 30),
+        (&quot;request keys&quot;, CODES + ORDERS, KEY, 2)):
+    print(f&quot;{name:14}{days:3} days {rows * days / 1e6:6,.0f} million &quot;
+          f&quot;rows {rows * days * size / 1e9:6,.0f} GB&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>notifications: 231/s average
+requests to accept at the peak: 347/s
+a campaign on top of that: 8,333/s
+
+provider  calls/s  seconds each  in progress
+push        5,337           0.1          534
+email       3,670           0.2          734
+sms            10           0.3            3
+all         9,017
+
+deliveries: 29.7 million a day
+deliveries     30 days    891 million rows    547 GB
+notifications  30 days    300 million rows     70 GB
+request keys    2 days     20 million rows      4 GB</code></pre></figure>
+<p>&quot;In progress&quot; is the number of calls that are open at the same moment. It is the rate multiplied by the seconds that each call takes, a rule known as <a href="../connections-timeouts/">Little&#39;s law</a>. The seconds are examples. Measure your own providers.</p>
+<p>Read the result as a designer:</p>
+<ul>
+<li><strong>Accepting is easy.</strong> 347 requests a second at the peak.</li>
+<li><strong>The campaign is everything.</strong> It is over 90% of the load at the peak, comes without a slow start, and is the part that matters least. The design must serve it and never favour it.</li>
+<li><strong>Login codes are ten a second.</strong> The most important message is so rare that it costs nothing to keep room for it.</li>
+<li><strong>We wait more than we work.</strong> 1,271 calls are open at once, all waiting for somebody else&#39;s computer. A few small machines can hold that many.</li>
+<li><strong>547 GB for a month of deliveries</strong> fits on one database server. The number of changes is the harder question: each delivery is written, claimed and finished, 9,000 times a second. <a href="../design-notifications/#can-the-database-be-the-queue">We will measure it</a>.</li>
+</ul>
+<h2 id="define-the-api">Define the API</h2>
+<p><strong>Ask for a notification.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/notifications HTTP/1.1
+Host: notify.internal
+Authorization: Bearer ...
+Idempotency-Key: order-A-1042-shipped
+Content-Type: application/json
+
+{&quot;user_id&quot;: 42, &quot;kind&quot;: &quot;order_shipped&quot;,
+ &quot;data&quot;: {&quot;order&quot;: &quot;A-1042&quot;, &quot;carrier&quot;: &quot;Quick Post&quot;}}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 202 Accepted
+Content-Type: application/json
+
+{&quot;id&quot;: &quot;01a2b7d7-a9dd-7d9a-9271-3f8c3ac0fae4&quot;,
+ &quot;status&quot;: &quot;accepted&quot;}</code></pre></figure>
+<p><strong>202 Accepted</strong> means that the request <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3">has been accepted for processing, but the processing has not been completed</a>. That is exactly our situation. The request names a user and a kind. It holds no phone number, no channel and no finished text. If each team chose these, each would also have to know who turned what off.</p>
+<p>The <code>Idempotency-Key</code> is a name that the caller makes up for this piece of work and sends with every try. Here it says which order and which event, so even a program that starts again from the beginning makes the same key.</p>
+<p><strong>See what became of it.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /v1/notifications/01a2b7d7-a9dd-7d9a-9271-3f8c3ac0fae4 HTTP/1.1</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 200 OK
+Content-Type: application/json
+
+{&quot;id&quot;: &quot;01a2b7d7-a9dd-7d9a-9271-3f8c3ac0fae4&quot;,
+ &quot;kind&quot;: &quot;order_shipped&quot;,
+ &quot;deliveries&quot;: [
+   {&quot;channel&quot;: &quot;push&quot;, &quot;state&quot;: &quot;delivered&quot;},
+   {&quot;channel&quot;: &quot;email&quot;, &quot;state&quot;: &quot;failed&quot;,
+    &quot;reason&quot;: &quot;no such mailbox&quot;}]}</code></pre></figure>
+<p><strong>Let a user choose.</strong> The settings page of the app calls this:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>PUT /v1/users/42/preferences HTTP/1.1
+Content-Type: application/json
+
+{&quot;offer&quot;: {&quot;email&quot;: false}}</code></pre></figure>
+<p>The answer is 204. Turning off <code>login_code</code> is refused with 422, because without it the user could not sign in.</p>
+<p><strong>Start a campaign, and stop it.</strong> The list of people is uploaded first, as a file:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/campaigns HTTP/1.1
+Idempotency-Key: spring-sale-2027
+Content-Type: application/json
+
+{&quot;kind&quot;: &quot;offer&quot;, &quot;template&quot;: &quot;spring-sale&quot;, &quot;list&quot;: &quot;list-881&quot;,
+ &quot;end&quot;: &quot;2027-03-12T22:00:00Z&quot;}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/campaigns/77/stop HTTP/1.1</code></pre></figure>
+<p>Both answer 202. The first means &quot;stored, and it will begin&quot;. The second means &quot;no new offers will be made, and those that wait will not be sent&quot;. Offers that are on their way cannot be called back.</p>
+<p><strong>Hear from a provider.</strong> The companies call us when they know more, at an address for each of them: <code>POST /v1/callbacks/sms</code>. We answer 204, also when they say the same thing twice.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th>What the caller should do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>202</td>
+<td>Stored, on disk in two places</td>
+<td>Nothing. Do not wait for the message</td>
+</tr>
+<tr>
+<td>400</td>
+<td>No key, unknown kind, or <code>data</code> lacks what the template needs</td>
+<td>Fix the program</td>
+</tr>
+<tr>
+<td>401, 403</td>
+<td>Unknown team, or a kind that this team may not send</td>
+<td>Ask for the right to send it</td>
+</tr>
+<tr>
+<td>401 on a callback</td>
+<td>The signature is wrong</td>
+<td>Nothing, if it was not the provider</td>
+</tr>
+<tr>
+<td>404</td>
+<td>No such notification, or older than 30 days</td>
+<td>Stop asking</td>
+</tr>
+<tr>
+<td>422</td>
+<td>The key was used with a different body, or a choice that is not allowed</td>
+<td>Fix the program</td>
+</tr>
+<tr>
+<td>429</td>
+<td>This team asks for more than was agreed</td>
+<td>Wait as long as <code>Retry-After</code> says</td>
+</tr>
+<tr>
+<td>503, or no answer</td>
+<td>We could not store it</td>
+<td>Ask again with the <strong>same</strong> key</td>
+</tr>
+</tbody></table></div>
+<p>Two details matter.</p>
+<p><strong>Mistakes are found on arrival.</strong> The service fills in the template once while the request waits. If a name is missing, the team gets a 400 in the same second, and not a broken message in ten thousand mailboxes.</p>
+<p><strong>There is no 200 with &quot;sent&quot;.</strong> A team that needs to know can ask later. If a team wanted to wait for the provider, its own request would hang whenever the provider is slow, and the reason for having this service would be gone.</p>
+<h2 id="how-the-last-step-works">How the last step works</h2>
+<p>You cannot design around the providers without knowing what they promise. All three channels have the same shape: you hand a message to a company, it says &quot;accepted&quot;, and some time later the message reaches a person, or does not.</p>
+<h3 id="push">Push</h3>
+<p>An app in the background cannot keep a connection to your servers. It would empty the battery by noon. So the maker of the system keeps <strong>one</strong> connection for all apps, and you send through it. For Apple&#39;s systems this is the Apple Push Notification service, <strong>APNs</strong>. For Android it is usually Firebase Cloud Messaging, <strong>FCM</strong>, which can also pass messages on to APNs.</p>
+<ol>
+<li>The app asks the push service for a <strong>device token</strong>, a long random name for this app on this phone. (FCM is <a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">moving to installation IDs</a>, which work in the same way.)</li>
+<li>The app sends the token to us, and we store it with the user and the time. It does so at every start, because tokens change.</li>
+<li>To send, we name the token and the text.</li>
+<li>&quot;Accepted&quot; means that the push service has it. The phone may be off, in a tunnel, or in a drawer.</li>
+</ol>
+<p>What happens to a message for a phone that is off? FCM keeps it for <a href="https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-lifespan">a maximum period of four weeks</a> if you do not say otherwise. APNs keeps it for up to 30 days, but it <a href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">stores only one notification for each app</a>, usually the newest. So five messages to a sleeping iPhone can become one. <strong>Push is not storage.</strong> Whatever a user must be able to find later has to be in the app or in an email.</p>
+<p>Three settings follow from this:</p>
+<ul>
+<li><strong>Pass the end time on.</strong> Both services accept one (<code>ttl</code> in FCM, <code>apns-expiration</code> in APNs). Otherwise a phone that is switched on after a week shows last week&#39;s offer.</li>
+<li><strong>Give each message a name for replacing.</strong> APNs calls it <code>apns-collapse-id</code>. A second push with the same name replaces the first on the screen and does not appear below it. With the delivery ID as the name, a duplicate push is hardly visible.</li>
+<li><strong>Bury dead tokens.</strong> When an app is deleted, its token dies. FCM then answers <a href="https://firebase.google.com/docs/cloud-messaging/error-codes"><code>UNREGISTERED</code> with 404</a>, and APNs answers <a href="https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns">410</a>, with the time since when the token is dead. If the app has registered the same token after that time, it is alive again, so compare before you mark it. FCM also lets an Android registration expire <a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">after 270 days without a connection</a>.</li>
+</ul>
+<p>A token belongs to a phone and not to a person. When somebody signs out, delete it. When a token arrives for a new user, remove it from the old one. Otherwise the new owner of a phone reads the old owner&#39;s messages.</p>
+<h3 id="email">Email</h3>
+<p>&quot;Accepted&quot; means that the email company will try. The company of the receiver decides what happens then: inbox, spam folder, or refusal. A refusal comes back, sometimes hours later, as a <strong>bounce</strong>. A <strong>hard bounce</strong> says that the mailbox does not exist, so never write to it again. A <strong>soft bounce</strong>, such as a full mailbox, may pass. And a person can press &quot;this is spam&quot;, which reaches you as a <strong>complaint</strong>.</p>
+<p>The receivers keep a record of you, your <strong>reputation</strong>, and share it among all your mail. Amazon&#39;s email service advises <a href="https://docs.aws.amazon.com/ses/latest/dg/faqs-enforcement.html">a bounce rate below 2%</a> and a complaint rate below 0.1%, and it may stop an account that stays above. Gmail asks bulk senders to <a href="https://support.google.com/a/answer/81126">keep spam rates below 0.10% and to avoid ever reaching 0.30%</a>. One careless campaign can therefore send next week&#39;s receipts to the spam folder. So we send offers from another address and another subdomain than receipts, and we stop a campaign whose complaints rise.</p>
+<p>Gmail and Yahoo also demand proof of who you are, from everybody who sends in bulk: <a href="https://senders.yahooinc.com/best-practices/">SPF and DKIM, and a DMARC policy</a>. These say which servers may send for your domain, and sign each mail.</p>
+<h3 id="sms">SMS</h3>
+<p>A text goes from your provider to a mobile network, sometimes through others in between. Each hop only says &quot;I have it&quot;. Many networks report the arrival, and some do not. It is by far the most expensive channel. A text is billed <a href="https://www.twilio.com/en-us/sms/pricing/us">for each segment of 160 characters</a>, so an elegant sentence can double the price.</p>
+<p>Messages can wait at the provider as well. At Twilio the limit is <a href="https://www.twilio.com/docs/messaging/api/message-resource">36,000 seconds, ten hours, unless you set <code>validity_period</code></a>. A login code that arrives after two hours is worse than none: the user may type it into a page that expects a newer one. So we send the seconds that are left before the end time.</p>
+<h3 id="what-the-answers-mean">What the answers mean</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>Meaning</th>
+<th>What we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2xx</td>
+<td>The provider has it</td>
+<td>State <code>sent</code></td>
+</tr>
+<tr>
+<td>429, 5xx</td>
+<td>Not now</td>
+<td>Try again later, never past the end time</td>
+</tr>
+<tr>
+<td>Other 4xx</td>
+<td>Never like this</td>
+<td>State <code>failed</code>. If it is 410, gone, mark the address dead</td>
+</tr>
+<tr>
+<td>Nothing for 10 seconds</td>
+<td><strong>Nobody knows</strong></td>
+<td>It depends. See <a href="../design-notifications/#what-makes-a-duplicate">below</a></td>
+</tr>
+</tbody></table></div>
+<p>&quot;Later&quot; means <strong>backoff with jitter</strong>: wait 2 seconds, then 4, then 8, each time a random part of that, so that a thousand failed calls <a href="../failure-handling/">do not come back together</a>. If the provider sends <code>Retry-After</code>, obey it. Each company has its own codes, such as FCM&#39;s 404 for a dead token, so a small piece of code for each translates them into this table. FCM asks for <a href="https://firebase.google.com/docs/cloud-messaging/scale-fcm">a timeout of at least 10 seconds, and at least 10 seconds before a retry</a>, and for 60 after a 429 without that header. This is why our timeout is 10 seconds and not 2.</p>
+<h2 id="lanes-keep-the-campaign-out-of-the-way">Lanes: keep the campaign out of the way</h2>
+<p>The first question of the brief: how do you stop a campaign from delaying login codes?</p>
+<p>The simplest service has one table of waiting messages and a group of <strong>workers</strong>, which take the oldest message, call the provider, and take the next. That is fair, and fairness is the problem. When five million offers are put into the table, every login code after them is number five million and something.</p>
+<p>There are two ideas to try. The first is <strong>lanes</strong>: each message has a priority, and a free worker takes the most urgent one. The second is to <strong>keep workers free</strong>: some may never touch an offer. Save this as <code>lanes.py</code>. It is a simulation at a tenth of the real size: 100 workers and 500,000 offers, so the waiting is the same as with 1,000 workers and five million. In the second half the provider of the offers has five bad minutes, in which each call takes 30 seconds.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+from heapq import heapify, heapreplace
+
+WORKERS, RESERVED = 100, 10
+OFFERS = 500_000            # a campaign, all put in the table at 60 s
+arrive = random.Random(1)   # login codes, 10 a second, 15 minutes
+CODES = sorted(arrive.uniform(0, 900) for _ in range(9_000))
+ONE_LINE, LANES = &quot;one line&quot;, &quot;lanes&quot;
+KEPT = f&quot;lanes, {RESERVED} kept free&quot;
+
+
+def run(design, slow):
+    &quot;&quot;&quot;How long each login code waited for a free worker.&quot;&quot;&quot;
+    rng = random.Random(4)
+    kept = [0.0] * (RESERVED if design == KEPT else 0)
+    shared = [0.0] * (WORKERS - len(kept))   # when each one is free
+    heapify(shared)
+    offers, waits = OFFERS, []
+    for arrives in CODES:
+        while arrives &gt;= 60 and offers:
+            start = max(shared[0], 60)
+            if design != ONE_LINE and start &gt;= arrives:
+                break               # this worker takes the code first
+            call = rng.uniform(0.05, 0.15)
+            if slow and 180 &lt;= start &lt; 480:
+                call = slow
+            heapreplace(shared, start + call)
+            offers -= 1
+        pool = min((p for p in (kept, shared) if p),
+                   key=lambda p: p[0])
+        start = max(pool[0], arrives)
+        waits.append(start - arrives)
+        heapreplace(pool, start + 0.3)       # the call for the code
+    return sorted(waits)
+
+
+def row(name, *cells):
+    print(f&quot;  {name:22}&quot; + &quot;&quot;.join(f&quot;{c:&gt;11}&quot; for c in cells))
+
+
+for title, slow in ((&quot;Offers take 0.1 s&quot;, 0),
+                    (&quot;For five minutes, offers take 30 s&quot;, 30)):
+    print(title)
+    row(&quot;&quot;, &quot;half&quot;, &quot;99 of 100&quot;, &quot;worst&quot;, &quot;over 60 s&quot;)
+    for design in (ONE_LINE, LANES, KEPT):
+        w = run(design, slow)
+        row(design, *(f&quot;{w[int(len(w) * p)]:.1f} s&quot;
+                      for p in (0.5, 0.99)), f&quot;{w[-1]:.1f} s&quot;,
+            f&quot;{sum(x &gt; 60 for x in w) / len(w):.0%}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Offers take 0.1 s
+                               half  99 of 100      worst  over 60 s
+  one line                   60.2 s    490.6 s    499.8 s        50%
+  lanes                       0.0 s      0.0 s      0.0 s         0%
+  lanes, 10 kept free         0.0 s      0.0 s      0.0 s         0%
+For five minutes, offers take 30 s
+                               half  99 of 100      worst  over 60 s
+  one line                  359.2 s    789.6 s    798.8 s        84%
+  lanes                       0.0 s     21.3 s     29.6 s         0%
+  lanes, 10 kept free         0.0 s      0.0 s      0.0 s         0%</code></pre></figure>
+<p>Read it line by line:</p>
+<ol>
+<li><strong>One line: half of the codes are useless.</strong> The worst waited 500 seconds, which is the time that 500,000 offers take with 100 workers at 0.1 seconds each. More workers shorten it, but a limit of the provider would lengthen it again.</li>
+<li><strong>With lanes, a code waits for one free worker.</strong> With 100 workers and calls of 0.1 seconds, one becomes free every millisecond. The table shows zeros, and lanes look like the full answer.</li>
+<li><strong>Then the calls get slow.</strong> Now every worker holds an offer for 30 seconds. The code is first in the line, and nobody is there to take it. It waits up to half a minute, half of its life. <strong>Priority decides who is next. It does not make anyone free.</strong></li>
+<li><strong>Ten workers that never take an offer</strong> remove this too. They are idle nearly all the time, and that is their job.</li>
+</ol>
+<p>Setting part of a resource aside like this is a <a href="../containing-failure/">bulkhead</a>, named after the walls inside a ship.</p>
+<p>So we use both, and one more wall. <strong>Each provider has its own group of workers.</strong> SMS codes then never compete with offers at all, because offers go by push and email. Is the urgent lane still needed? Yes, for the day when somebody sends a login code by email, and for orders, which share push and email with the offers.</p>
+<p>In our design a &quot;worker&quot; is not a thread but a <strong>place</strong>: permission to have one call open. For push and for email there are 1,200 places each, and offers may hold at most 900 of them. SMS has 60. From the estimate, offers need 500 places for push and 667 for email, so the limit does not slow a healthy campaign.</p>
+<p>What about starvation, the danger that the lowest lane never gets a turn? Offers get what is left over, which is most of the places. If orders alone filled everything, offers would wait and expire. For offers that is right. If your lowest lane holds something that must be sent some day, keep a few places for it too.</p>
+<h2 id="what-makes-a-duplicate">What makes a duplicate</h2>
+<p>The third question of the brief: what can make a user get the same message twice, and how far can you prevent it?</p>
+<p>Go along the path of a message, and at every step ask &quot;what if we stop exactly here?&quot;</p>
+<p>Three arrows cross from one computer to another, and each of them can break in the middle.</p>
+<h3 id="before-the-message-is-stored">Before the message is stored</h3>
+<p>A team asks, we store, and our 202 gets lost. The team asks again. The key makes this harmless, but only if the key and the deliveries are stored <strong>together</strong>. A <strong>transaction</strong> does that: all its writes happen, or none.</p>
+<h3 id="after-the-message-is-claimed">After the message is claimed</h3>
+<p>Now comes the hard part. Calling the provider and writing &quot;sent&quot; are two steps in two different computers, and no transaction spans both. A crash between them leaves a delivery of which nobody knows whether it went out. This is an <a href="../delivery-idempotency/">in-doubt call</a>.</p>
+<p>You can only choose on which side to fail. Write &quot;sent&quot; first, and a crash loses the message. Send first, and a crash repeats it. This program tries every place for a crash, first when accepting and then when sending. Save it as <code>duplicates.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+
+class Crash(Exception):
+    pass
+
+
+class Machine:
+    &quot;&quot;&quot;Dies after write number `dies`. A new one never dies.&quot;&quot;&quot;
+
+    def __init__(self, dies=None):
+        self.dies, self.writes = dies, 0
+
+    def wrote(self):
+        self.writes += 1
+        if self.writes == self.dies:
+            raise Crash
+
+
+class Provider:
+    def __init__(self, knows_keys):
+        self.knows_keys, self.seen, self.phone = knows_keys, set(), 0
+
+    def send(self, key):
+        if not (self.knows_keys and key in self.seen):
+            self.phone += 1             # the user gets a message
+        self.seen.add(key)
+
+
+def database():
+    db = sqlite3.connect(&quot;:memory:&quot;, autocommit=True)
+    db.executescript(&quot;&quot;&quot;
+    CREATE TABLE keys (key TEXT PRIMARY KEY, id TEXT);
+    CREATE TABLE deliveries (channel TEXT, state TEXT);&quot;&quot;&quot;)
+    return db
+
+
+# --- 1. Accepting a request: a key and two deliveries
+
+def accept(db, machine, one_transaction):
+    if db.execute(&quot;SELECT 1 FROM keys WHERE key = 'k1'&quot;).fetchone():
+        return                          # handled before: 202, same id
+    if one_transaction:
+        db.execute(&quot;BEGIN IMMEDIATE&quot;)
+    try:
+        for row in (&quot;keys VALUES ('k1', 'n1')&quot;,
+                    &quot;deliveries VALUES ('push', 'pending')&quot;,
+                    &quot;deliveries VALUES ('email', 'pending')&quot;):
+            db.execute(&quot;INSERT INTO &quot; + row)
+            machine.wrote()
+        if one_transaction:
+            db.execute(&quot;COMMIT&quot;)
+        machine.wrote()                 # 4: stored, not answered yet
+    except Crash:
+        if db.in_transaction:
+            db.execute(&quot;ROLLBACK&quot;)      # what a restart would do
+        raise
+
+
+print(&quot;Accept, crash, and the caller asks again. Deliveries stored:&quot;)
+for one_transaction in (False, True):
+    stored = []
+    for dies in (1, 2, 3, 4):
+        db = database()
+        try:
+            accept(db, Machine(dies), one_transaction)
+        except Crash:
+            accept(db, Machine(), one_transaction)
+        stored.append(db.execute(
+            &quot;SELECT count(*) FROM deliveries&quot;).fetchone()[0])
+    how = &quot;one transaction&quot; if one_transaction else &quot;on its own&quot;
+    print(f&quot;  {how:16}crash after step 1, 2, 3, 4: {stored}&quot;)
+
+
+# --- 2. Sending one delivery
+
+def send(db, machine, provider, rule):
+    def store(state):
+        db.execute(&quot;UPDATE deliveries SET state = ?&quot;, (state,))
+        machine.wrote()
+
+    state = db.execute(&quot;SELECT state FROM deliveries&quot;).fetchone()[0]
+    if state in (&quot;sent&quot;, &quot;unknown&quot;):
+        return
+    if rule == &quot;note first&quot;:
+        store(&quot;sent&quot;)
+        provider.send(&quot;d1&quot;)
+        machine.wrote()
+        return
+    if state == &quot;sending&quot; and rule == &quot;stop if unsure&quot;:
+        return store(&quot;unknown&quot;)         # its worker never came back
+    store(&quot;sending&quot;)
+    provider.send(&quot;d1&quot;)
+    machine.wrote()
+    store(&quot;sent&quot;)
+
+
+print(&quot;\nSend, crash, and another worker goes on. The user gets:&quot;)
+print(f&quot;  {'crash after':22}{'step 1':&gt;8}{'step 2':&gt;8}{'step 3':&gt;8}&quot;)
+for name, rule, keys in (
+        (&quot;note 'sent', then send&quot;, &quot;note first&quot;, False),
+        (&quot;send again&quot;, &quot;again&quot;, False),
+        (&quot;send again with a key&quot;, &quot;again&quot;, True),
+        (&quot;stop if unsure&quot;, &quot;stop if unsure&quot;, False)):
+    got = []
+    for dies in (1, 2, 3):
+        db, provider = database(), Provider(keys)
+        db.execute(&quot;INSERT INTO deliveries VALUES ('sms', 'pending')&quot;)
+        try:
+            send(db, Machine(dies), provider, rule)
+        except Crash:
+            send(db, Machine(), provider, rule)
+        got.append(provider.phone)
+    print(f&quot;  {name:22}&quot; + &quot;&quot;.join(f&quot;{n:8}&quot; for n in got))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Accept, crash, and the caller asks again. Deliveries stored:
+  on its own      crash after step 1, 2, 3, 4: [0, 1, 2, 2]
+  one transaction crash after step 1, 2, 3, 4: [2, 2, 2, 2]
+
+Send, crash, and another worker goes on. The user gets:
+  crash after             step 1  step 2  step 3
+  note 'sent', then send       0       1       1
+  send again                   1       2       1
+  send again with a key        1       1       1
+  stop if unsure               0       1       1</code></pre></figure>
+<p><strong>Accepting.</strong> Without a transaction, a crash after the first write leaves only the key. The team repeats its request, we find the key and say &quot;accepted&quot;, and nothing will ever be sent. One step later, the push exists and the email never will. In one transaction, every crash ends with both deliveries. Step 4 is a crash after storing and before the answer, and the key takes care of it.</p>
+<p><strong>Sending.</strong> Each line of the second table is a rule, and each column a place to die:</p>
+<ul>
+<li><strong>&quot;Note, then send&quot;</strong> loses the message if we die in between: 0.</li>
+<li><strong>&quot;Send again&quot;</strong> never loses it, and sends twice if we die after the call: 2.</li>
+<li><strong>&quot;Send again with a key&quot;</strong> gives 1 everywhere. The provider recognises the second call and does not send. This needs its help.</li>
+<li><strong>&quot;Stop if unsure&quot;</strong> never sends twice, and sometimes not at all.</li>
+</ul>
+<p>No fifth line gives 1 everywhere without the provider. That holds for every message queue, whatever &quot;exactly once&quot; its advertisement promises.</p>
+<h3 id="so-how-far-can-we-go">So, how far can we go?</h3>
+<p><strong>Ask the provider for help first.</strong> Send the delivery ID as a key with each call, and repeat with the <strong>same</strong> key. Some companies support this, each in its own way. <a href="https://resend.com/docs/dashboard/emails/idempotency-keys">Resend</a> remembers the key of an email for 24 hours. <a href="https://bird.com/explained/sms/how-do-i-avoid-sending-the-same-sms-twice">Bird</a> does it for SMS within three hours. At <a href="https://www.infobip.com/docs/developer-resources/api-fundamentals/idempotent-message-sending">Infobip</a> you must ask them to switch it on. Read the page of your provider, and note how long it remembers. If it says nothing about it, assume that a second call is a second message.</p>
+<p><strong>Then let the kind decide.</strong> Without such a key, a login code and an order message are sent again, because a missing one is worse than a double one. An offer is not. It gets the state <code>unknown</code>, and we leave it alone.</p>
+<p><strong>Hide what remains.</strong> A second push with the same collapse name replaces the first on the screen. For a login code, make the second message carry the <strong>same</strong> code, so that it does not matter which one the user reads.</p>
+<p><strong>Listen.</strong> If the provider later reports the arrival, an <code>unknown</code> delivery becomes <code>delivered</code>, and a retry that is still planned is cancelled.</p>
+<p>Here is the full list, from the caller to the phone:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What happens</th>
+<th>What prevents it</th>
+<th>What remains</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The team asks twice</td>
+<td>The key, stored in the same transaction</td>
+<td>A team that makes a new key for each try</td>
+</tr>
+<tr>
+<td>A campaign continues after a crash</td>
+<td>The offers and the position are one transaction</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>Two senders take one delivery</td>
+<td>A lock for the claim, then a lease</td>
+<td>Nothing, while the lease holds</td>
+</tr>
+<tr>
+<td>A sender is slower than its lease</td>
+<td>A call may last 10 s, a lease 30 s</td>
+<td>A machine that froze for 30 s</td>
+</tr>
+<tr>
+<td>A crash or a timeout around the call</td>
+<td>The provider&#39;s key, or the rule of the kind</td>
+<td><strong>Codes and orders, now and then</strong></td>
+</tr>
+<tr>
+<td>We change to a second provider</td>
+<td>It cannot know the key of the first</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>A network delivers one SMS twice</td>
+<td>Nothing we can do</td>
+<td>Out of our hands</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>lease</strong> is a claim with an end. A sender may hold a delivery for 30 seconds. If it has not reported by then, it is taken for dead, and another one may take the delivery over.</p>
+<p>How many messages are in doubt when a sender crashes? The six senders together make 9,007 push and email calls a second in a campaign. With the time of the calls and 50 ms until the results are written, one sender has about 290 messages of which nobody knows. Most of them are offers, which become <code>unknown</code>. Of 5 million, that is 0.006%.</p>
+<h2 id="can-the-database-be-the-queue">Can the database be the queue?</h2>
+<p>A picture of a notification service nearly always contains a <strong>message broker</strong>, a server that keeps messages in line and hands them out, such as Kafka or RabbitMQ. Do we need one?</p>
+<p>We need a database in any case. &quot;What became of this notification?&quot; must be answered for 30 days. The choices of the users are there, and so are the keys. If the waiting messages live in a broker, each request writes to two systems, and a crash between the two writes loses or doubles it. The known repair is the <a href="../outbox-sagas/">outbox</a>: write to a table first, and let a program copy the table to the broker. But then the table already is a line of waiting work. So first ask whether senders can take work straight from the table.</p>
+<p>PostgreSQL has a clause for this. <code>FOR UPDATE</code> locks the rows that a query returns. With <code>SKIP LOCKED</code>, <a href="https://www.postgresql.org/docs/18/sql-select.html">rows that are locked by others are skipped</a>, so twenty senders can ask at the same moment, and each gets different rows without waiting. This is what a sender does for one channel and one lane, <code>work.sql</code>. In real life the calls to the provider happen between the two statements:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH due AS (
+  SELECT id FROM deliveries
+  WHERE channel = 'push' AND lane = 'bulk'
+    AND state IN ('pending', 'sending')
+    AND due_at &lt;= now()
+    AND id &gt;= (SELECT first_id(current_date - 1))
+  ORDER BY due_at LIMIT :n
+  FOR UPDATE SKIP LOCKED
+), claimed AS (
+  UPDATE deliveries d
+  SET state = 'sending', attempt = attempt + 1,
+      maybe_sent = maybe_sent OR state = 'sending',
+      due_at = now() + interval '30 seconds'
+  FROM due WHERE d.id = due.id RETURNING d.id
+)
+SELECT quote_literal(array_agg(id)::text) AS ids FROM claimed \gset
+UPDATE deliveries SET state = 'sent', company = 'A'
+WHERE id = ANY (:ids::uuid[]) AND state = 'sending';</code></pre></figure>
+<ol>
+<li>The inner query finds rows that are due, the longest waiting first, and locks them.</li>
+<li>The update marks them, counts the attempt, and moves <code>due_at</code> 30 seconds into the future. <strong>That one column does three jobs</strong>: when to send for the first time, when to try again, and when a lease ends. A sender that crashes needs no cleaning up after it. Its rows simply become due again.</li>
+<li><code>maybe_sent</code> becomes true if the row was already <code>sending</code>. Then its last sender never reported back, the message may have gone out, and the rule of the kind applies.</li>
+<li>The second statement writes the result. (<code>\gset</code> belongs to <code>psql</code> and <code>pgbench</code>, and keeps the IDs for it.)</li>
+</ol>
+<p>Is it fast enough? The estimate asks for 9,000 deliveries a second. These are measurements with <code>pgbench</code> against PostgreSQL 18 in a container, on a laptop with 14 logical processors that ran on battery. The commands are <a href="../design-notifications/#measure-the-tables">below</a>. Two or three runs of each, and yours will vary:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Connections</th>
+<th>Deliveries a second</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Accept: key, notification, 2 deliveries, commit</td>
+<td>16</td>
+<td>8,100 to 8,500, in about 4,200 requests</td>
+</tr>
+<tr>
+<td>Make offers, 1,000 in a transaction</td>
+<td>2</td>
+<td>About 110,000</td>
+</tr>
+<tr>
+<td>Claim and finish, 1 at a time</td>
+<td>16</td>
+<td>1,900 to 2,000</td>
+</tr>
+<tr>
+<td>Claim and finish, 10 at a time</td>
+<td>16</td>
+<td>9,800 to 12,000</td>
+</tr>
+<tr>
+<td>Claim and finish, 100 at a time</td>
+<td>8</td>
+<td>19,000 to 25,000</td>
+</tr>
+</tbody></table></div>
+<p><strong>One at a time is not enough, and in groups it is more than enough.</strong> The reason is the commit. Each one waits until the disk has the data, about a millisecond here, and a group of 100 waits once. A database that &quot;cannot be a queue&quot; is often a database that was asked to commit nine thousand times a second.</p>
+<p>We decide: <strong>PostgreSQL is the truth and the line.</strong> Senders claim in groups, and never more than they have free places, so that no claimed message waits inside a sender while its lease runs out.</p>
+<p>This choice has a weak spot, and you should see it before you meet it at night. In PostgreSQL an update writes a new version of the row, and the old one <a href="https://www.postgresql.org/docs/18/routine-vacuuming.html">must not be deleted while it is still potentially visible to other transactions</a>. Our rows change three or four times within seconds, so the index of due rows is full of old entries, and the claim must step over them. Normally they are cleaned up at once. But if one transaction holds an old view of the data open, for whatever reason, nothing newer can be cleaned. The same test, twice, with <code>BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1;</code> left open in another window (a long query, or a forgotten transaction that has written something, does the same):</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Claims of 100, a second</th>
+<th>First 10 s</th>
+<th>10 to 20 s</th>
+<th>20 to 30 s</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Nobody else</td>
+<td>203 to 249</td>
+<td>215 to 228</td>
+<td>210 to 223</td>
+</tr>
+<tr>
+<td>One transaction left open</td>
+<td>183 to 190</td>
+<td>149 to 151</td>
+<td>91 to 124</td>
+</tr>
+</tbody></table></div>
+<p>About half of the speed is gone in half a minute, and it goes on falling. A colleague who runs a long report on the primary during a campaign is enough. So reports go to another copy, <code>idle_in_transaction_session_timeout</code> ends forgotten transactions, and the age of the oldest transaction is on the dashboard.</p>
+<p><strong>When is a broker right?</strong> When the load is far above what one primary can write, when several teams want to read the same stream, or when your company already runs one well. It would not remove the table: states, keys and choices stay, and so does every duplicate from the list above.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>Start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-call-the-provider-during-the-request">Stage 1: call the provider during the request</h3>
+<p>A team asks, the server calls the push and the email company, and answers when both have. An order message takes 0.3 seconds. At 347 requests a second about 100 are open at once, which one server can hold.</p>
+<p>For a small product this is fine.</p>
+<p><strong>What breaks first?</strong> Every bad moment of a provider becomes a bad moment of the shop. If the email company needs 8 seconds, 337 order emails a second mean 2,700 open requests, and checkout pages hang. And if the server dies in the middle, nobody knows what was sent.</p>
+<h3 id="stage-2-store-first-send-later">Stage 2: store first, send later</h3>
+<ol>
+<li>The API server stores the notification and its deliveries in one transaction, and answers 202.</li>
+<li>A <strong>sender</strong>, a separate program, claims what is due and calls the providers.</li>
+</ol>
+<p>The teams no longer notice a slow provider. A crash of the sender loses nothing, because the rows are still there.</p>
+<p><strong>What breaks next?</strong> 202 is a promise, and the promise is on one disk. And one sender that takes one message at a time finishes about 1,900 a second at best, while a campaign needs 9,000.</p>
+<h3 id="stage-3-more-senders-and-copies-of-the-promise">Stage 3: more senders, and copies of the promise</h3>
+<p>Six senders claim in groups with <code>SKIP LOCKED</code>, each delivery with a lease of 30 seconds. Each sender can hold 200 push, 200 email and 10 SMS calls. That makes 1,200 places for email, and with one <strong>zone</strong> lost, a data centre that fails on its own, 800 remain for the 734 that the estimate asks for.</p>
+<p>The database gets two <strong>standbys</strong> in other zones. The primary confirms a commit when at least one of them has it, too, which costs a millisecond or two. Now 202 means &quot;on two disks, in two zones&quot;.</p>
+<p><strong>What breaks next?</strong> The first campaign. Codes wait up to 500 seconds, as <code>lanes.py</code> showed.</p>
+<h3 id="stage-4-lanes-and-a-wall-for-each-provider">Stage 4: lanes, and a wall for each provider</h3>
+<p>The table gets a column for the lane. The places are divided by provider, and offers may fill only three quarters of them.</p>
+<p>A second limit belongs here. Providers accept only so many messages a second. FCM allows <a href="https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas">600,000 a minute for a project</a> by default, which is 10,000 a second. We stay at 9,000, with a sixth for each sender, 1,500. If one dies, its sixth is unused for a while. With the email company we assume an agreement for 4,000 a second.</p>
+<p><strong>What breaks next?</strong> Somebody has to create the five million offers. If the API server does it during the request, the request runs for minutes, and a crash in the middle leaves a campaign of which nobody knows who is in it.</p>
+<h3 id="stage-5-a-worker-that-makes-campaigns">Stage 5: a worker that makes campaigns</h3>
+<p>A campaign is stored as <strong>one row</strong> and its list of people. A <strong>worker</strong> makes the offers, 1,000 in a transaction, and writes in the same transaction how far it has come. After a crash it continues exactly there.</p>
+<p>It also stops itself. When 100,000 offers of one channel are waiting, it pauses. That is 20 seconds of work for push. So the table never holds five million waiting rows, and &quot;stop the campaign&quot; has little to clean up.</p>
+<p><strong>What breaks next?</strong> Two things that no diagram shows at first. The email company has a bad hour, and its places fill up. And we still believe that &quot;accepted&quot; means &quot;arrived&quot;.</p>
+<h3 id="stage-6-a-way-round-and-news-from-outside">Stage 6: a way round, and news from outside</h3>
+<ol>
+<li>A <strong>circuit breaker</strong> for each provider watches the calls. After five failures in a row, or when most calls take over 2 seconds, it opens (429 does not count, since a company that says &quot;slower&quot; is healthy): for 10 seconds nobody calls, and then one trial call decides. So a sick provider does not fill our places with waiting calls.</li>
+<li>While the breaker for email is open, urgent and normal emails go to a <strong>second company</strong>, up to 400 a second. Offers wait. SMS has a second company as well.</li>
+<li><strong>Callbacks</strong> from the providers tell us what arrived, what bounced and who complained.</li>
+</ol>
+<p>A second provider that is only used in an emergency does not work in an emergency. Its account is not checked, its texts are not approved, and the receivers do not know its address and treat its mail as spam. So it gets 5% of the ordinary mail every day.</p>
+<p>We stop here: no number asks for more.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>This is the system, and it runs. Press <strong>Step</strong>, not Play, to follow a story one hop at a time. A campaign has three people here, and time only moves when you press <strong>Wait 30 seconds</strong>.</p>
+<p><viz-tour-notifications></viz-tour-notifications></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one.</p>
+<ol>
+<li>Start a <strong>Campaign</strong>, then ask for a <strong>Login code</strong>. Press <strong>Send next</strong>. Which message leaves first?</li>
+<li>Ask for a <strong>Login code</strong> and press <strong>Send, then crash</strong>. Press <strong>Send next</strong> at once. What happens, and why? Wait 30 seconds and send again. How many codes does Sam have?</li>
+<li>Do the same with <strong>The companies know our key</strong> set to Yes.</li>
+<li>Start a <strong>Campaign</strong> and press <strong>Send, then crash</strong>. Wait 30 seconds and press <strong>Send next</strong> until the offers are gone. What does the table say about the first one? Then press <strong>Company reports</strong> until nothing new comes.</li>
+<li>Stop the <strong>SMS company</strong>, ask for a code and press <strong>Send next</strong>. Then ask for <strong>Order shipped</strong> and send twice. Which messages suffer?</li>
+<li>Go on from there: wait 30 seconds and send, then start the SMS company, wait 30 seconds and send. Why is the code not sent, although the company is back?</li>
+<li>Start a <strong>Campaign</strong>, then <strong>Turn offers off</strong>, then send. Which rows change, and when?</li>
+<li>Stop <strong>PostgreSQL</strong> and ask for a code. What is the team told? Press <strong>Reset</strong>, ask for <strong>Order shipped</strong>, stop all <strong>API servers</strong> and ask for a code. Press <strong>Send next</strong>. What still works?</li>
+</ol>
+<p>In number 2, the second press finds nothing, because the delivery still belongs to the dead sender. After the lease another one takes it, and Sam gets the code twice. In number 3, once. In number 4 the offer is <code>unknown</code>, until the report says that it arrived.</p>
+<h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Load balancer</td>
+<td>Sends requests to a healthy API server</td>
+<td>Nothing</td>
+<td>A service, in all zones</td>
+</tr>
+<tr>
+<td>API servers</td>
+<td>Check, store, answer, take callbacks</td>
+<td>Nothing</td>
+<td>3</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Keeps every promise, the lanes, the choices</td>
+<td><strong>The truth</strong></td>
+<td>1, and 2 standbys</td>
+</tr>
+<tr>
+<td>Senders</td>
+<td>Claim, check again, call, write the result</td>
+<td>Up to 410 open calls each</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Makes offers, cleans up, prepares tomorrow</td>
+<td>Nothing</td>
+<td>1, and 1 spare</td>
+</tr>
+<tr>
+<td>Providers</td>
+<td>The last step</td>
+<td>Messages that we cannot call back</td>
+<td>2 for email, 2 for SMS, APNs and FCM</td>
+</tr>
+</tbody></table></div>
+<p>Only one row says &quot;the truth&quot;. Every other part of ours can be thrown away and started again. The worst that a dead sender leaves behind is some 290 messages in doubt.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<ul>
+<li><strong>Without A:</strong> nothing is accepted and nothing is claimed until a standby takes over, about a minute. Teams repeat their requests. Codes asked for in that minute are lost to the user, and the login page must offer another way.</li>
+<li><strong>Without B:</strong> the other standby confirms commits, and the spare worker goes on with the campaign.</li>
+<li><strong>Without C:</strong> nobody notices, except a campaign.</li>
+</ul>
+<p>In each case four senders remain, with four sixths of the provider limits. Codes and orders do not feel it. For email that is 2,667 a second, and after the orders 2,330 are left for offers, so two million of them take 14 minutes in place of 9.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="accepting-a-notification">Accepting a notification</h3>
+<ol>
+<li>The server checks the team, the kind and the data, and fills in the template once.</li>
+<li>It reads the user&#39;s choices. A channel that is turned off gets a delivery all the same, with the state <code>suppressed</code>. Otherwise nobody could later explain why the user got nothing.</li>
+<li>It writes everything in one transaction:</li>
+</ol>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+INSERT INTO request_keys (team, key, body_hash, notification_id)
+VALUES (:'team', :'key', :'hash', :'id') ON CONFLICT DO NOTHING;
+-- 0 rows: handled before. ROLLBACK, read the stored row, and
+-- answer 202 with its id, or 422 if the body differs.
+
+INSERT INTO notifications (id, team, user_id, kind, data, template)
+VALUES (:'id', :'team', 42, 'order_shipped',
+        '{&quot;order&quot;: &quot;A-1042&quot;}', 7);
+
+INSERT INTO deliveries (notification_id, user_id, kind, channel,
+                        lane, end_at)
+VALUES (:'id', 42, 'order_shipped', 'push', 'normal',
+        now() + interval '24 hours'),
+       (:'id', 42, 'order_shipped', 'email', 'normal',
+        now() + interval '24 hours');
+COMMIT;</code></pre></figure>
+<p>(The parts after <code>:</code> are values from the program.) If two tries with one key arrive together, the second one waits at its first <code>INSERT</code> until the first transaction ends, and then finds the row.</p>
+<p><strong>A crash before the commit</strong> leaves nothing, and the team hears nothing or 503. <strong>A crash after it</strong> leaves everything, and the team hears nothing. It cannot tell the two apart and does not have to: the same key is right in both cases. All this takes about 5 milliseconds.</p>
+<h3 id="sending-a-login-code">Sending a login code</h3>
+<ol>
+<li>A sender with free places asks for due rows every 100 milliseconds, the urgent lane first.</li>
+<li>It checks <strong>now</strong> what may have changed since the message was stored: the end time, the user&#39;s choice, the address, the campaign. A check only on arrival is worth little for an offer that has waited for ten minutes.</li>
+<li>It calls the company with a timeout of 10 seconds, the delivery ID as the key, and the seconds that are left.</li>
+<li>It writes the result, with other results of the last 50 milliseconds, on one condition: the row must still be <code>sending</code>, and the attempt must still be this one. If the sender was too slow and somebody else has the row, its late answer changes nothing.</li>
+</ol>
+<p>Up to 100 ms of waiting, a few for the database, about 300 for the call: the company has the code after less than half a second. We promised five.</p>
+<p><strong>A crash between 1 and 3</strong> costs 30 seconds, and nothing was sent. <strong>A crash between 3 and 4</strong> costs 30 seconds, and the code goes out twice. From outside, the two look the same.</p>
+<p>For a login code, 30 seconds are half of its life. Can the lease be shorter? Not much, since a call may take 10. The other way is better: the login page offers &quot;send again&quot; after 20 seconds. That is a new notification with a new key, and the same code inside.</p>
+<h3 id="making-a-campaign">Making a campaign</h3>
+<p>This is one round, run for campaign 1:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT last_user AS last, end_at AS stop FROM campaigns
+WHERE id = 1 AND state = 'running' FOR UPDATE \gset
+WITH batch AS (
+  SELECT user_id FROM campaign_users
+  WHERE campaign_id = 1 AND user_id &gt; :last
+  ORDER BY user_id LIMIT 1000
+), made AS (
+  INSERT INTO deliveries (campaign_id, user_id, kind, channel,
+                          lane, end_at)
+  SELECT 1, b.user_id, 'offer', way.channel, 'bulk', :'stop'
+  FROM batch b CROSS JOIN LATERAL (
+    SELECT a.channel FROM addresses a
+    WHERE a.user_id = b.user_id AND a.dead_at IS NULL
+      AND a.channel IN ('push', 'email')
+      AND NOT EXISTS (
+        SELECT FROM preferences p WHERE NOT p.allowed
+          AND (p.user_id, p.kind, p.channel)
+            = (a.user_id, 'offer', a.channel))
+    ORDER BY a.channel = 'push' DESC LIMIT 1
+  ) AS way
+)
+UPDATE campaigns SET
+  last_user = coalesce((SELECT max(user_id) FROM batch), last_user),
+  state = CASE WHEN EXISTS (SELECT FROM batch) THEN state
+               ELSE 'done' END
+WHERE id = 1;
+COMMIT;</code></pre></figure>
+<p>(<code>\gset</code> is a command of <code>psql</code> that keeps the result. A real worker does this in its own language, with the campaign&#39;s number and kind as values.)</p>
+<p>For each person it takes push if there is a living token and the choice allows it, else email, else nothing. <strong>The offers and the position are stored together.</strong> If the worker dies before the commit, the next one finds the old position and no offers. If two workers run by mistake, the lock on the campaign row lets one of them wait, and then it reads the new position. In a test with 3,000 people, one crash in the middle and two workers at once, 2,749 offers were made for 2,749 different people. The other 251 had no address left that they allowed.</p>
+<p>Stopping is one statement, <code>UPDATE campaigns SET state = &#39;stopped&#39;</code>. The worker finds no running campaign, and the senders check the state of the campaign before each offer.</p>
+<h3 id="hearing-back">Hearing back</h3>
+<p>A callback comes from the open internet, so its signature is checked first. Twilio, for example, <a href="https://www.twilio.com/docs/usage/webhooks/webhooks-security">signs with a secret key that only you and it know</a>. It then has to find its delivery, and that is why we give every provider our ID with each message.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE deliveries SET state = 'delivered' WHERE id = $1
+  AND state IN ('pending', 'sending', 'sent', 'unknown');</code></pre></figure>
+<p>Callbacks repeat, and they come <a href="https://www.twilio.com/docs/messaging/guides/track-outbound-message-status">in no guaranteed order</a>. The condition takes care of both. A second &quot;delivered&quot; changes no row, and a late &quot;sent&quot; cannot undo a &quot;delivered&quot;. A callback can even be faster than our own sender and find the row still <code>sending</code>, which is no error.</p>
+<p>In a campaign, 3,700 emails a second bring as many callbacks. They are written in groups, like everything else here. The API server collects for 20 ms, commits, and only then answers 204.</p>
+<p>A delivery can be in one of eight states, and this is the whole plan:</p>
+<p>A bounce that comes back after <code>sent</code> also leads to <code>failed</code>. A message that may have gone out in an earlier try never ends as <code>expired</code>, <code>suppressed</code> or <code>failed</code>, but as <code>unknown</code>: we do not claim that it was not sent.</p>
+<h2 id="store-the-data">Store the data</h2>
+<p>Start from the questions, each with its frequency:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What must be sent now, in this lane?</td>
+<td>Hundreds of times a second</td>
+<td>Index <code>deliveries_due</code></td>
+</tr>
+<tr>
+<td>Was this request handled before?</td>
+<td>347 a second</td>
+<td>Primary key of <code>request_keys</code></td>
+</tr>
+<tr>
+<td>Store the result, or a callback</td>
+<td>9,000 and 3,700 a second, in groups</td>
+<td>Primary key of <code>deliveries</code></td>
+</tr>
+<tr>
+<td>Where can this person be reached, and what do they allow?</td>
+<td>9,000 a second</td>
+<td>Primary keys of <code>addresses</code> and <code>preferences</code></td>
+</tr>
+<tr>
+<td>What became of this notification?</td>
+<td>When a team asks</td>
+<td>Index <code>deliveries_of</code></td>
+</tr>
+<tr>
+<td>Whose token or number is this?</td>
+<td>When one dies or moves</td>
+<td>Index <code>addresses_by_value</code></td>
+</tr>
+</tbody></table></div>
+<p>These are the tables, <code>tables.sql</code>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE notifications (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  team       text NOT NULL,
+  user_id    bigint NOT NULL,
+  kind       text NOT NULL,
+  data       jsonb NOT NULL,        -- fills the template
+  template   int NOT NULL           -- its version on arrival
+) PARTITION BY RANGE (id);
+-- &quot;Which codes must still be erased?&quot;
+CREATE INDEX codes_left ON notifications (id)
+  WHERE kind = 'login_code' AND data ? 'code';
+
+CREATE TABLE deliveries (
+  id         uuid PRIMARY KEY DEFAULT uuidv7(),
+  notification_id uuid,             -- one of these two is set
+  campaign_id bigint,
+  user_id    bigint NOT NULL,
+  kind       text NOT NULL,
+  channel    text NOT NULL,         -- push, email, sms
+  lane       text NOT NULL,         -- urgent, normal, bulk
+  state      text NOT NULL DEFAULT 'pending',
+  due_at     timestamptz NOT NULL DEFAULT now(),
+  end_at     timestamptz NOT NULL,
+  attempt    smallint NOT NULL DEFAULT 0,
+  maybe_sent boolean NOT NULL DEFAULT false,
+  company    text,                  -- who got the last try
+  reason     text                   -- why it ended as it did
+) PARTITION BY RANGE (id);
+-- &quot;What must be sent now, on this channel, in this lane?&quot;
+CREATE INDEX deliveries_due ON deliveries (channel, lane, due_at)
+  WHERE state IN ('pending', 'sending');
+-- &quot;What became of this notification?&quot;
+CREATE INDEX deliveries_of ON deliveries (notification_id)
+  WHERE notification_id IS NOT NULL;
+
+CREATE TABLE request_keys (
+  team       text NOT NULL,
+  key        text NOT NULL,         -- the Idempotency-Key
+  body_hash  bytea NOT NULL,        -- to notice another body
+  notification_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (team, key)
+);
+CREATE TABLE people (
+  user_id    bigint PRIMARY KEY,
+  timezone   text NOT NULL DEFAULT 'UTC',
+  language   text NOT NULL DEFAULT 'en'
+);
+CREATE TABLE addresses (
+  user_id    bigint NOT NULL,
+  channel    text NOT NULL,
+  address    text NOT NULL,         -- device token, email, number
+  seen_at    timestamptz NOT NULL DEFAULT now(),
+  dead_at    timestamptz,           -- the provider said: gone
+  PRIMARY KEY (user_id, channel, address)
+);
+-- &quot;Whose address is this?&quot;
+CREATE INDEX addresses_by_value ON addresses (channel, address);
+CREATE TABLE preferences (          -- a row only for a choice
+  user_id    bigint NOT NULL,
+  kind       text NOT NULL,
+  channel    text NOT NULL,
+  allowed    boolean NOT NULL,
+  changed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, kind, channel)
+);
+CREATE TABLE campaigns (
+  id         bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  team       text NOT NULL,
+  kind       text NOT NULL,
+  template   int NOT NULL,
+  end_at     timestamptz NOT NULL,
+  state      text NOT NULL DEFAULT 'running',  -- stopped, done
+  last_user  bigint NOT NULL DEFAULT 0         -- made up to here
+);
+CREATE TABLE campaign_users (       -- the list the team gave us
+  campaign_id bigint NOT NULL,
+  user_id    bigint NOT NULL,
+  PRIMARY KEY (campaign_id, user_id)
+);
+CREATE TABLE sent_today (           -- offers, for the daily limit
+  user_id    bigint NOT NULL,
+  day        date NOT NULL,
+  n          int NOT NULL,
+  PRIMARY KEY (user_id, day)
+);</code></pre></figure>
+<p>Two rows of <code>deliveries</code> just after an order was accepted, with the IDs shortened:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>     id      | user_id | channel |  lane  |  state  | attempt
+-------------+---------+---------+--------+---------+---------
+ 01a2b7de... |      42 | push    | normal | pending |       0
+ 01a2b7de... |      42 | email   | normal | pending |       0</code></pre></figure>
+<p><strong>Why is there no address in a delivery?</strong> It is looked up when the message is sent. So a new phone is used at once, a dead token is not used again, and a person&#39;s number stands in one place and not in a month of old rows.</p>
+<p><strong>Why a partial index?</strong> A finished delivery leaves <code>deliveries_due</code>, so it stays small.</p>
+<p><strong>Why partitions by ID?</strong> <code>uuidv7()</code> puts the time at the front of the ID, so <a href="../design-url-shortener/#unique-ids-across-many-machines">the order of the IDs is the order in time</a>. The table is cut into one piece for each day, along the IDs. An ID in a callback leads straight to its day, and a day that is over 30 days old disappears with one <code>DROP TABLE</code>, where deleting 30 million rows would take long and leave holes. (The database runs in UTC, so that a day means the same everywhere.) The claim looks only at yesterday, today and tomorrow, because nothing may live longer than a day.</p>
+<p>This is <code>day.sql</code>, which finds the first ID of a day and makes the pieces:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION first_id(day date) RETURNS uuid
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT rpad(lpad(to_hex((extract(epoch FROM
+    day::timestamp AT TIME ZONE 'UTC') * 1000)::bigint),
+    12, '0'), 32, '0')::uuid
+$$;
+CREATE PROCEDURE make_day(day date) LANGUAGE plpgsql AS $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['notifications', 'deliveries'] LOOP
+    EXECUTE format('CREATE TABLE IF NOT EXISTS %I PARTITION OF %I '
+      'FOR VALUES FROM (%L) TO (%L)',
+      t || to_char(day, '_YYYYMMDD'), t,
+      first_id(day), first_id(day + 1));
+  END LOOP;
+END $$;</code></pre></figure>
+<p><strong>Why a table for the keys?</strong> A unique rule on a partitioned table must include the column that cuts it, so <code>(team, key)</code> would be unique only within a day. The keys stay for two days.</p>
+<p>There is no Redis in this design. Every read has a primary key, and a copy of the choices would be one more place where an old choice can survive.</p>
+<h3 id="measure-the-tables">Measure the tables</h3>
+<p>Start a database, and copy in the files of this chapter. <code>size.sql</code> fills the tables with 200,000 order messages and sends them all:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>INSERT INTO request_keys
+SELECT 'orders', gen_random_uuid()::text, sha256('body'), uuidv7()
+FROM generate_series(1, 200000);
+INSERT INTO notifications (team, user_id, kind, data, template)
+SELECT 'orders', n, 'order_shipped', jsonb_build_object(
+  'order', 'A-' || n, 'carrier', 'Quick Post',
+  'track', 'https://track.example/' || md5(n::text)), 7
+FROM generate_series(1, 200000) AS n;
+INSERT INTO deliveries (notification_id, user_id, kind, channel, lane,
+                        end_at)
+SELECT id, user_id, kind, way, 'normal', now() + interval '1 day'
+FROM notifications, unnest(ARRAY['push', 'email']) AS way;
+
+UPDATE deliveries SET state = 'sending', attempt = 1,
+  due_at = now() + interval '30 seconds';
+UPDATE deliveries SET state = 'sent', company = 'A';
+UPDATE deliveries SET state = 'delivered' WHERE channel = 'email';
+VACUUM ANALYZE;
+
+SELECT split_part(relid::regclass::text, '_2', 1) AS name,
+       sum(n_live_tup) AS rows,
+       round(sum(pg_total_relation_size(relid)) / sum(n_live_tup))
+         AS bytes_each
+FROM pg_stat_user_tables WHERE n_live_tup &gt; 100000
+GROUP BY 1 ORDER BY 1;</code></pre></figure>
+<p><code>fill.sql</code> prepares two million waiting offers:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>TRUNCATE deliveries;
+INSERT INTO deliveries (campaign_id, user_id, kind, channel, lane,
+                        end_at)
+SELECT 1, n, 'offer', 'push', 'bulk', now() + interval '4 hours'
+FROM generate_series(1, 2000000) AS n;
+VACUUM ANALYZE deliveries;
+CHECKPOINT;</code></pre></figure>
+<p>And <code>work.sql</code> is the claim <a href="../design-notifications/#can-the-database-be-the-queue">from above</a>. <code>pgbench</code> runs it again and again:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --name note-pg -e POSTGRES_PASSWORD=note \
+  -p 127.0.0.1:47201:5432 -d postgres:18
+docker cp . note-pg:/work
+docker exec -w /work note-pg createdb -U postgres note
+docker exec -w /work note-pg psql -U postgres -q note \
+  -f tables.sql -f day.sql \
+  -c &quot;CALL make_day(current_date - 1)&quot; \
+  -c &quot;CALL make_day(current_date)&quot; \
+  -c &quot;CALL make_day(current_date + 1)&quot;
+docker exec -w /work note-pg psql -U postgres -q note -f size.sql
+docker exec -w /work note-pg psql -U postgres -q note -f fill.sql
+docker exec -w /work note-pg pgbench -U postgres -n \
+  -c 8 -j 4 -T 10 -D n=100 -f work.sql note</code></pre></figure>
+<p>(In PowerShell, write each command on one line. Give the database a few seconds to start before the third command.) The result of <code>size.sql</code>, in one run:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>     name      |  rows  | bytes_each
+---------------+--------+------------
+ deliveries    | 400000 |        614
+ notifications | 200000 |        232
+ request_keys  | 200000 |        224</code></pre></figure>
+<p>The size of a delivery varies between runs, from about 540 to 620 bytes. This is the bad case, on purpose. Each row was written three or four times, and nothing was cleaned up in between, so the space of the old versions is included. In daily work PostgreSQL uses much of that space again. <code>pgbench</code> prints <code>tps</code>, the groups of 100 that were claimed and finished in a second.</p>
+<h3 id="the-jobs-of-the-worker">The jobs of the worker</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>How often</th>
+<th>If it dies halfway</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Make the offers of a campaign</td>
+<td>Always, while one runs</td>
+<td>Continues at the stored position</td>
+</tr>
+<tr>
+<td>Make the pieces for the next days</td>
+<td>Every hour, three days ahead</td>
+<td><code>IF NOT EXISTS</code>, so it can run again</td>
+</tr>
+<tr>
+<td>Drop pieces older than 30 days</td>
+<td>Every night</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Erase login codes whose minute is over</td>
+<td>Every minute</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Delete keys and daily counts older than two days</td>
+<td>Every hour</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Add up each campaign and day into a small table</td>
+<td>Every hour, for the last two days</td>
+<td>Writes the same sums again</td>
+</tr>
+</tbody></table></div>
+<p>The two that erase:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE notifications SET data = data - 'code'
+WHERE kind = 'login_code' AND data ? 'code'
+  AND id &gt;= (SELECT first_id(current_date - 1))
+  AND uuid_extract_timestamp(id) &lt; now() - interval '1 minute';
+DELETE FROM request_keys
+WHERE created_at &lt; now() - interval '2 days';</code></pre></figure>
+<p>The first uses the small index <code>codes_left</code>. The second reads the whole table of 4 GB, so once an hour is enough.</p>
+<p>If the second job of the table fails for three days, no row has a place to go, and accepting stops at midnight. So an alarm says &quot;tomorrow&#39;s piece is missing&quot;.</p>
+<h2 id="respect-the-person">Respect the person</h2>
+<p>A service could be perfect in all of this and still be hated. Five rules concern the person who gets the messages.</p>
+<h3 id="let-them-choose-and-obey-at-once">Let them choose, and obey at once</h3>
+<p>The table <code>preferences</code> holds a row only for a choice that somebody made. Without one, the default of the kind applies. Whether that may be &quot;yes&quot; for offers is a question for a lawyer.</p>
+<p>Offers need a way out inside the message itself. <a href="https://www.rfc-editor.org/rfc/rfc8058.html">RFC 8058</a> describes <strong>one-click unsubscribe</strong> for email. Two header lines name an address:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>List-Unsubscribe: &lt;https://notify.example/u/9f21c0.42.offer.email&gt;
+List-Unsubscribe-Post: List-Unsubscribe=One-Click</code></pre></figure>
+<p>The mail program shows a button. When the reader presses it, their mail company sends a <code>POST</code> to that address, without cookies and without a login. So the address itself must say who and what, and must be signed so that nobody can unsubscribe others by changing a number.</p>
+<p>Why a <code>POST</code>? Because <a href="https://www.rfc-editor.org/rfc/rfc8058.html">anti-spam software</a> opens the links in a mail by itself, to look for fraud. If a plain <code>GET</code> unsubscribed people, a virus scanner would do it for thousands of them. A <code>GET</code> only shows a page with a button.</p>
+<p>Gmail demands this for <a href="https://support.google.com/a/answer/14229414">marketing and promotional messages</a> from senders of over 5,000 mails a day, and expects it to work within 48 hours. Yahoo gives <a href="https://senders.yahooinc.com/best-practices/">2 days</a>. We need a second, since the choice is read just before each offer is sent. Receipts and login codes need no such button.</p>
+<h3 id="let-them-sleep">Let them sleep</h3>
+<p>An offer at three in the night costs you a customer. In the United States, marketing calls to homes <a href="https://www.law.cornell.edu/cfr/text/47/64.1200">before 8 a.m. or after 9 p.m.</a> are forbidden, <strong>local time at the place of the person called</strong>. Take these hours as <strong>quiet hours</strong> for offers on every channel.</p>
+<p>The trap is in &quot;local&quot;. Store the name of a time zone, such as <code>America/New_York</code>, and never a number of hours, because the number changes twice a year. Let the database do the calendar:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION waking_time(t timestamptz, zone text)
+RETURNS timestamptz LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN here::time &lt; '08:00' THEN here::date + time '08:00'
+    WHEN here::time &gt;= '21:00' THEN here::date + 1 + time '08:00'
+    ELSE here
+  END AT TIME ZONE zone
+  FROM (SELECT t AT TIME ZONE zone AS here) AS clock
+$$;</code></pre></figure>
+<p>Three people, on 14 March 2027 at 02:30 in universal time (UTC). In New York the clocks change that night:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>       zone       |        local        |        send_at
+------------------+---------------------+------------------------
+ America/New_York | 2027-03-13 21:30:00 | 2027-03-14 12:00:00+00
+ Asia/Tokyo       | 2027-03-14 11:30:00 | 2027-03-14 02:30:00+00
+ Europe/Berlin    | 2027-03-14 03:30:00 | 2027-03-14 07:00:00+00</code></pre></figure>
+<p>For New York, eight in the morning is 12:00 UTC on that day, and it was 13:00 the day before. A program that stored &quot;minus four hours&quot; in summer wakes people at seven all winter.</p>
+<p>The result goes into <code>due_at</code>, when the offer is made and again when it is about to be sent. Two details: if the morning is after the end time, the offer expires, and that is right. And if everybody who waited becomes due at eight sharp, you have made a wave of your own, so add a random part of half an hour. Login codes and order messages ignore quiet hours.</p>
+<h3 id="do-not-send-too-many">Do not send too many</h3>
+<p>Each team sends &quot;only two a week&quot;. Eight teams make sixteen. Only this service sees them all, so the limit for a person belongs here: at most two offers a day.</p>
+<p>&quot;Count, then send&quot; has the race that you know from <a href="../design-rate-limiter/">the rate limiter</a>: two senders count 1, and both send. One statement does both:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>INSERT INTO sent_today AS s (user_id, day, n)
+VALUES ($1, current_date, 1)
+ON CONFLICT (user_id, day) DO UPDATE SET n = s.n + 1
+  WHERE s.n &lt; 2
+RETURNING n;</code></pre></figure>
+<p>Run it three times for one user, and it returns 1, then 2, then no row. No row means <code>suppressed</code>, with the reason &quot;daily limit&quot;. Do it only on the first attempt of a delivery, or a retry would count twice. If a crash comes between counting and sending, one offer too few is sent, which nobody will complain about.</p>
+<p>Which two of sixteen offers should win? Teams can give each offer a value, and the service sends the best. <a href="../design-notifications/#in-real-systems">Uber built this</a>.</p>
+<h3 id="write-texts-that-cannot-break">Write texts that cannot break</h3>
+<p>A <strong>template</strong> is the text with gaps: &quot;Your order {order} has left with {carrier}.&quot; Teams change it on a page, without a release of anything.</p>
+<ul>
+<li><strong>Versions.</strong> Each change is a new version, and a notification keeps the number that was current when it was accepted. So the data and the text always fit together.</li>
+<li><strong>Escaping.</strong> <code>data</code> comes from users in the end. A person whose first name is <code>&lt;a href=...&gt;</code> must not put a link into your mail. In HTML, each value is <a href="../security-basics/">escaped</a>. In an SMS, cut long values, or one text becomes four, and four are billed.</li>
+</ul>
+<h3 id="keep-little-and-not-for-long">Keep little, and not for long</h3>
+<p>This service knows everybody&#39;s phone number, and when they buy, sign in and move house. So:</p>
+<ul>
+<li><strong>The text is not stored</strong>, only the template&#39;s number and the data, for 30 days. After that, only sums remain.</li>
+<li><strong>A login code is erased from <code>data</code></strong> when its end time has passed, and the API never shows it. Whoever can read codes can sign in as anybody.</li>
+<li><strong>Logs carry the ID</strong> of a delivery, and never the text, the number or the token.</li>
+<li><strong>Deleting an account</strong> removes the row in <code>people</code>, the addresses and the choices at once. The deliveries hold only a number that leads to nobody, and are gone after 30 days.</li>
+</ul>
+<h2 id="build-it">Build it</h2>
+<p>The part that is most often wrong is the small set of rules around one row: claiming, late answers, reports in the wrong order. Here it is without a network, so that you can place each event where it hurts. Save this as <code>states.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+
+SEND_AGAIN = {&quot;login_code&quot;: True, &quot;order_shipped&quot;: True,
+              &quot;offer&quot;: False}
+db = sqlite3.connect(&quot;:memory:&quot;, autocommit=True)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE deliveries (id TEXT PRIMARY KEY, kind TEXT, state TEXT,
+  due REAL, attempt INTEGER, maybe_sent INTEGER);&quot;&quot;&quot;)
+
+
+def add(name, kind):
+    db.execute(&quot;INSERT INTO deliveries VALUES &quot;
+               &quot;(?, ?, 'pending', 0, 0, 0)&quot;, (name, kind))
+
+
+def change(name, sql, *values):
+    &quot;&quot;&quot;One statement. True if it changed the row.&quot;&quot;&quot;
+    done = db.execute(f&quot;UPDATE deliveries SET {sql}&quot;, (*values, name))
+    return done.rowcount == 1
+
+
+def claim(name, now):
+    &quot;&quot;&quot;Returns the number of this attempt, or None.&quot;&quot;&quot;
+    row = db.execute(
+        &quot;SELECT kind, state FROM deliveries WHERE id = ? AND &quot;
+        &quot;state IN ('pending', 'sending') AND due &lt;= ?&quot;,
+        (name, now)).fetchone()
+    if row is None:
+        return None
+    kind, state = row
+    if state == &quot;sending&quot; and not SEND_AGAIN[kind]:
+        change(name, &quot;state = 'unknown', maybe_sent = 1 WHERE id = ?&quot;)
+        return None                    # its worker never came back
+    db.execute(&quot;UPDATE deliveries SET state = 'sending', due = ?, &quot;
+               &quot;attempt = attempt + 1, maybe_sent = maybe_sent OR ? &quot;
+               &quot;WHERE id = ?&quot;, (now + 30, state == &quot;sending&quot;, name))
+    return db.execute(&quot;SELECT attempt FROM deliveries WHERE id = ?&quot;,
+                      (name,)).fetchone()[0]
+
+
+def accepted(name, attempt):
+    return change(name, &quot;state = 'sent' WHERE attempt = ? AND id = ? &quot;
+                  &quot;AND state = 'sending'&quot;, attempt)
+
+
+def callback(name):
+    return change(name, &quot;state = 'delivered' WHERE id = ? AND state &quot;
+                  &quot;IN ('pending', 'sending', 'sent', 'unknown')&quot;)
+
+
+def show(text, name):
+    row = db.execute(&quot;SELECT state, attempt, maybe_sent FROM &quot;
+                     &quot;deliveries WHERE id = ?&quot;, (name,)).fetchone()
+    print(f&quot;{text:38}{row[0]:10} attempt {row[1]}&quot;
+          f&quot;{', maybe sent' * row[2]}&quot;)
+
+
+add(&quot;order-1&quot;, &quot;order_shipped&quot;)
+slow = claim(&quot;order-1&quot;, now=0)         # this worker hangs for 40 s
+print(&quot;a second worker, after 10 s:&quot;, claim(&quot;order-1&quot;, now=10))
+second = claim(&quot;order-1&quot;, now=31)
+show(&quot;another worker, after 31 s:&quot;, &quot;order-1&quot;)
+print(&quot;the slow worker's late answer counts:&quot;,
+      accepted(&quot;order-1&quot;, slow))
+print(&quot;the second worker's answer counts:&quot;,
+      accepted(&quot;order-1&quot;, second))
+show(&quot;in the end:&quot;, &quot;order-1&quot;)
+
+add(&quot;offer-1&quot;, &quot;offer&quot;)
+claim(&quot;offer-1&quot;, now=0)                # this worker dies
+claim(&quot;offer-1&quot;, now=31)
+print()
+show(&quot;an offer whose worker died:&quot;, &quot;offer-1&quot;)
+callback(&quot;offer-1&quot;)
+show(&quot;the company reports its arrival:&quot;, &quot;offer-1&quot;)
+
+add(&quot;code-1&quot;, &quot;login_code&quot;)
+n = claim(&quot;code-1&quot;, now=0)
+callback(&quot;code-1&quot;)                     # faster than our own worker
+print()
+show(&quot;a report that came before the answer:&quot;, &quot;code-1&quot;)
+print(&quot;the answer changes it:&quot;, accepted(&quot;code-1&quot;, n))
+print(&quot;the same report again changes it:&quot;, callback(&quot;code-1&quot;))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>a second worker, after 10 s: None
+another worker, after 31 s:           sending    attempt 2, maybe sent
+the slow worker's late answer counts: False
+the second worker's answer counts: True
+in the end:                           sent       attempt 2, maybe sent
+
+an offer whose worker died:           unknown    attempt 1, maybe sent
+the company reports its arrival:      delivered  attempt 1, maybe sent
+
+a report that came before the answer: delivered  attempt 1
+the answer changes it: False
+the same report again changes it: False</code></pre></figure>
+<p>In the first story a worker hangs. After 10 seconds nobody else can have the delivery. After 31 seconds another worker takes it, with attempt 2 and the mark &quot;maybe sent&quot;. Now the slow worker wakes up and wants to write its answer. <code>attempt = 1</code> is no longer true, so nothing happens. A number that only grows and that old holders cannot match is a <a href="../coordination-locks/">fencing token</a>.</p>
+<p>Did the user get the message twice? Perhaps. Fencing protects <strong>our table</strong> from the slow worker. It cannot protect the phone. If calls regularly lasted longer than the lease, every answer would be dropped, and the message sent again and again. That is why a call may last at most 10 seconds and a lease 30.</p>
+<p>The third story surprises most people. A report arrives while we still wait for the answer to our own call. If <code>callback</code> accepted only rows that are <code>sent</code>, it would be thrown away, and the message would stay <code>sent</code> for ever.</p>
+<h3 id="the-whole-service">The whole service</h3>
+<p>In the lab you build the service in Python, with SQLite and three unreliable companies that run on your own computer. You accept once, check just before sending, add lanes, retries, breakers and pools, and handle unknown outcomes, crashes and callbacks. Two things differ from the chapter. Offers also go by SMS there, so that they compete with codes, and only the email company knows keys.</p>
+<p><lab-notification-service></lab-notification-service></p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses list prices from 27 December 2026. An SMS inside the United States costs <a href="https://www.twilio.com/en-us/sms/pricing/us">$0.0083 at Twilio</a>, plus a fee of the mobile network between $0.0035 and $0.005, for which we take $0.0042. An email costs <a href="https://aws.amazon.com/ses/pricing/">$0.10 for a thousand</a> at Amazon. FCM is <a href="https://firebase.google.com/pricing">listed at no cost</a>, and APNs sends no bill for a message. The machines are Amazon&#39;s in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>: eleven small ones with 2 processors, and a managed PostgreSQL on three machines with 8 processors each.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS, DAYS = 730, 30              # in a month
+CODES, ORDERS, OFFERS = 0.3e6, 9.7e6, 10e6      # a day
+texts = CODES * DAYS
+emails = (ORDERS + OFFERS * 0.4) * DAYS
+pushes = (ORDERS + OFFERS * 0.6) * DAYS
+
+parts = {
+    &quot;SMS: 9 million at $0.0125&quot;: texts * (0.0083 + 0.0042),
+    &quot;email: 411 million at $0.0001&quot;: emails * 0.0001,
+    &quot;push: 471 million&quot;: 0,
+    &quot;3 API, 6 senders, 2 workers&quot;: 11 * 0.0725 * HOURS,
+    &quot;load balancer&quot;: 25,
+    &quot;database, 3 machines, 900 GB&quot;: 2.89 * HOURS + 3 * 900 * 0.115,
+}
+total = sum(parts.values())
+for name, dollars in parts.items():
+    print(f&quot;{name:32}{dollars:9,.0f}  {dollars / total:4.0%}&quot;)
+print(f&quot;{'total, dollars a month':32}{total:9,.0f}&quot;)
+asked = (CODES + ORDERS + OFFERS) * DAYS
+print(f&quot;for a million notifications: {total / asked * 1e6:,.0f}&quot;)
+
+print(&quot;\nWhat would lower it, dollars a month:&quot;)
+print(f&quot;  half of the codes by push: {texts / 2 * 0.0125:,.0f}&quot;)
+print(f&quot;  order emails only for the 40% who did not open the push: &quot;
+      f&quot;{ORDERS * DAYS * 0.6 * 0.0001:,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>SMS: 9 million at $0.0125         112,500   72%
+email: 411 million at $0.0001      41,100   26%
+push: 471 million                       0    0%
+3 API, 6 senders, 2 workers           582    0%
+load balancer                          25    0%
+database, 3 machines, 900 GB        2,420    2%
+total, dollars a month            156,627
+for a million notifications: 261
+
+What would lower it, dollars a month:
+  half of the codes by push: 56,250
+  order emails only for the 40% who did not open the push: 17,460</code></pre></figure>
+<p>Not included: people, support, logs, traffic, tax, and numbers and registrations for SMS. In other countries an SMS can cost ten times as much. Large senders negotiate.</p>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>Login codes are 1% of the deliveries and 72% of the bill.</strong> Everything that you build yourself is 2%.</li>
+<li><strong>So the cheapest message is the one that is not sent by SMS.</strong> A user who has the app can get the code by push. Half of the codes moved saves $56,250 a month, 18 times the cost of all our machines. The American standards institute NIST also calls codes over the telephone network <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">restricted</a>, because a number can be taken over. Best of all is a sign-in without codes, such as <a href="../auth/">passkeys</a>.</li>
+<li><strong>No offers by SMS.</strong> One campaign of 5 million would cost $62,500.</li>
+<li><strong>Two channels for one event cost money too.</strong> Sending the order email only if the push was not opened saves $17,460. <a href="../design-notifications/#email-only-if-the-push-was-not-opened">It is a small change</a>.</li>
+<li><strong>A bug can cost more than the whole system.</strong> A loop that sends 10 codes a second to the wrong place burns $10,800 in a day. Limits on spending are part of the design.</li>
+</ul>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to about 100,000 messages a day</td>
+<td>One table in the database that you have, one sender inside your application, keys, end times, choices</td>
+<td>Lanes, campaigns, a service of its own, second providers</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, several teams, first campaigns</td>
+<td>Stages 3 to 5: lanes, places for each provider, the worker, callbacks</td>
+<td>A second provider for email</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, 10 times our brief</td>
+<td>Shards by user, more senders</td>
+<td>One table for all</td>
+</tr>
+</tbody></table></div>
+<p>You can also buy all of this as a service, often the right choice for a small team. Keep the table of what you asked for, so that you can leave.</p>
+<p>What must be right from the first day is small: one transaction, an end time for each kind, one place for choices, and signed unsubscribe addresses.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>At 3 times the campaign</strong>, 15 million in ten minutes, nothing of ours gives way first. FCM does. We would need 15,000 push messages a second and may send 10,000. Ask for more, weeks before. FCM also wants <a href="https://firebase.google.com/docs/cloud-messaging/scale-fcm">a ramp from 0 to the full rate over at least 60 seconds</a>, and no big sends within 2 minutes of a full quarter of an hour, when everybody else sends. The email company has a limit too, and the receivers distrust a sender that is suddenly three times as loud.</p>
+<p><strong>Your own shop is also behind the campaign.</strong> If 5% of five million people open the message in ten minutes, that is 417 visits a second to one page that was quiet before. Tell the team that runs the page, or slow the campaign down.</p>
+<p><strong>At 10 times everything</strong>, 90,000 changes of state a second and 5.5 TB for a month, one primary is no longer enough. Divide the tables by user over several databases, each with its own senders. Nothing joins two users, so the cut is clean. A campaign becomes one row in each shard. Before that, shorten the time that deliveries are kept, which is the cheapest way to a smaller database.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Load balancer</td>
+<td>Teams get no answer and repeat</td>
+<td>A managed service in all zones</td>
+</tr>
+<tr>
+<td>One API server</td>
+<td>Nothing</td>
+<td>The balancer removes it. Keys make the repeats safe</td>
+</tr>
+<tr>
+<td>All API servers</td>
+<td>No new messages</td>
+<td>Stored ones are still sent. Callbacks come again later</td>
+</tr>
+<tr>
+<td>Database primary</td>
+<td>Nothing accepted or sent for about a minute</td>
+<td>A standby takes over. Answers that senders hold are written afterwards</td>
+</tr>
+<tr>
+<td>One standby</td>
+<td>Nothing</td>
+<td>The other one confirms</td>
+</tr>
+<tr>
+<td>Both standbys</td>
+<td>Nothing is accepted</td>
+<td>No commit can finish. A person decides whether to go on without</td>
+</tr>
+<tr>
+<td>One sender</td>
+<td>Some codes 30 s late, perhaps twice</td>
+<td>Leases end. About 290 messages are in doubt during a campaign</td>
+</tr>
+<tr>
+<td>All senders</td>
+<td>Everything waits</td>
+<td>Codes expire. Start them, and the urgent lane goes first</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>A campaign stops growing</td>
+<td>The spare takes the lock in the database and continues</td>
+</tr>
+<tr>
+<td>Email company, slow or away</td>
+<td>Offers late</td>
+<td>The breaker opens. Orders go to the second company</td>
+</tr>
+<tr>
+<td>SMS company</td>
+<td>Some codes late or twice</td>
+<td>Second company. Login page offers another way</td>
+</tr>
+<tr>
+<td>Push service</td>
+<td>Order news only by email</td>
+<td>Nobody else can do it. Push waits, up to its end time</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>Nothing, or a minute without the primary</td>
+<td>Four senders carry the ordinary load</td>
+</tr>
+</tbody></table></div>
+<p>Three failures deserve more thought.</p>
+<p><strong>The database dies while senders are calling.</strong> They come back with answers and cannot write them. If they threw them away, every message would be sent again after the failover. So a sender keeps its answers and tries to write them, and after a pause all senders wait 5 seconds before they claim rows whose lease ran out. First the answers, then the new work.</p>
+<p><strong>The provider says yes to everything and delivers nothing.</strong> All calls succeed, no breaker opens, no error is logged. Examples: a blocked sender name, a network that swallows texts, an expired certificate. Only the callbacks show it. So watch the share of <code>delivered</code> for each company and country, and for codes the share that is used.</p>
+<p><strong>A bad template</strong> is accepted, sent and delivered, to two million people. Therefore a campaign starts with 1% and waits ten minutes.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p><strong>Release a sender.</strong> On the signal to stop, it claims nothing more, finishes its open calls, at most 10 seconds, writes the answers and ends. A sender that is simply killed leaves 290 doubts. Replace them one by one, and give the first a tenth of the traffic for ten minutes, watching the share of 4xx, because a sender that builds every request wrongly starts perfectly well.</p>
+<p><strong>Count the connections.</strong> Three API servers with 10 connections, six senders with 5, two workers with 2 are 64. PostgreSQL allows <a href="https://www.postgresql.org/docs/18/runtime-config-connection.html">typically 100</a>. A sender with 410 open calls needs 5 connections, because it talks to the database in groups and never while it waits for a provider.</p>
+<p><strong>When the primary dies</strong>, the steps are those of every PostgreSQL with standbys: notice, cut off the old one, promote the standby that is further ahead, point the others at it, open new connections. <a href="../design-url-shortener/#run-it-every-day">The URL shortener</a> goes through them one by one. New here is the order afterwards: answers first, then expired leases, then new claims, urgent before all.</p>
+<p><strong>After a restore from a backup, do not simply switch on the senders.</strong> Every delivery that was sent since the backup is <code>pending</code> again. <a href="../design-notifications/#4-the-restore">Exercise 4</a> works out the steps. Practise them once a quarter, with providers that only pretend.</p>
+<p><strong>Give each program little power.</strong> The API server may add rows and set a state. It cannot change who gets a message:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>GRANT SELECT, INSERT ON notifications, deliveries, request_keys
+  TO api;
+GRANT UPDATE (state, reason) ON deliveries TO api;</code></pre></figure>
+<p>Only the senders hold the keys of the providers, in <a href="../security-basics/#secrets">a secret store</a>. Whoever has them can write to every customer in your name.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<p>All machines can be healthy while nobody gets a message. Watch waiting time and arrivals before processors and memory. The values are examples for this design:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Codes with the SMS company within 5 s</td>
+<td>Over 99.9%</td>
+<td>Below 99% for 5 minutes</td>
+</tr>
+<tr>
+<td>Age of the oldest due message, urgent lane</td>
+<td>Under 1 s</td>
+<td>Over 10 s for 2 minutes</td>
+</tr>
+<tr>
+<td>The same, normal lane</td>
+<td>Under 5 s</td>
+<td>Over 10 minutes</td>
+</tr>
+<tr>
+<td>Codes that are used by somebody</td>
+<td>About 80%</td>
+<td>Falls by a quarter: fraud, or texts that do not arrive</td>
+</tr>
+<tr>
+<td>Requests accepted</td>
+<td>Over 99.95%</td>
+<td>Below 99% for 5 minutes</td>
+</tr>
+<tr>
+<td>A test message to our own phones, every 5 minutes on each channel</td>
+<td>Arrives within 30 s</td>
+<td>Two in a row missing</td>
+</tr>
+</tbody></table></div>
+<p><strong>The age of the oldest message</strong> is worth more than the number of waiting ones. A million waiting offers are normal in a campaign. One waiting code that is 20 seconds old is a fault. Measure it for each lane and each provider.</p>
+<p><strong>What does 99.9% allow?</strong> Of 9 million codes a month, 9,000 may be later than 5 seconds. One failover of a minute at the peak costs about 600 of them. A campaign in the wrong lane would use up everything in 15 minutes.</p>
+<p>Look at these in working hours:</p>
+<ul>
+<li><strong>Share of <code>unknown</code></strong> for each provider. It should be close to zero. A rise means timeouts that are too short, or a provider in trouble.</li>
+<li><strong>Bounces and complaints</strong>, for each campaign. Stop a campaign by itself when complaints pass 0.1%.</li>
+<li><strong>Money spent on SMS in the last hour</strong>, for each country.</li>
+<li><strong>Age of the oldest open transaction</strong> on the primary. <a href="../design-notifications/#can-the-database-be-the-queue">You saw why</a>.</li>
+</ul>
+<p>To follow one message, use its ID everywhere: in our logs, as the key of the provider, in the callbacks. When a customer says &quot;I never got it&quot;, support should see the whole life of the message on one page.</p>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p>This service can speak to every customer in the name of the company. For a thief that is worth more than most databases.</p>
+<ul>
+<li><strong>Fraud with SMS.</strong> In <strong>SMS pumping</strong>, programs ask for login codes to be sent <a href="https://www.twilio.com/docs/verify/preventing-toll-fraud">to a range of numbers controlled by a specific mobile network operator</a>, who shares the income with the fraudster. You pay for every text. The sign is a rise of codes to one range or country, of which none is used. Allow only countries where you have customers. Limit codes for each number, user, network address and range of numbers, with the <a href="../design-rate-limiter/">limiter</a>. This also protects a stranger whose number somebody types in a hundred times. Set a ceiling for each country and day that stops sending and wakes somebody.</li>
+<li><strong>A team&#39;s stolen key.</strong> Each team may send only its own kinds, at its own rate. A campaign over 10,000 people needs a second person to approve it.</li>
+<li><strong>Links in texts.</strong> Otherwise a fault in one team&#39;s page lets a stranger send a fraudulent link from your number. Only templates contain links, and only to your own domains.</li>
+<li><strong>False callbacks.</strong> Without a check of the signature, anyone could mark all numbers as dead. Compare signatures in constant time, and accept a provider&#39;s word only for its own channel.</li>
+<li><strong>A changed address.</strong> When an email address or a number changes, tell the <strong>old</strong> one. A thief who has taken over an account changes it first.</li>
+</ul>
+<h2 id="worked-example-the-email-company-has-a-bad-hour">Worked example: the email company has a bad hour</h2>
+<p>The second question of the brief: the email company answers slowly for an hour. What happens to everything else?</p>
+<p>Take the worst case. It is the busiest hour, with 337 order messages a second on push and on email, and 10 login codes. At minute 0 every email call begins to take 8 seconds in place of 0.2. That is slow, but below our timeout of 10. At minute 10 a campaign starts, 3 million by push and 2 million by email. Save this as <code>hour.py</code>. It goes second by second through three designs:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque
+
+SLOW = range(0, 3600)              # the email company's bad hour
+BEGIN = 600                        # the campaign, ten minutes later
+RATE = {(&quot;urgent&quot;, &quot;sms&quot;): 10, (&quot;normal&quot;, &quot;push&quot;): 337,
+        (&quot;normal&quot;, &quot;email&quot;): 337}  # new deliveries a second
+WAVE = {(&quot;bulk&quot;, &quot;push&quot;): 3_000_000, (&quot;bulk&quot;, &quot;email&quot;): 2_000_000}
+LIMIT = {&quot;push&quot;: 9000, &quot;email&quot;: 4000, &quot;sms&quot;: 100, &quot;email 2&quot;: 400}
+
+
+def seconds(company, now):         # how long one call takes
+    if company == &quot;email&quot; and now in SLOW:
+        return 8
+    return {&quot;push&quot;: 0.1, &quot;sms&quot;: 0.3}.get(company, 0.2)
+
+
+def run(pools, second_company=False):
+    &quot;&quot;&quot;pools: name -&gt; (places, the most that bulk may use)&quot;&quot;&quot;
+    lines = {name: deque() for name in (*RATE, *WAVE)}
+    free = {name: size for name, (size, _) in pools.items()}
+    bulk_now = dict.fromkeys(pools, 0)
+    back, waited, last = {}, dict.fromkeys(lines, 0), {}
+
+    def serve(name, now, left, limit):
+        &quot;&quot;&quot;Sends what it can from the front. False: no more now.&quot;&quot;&quot;
+        lane, to = name
+        pool = to if to in pools else &quot;all&quot;
+        if second_company and to == &quot;email&quot; and 10 &lt;= now &lt; 3600:
+            if lane == &quot;bulk&quot;:     # the breaker is open, offers wait
+                return False
+            to = &quot;email 2&quot;
+        call, room = seconds(to, now), left[pool]
+        if lane == &quot;bulk&quot;:
+            room = min(room, pools[pool][1] - bulk_now[pool])
+        born, size = lines[name][0]
+        n = min(int(room / min(call, 1)), limit[to], size)
+        if n &lt; 1:
+            return False
+        limit[to] -= n
+        left[pool] -= n * min(call, 1)
+        if call &gt;= 1:              # these places stay taken
+            free[pool] -= n
+            bulk_now[pool] += n * (lane == &quot;bulk&quot;)
+            back.setdefault(now + call, []).append((pool, lane, n))
+        waited[name], last[name] = max(waited[name], now - born), now
+        lines[name][0][1] -= n
+        if n == size:
+            lines[name].popleft()
+        return True
+
+    for now in range(3 * 3600):
+        arriving = RATE | WAVE if now == BEGIN else RATE
+        for name, n in arriving.items():
+            lines[name].append([now, n])
+        for pool, lane, n in back.pop(now, ()):
+            free[pool] += n
+            bulk_now[pool] -= n * (lane == &quot;bulk&quot;)
+        left, limit = dict(free), dict(LIMIT)
+        for lane in (&quot;urgent&quot;, &quot;normal&quot;, &quot;bulk&quot;):
+            names = {name for name in lines if name[0] == lane}
+            while names := {name for name in names if lines[name]}:
+                oldest = min(names, key=lambda x: (lines[x][0], x))
+                if not serve(oldest, now, left, limit):
+                    names.discard(oldest)
+    return waited, last
+
+
+def span(seconds):
+    if seconds &lt; 100:
+        return f&quot;{seconds} s&quot;
+    return f&quot;{seconds / 60:.0f} min&quot;
+
+
+def show(title, result):
+    waited, last = result
+    print(title)
+    print(&quot;  longest wait:  &quot;, &quot;, &quot;.join(
+        f&quot;{what} {span(waited[name])}&quot; for what, name in
+        zip((&quot;login code&quot;, &quot;order push&quot;, &quot;order email&quot;), RATE)))
+    print(&quot;  campaign done: &quot;, &quot;, &quot;.join(
+        f&quot;{name[1]} after {span(last[name] - BEGIN)}&quot;
+        for name in WAVE))
+
+
+own = {&quot;push&quot;: (1200, 900), &quot;email&quot;: (1200, 900), &quot;sms&quot;: (60, 0)}
+show(&quot;One pool of 2,460 for all companies&quot;,
+     run({&quot;all&quot;: (2460, 2460)}))
+show(&quot;A pool for each company&quot;, run(own))
+show(&quot;A breaker and a second email company as well&quot;, run(own, True))</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>One pool of 2,460 for all companies
+  longest wait:   login code 0 s, order push 6 min, order email 6 min
+  campaign done:  push after 56 min, email after 60 min
+A pool for each company
+  longest wait:   login code 0 s, order push 0 s, order email 33 min
+  campaign done:  push after 6 min, email after 62 min
+A breaker and a second email company as well
+  longest wait:   login code 0 s, order push 0 s, order email 5 s
+  campaign done:  push after 6 min, email after 59 min</code></pre></figure>
+<p><strong>One pool for all.</strong> 2,460 places with calls of 8 seconds let 307 emails a second through, and 337 come in. The orders cannot keep up, and because push and email share the places, <strong>push messages wait six minutes for a problem of the email company</strong>. The push half of the campaign needs 56 minutes and not 6. Login codes are safe here only because their lane goes first and places become free all the time. With calls of 30 seconds they would wait too, as <code>lanes.py</code> showed.</p>
+<p><strong>A pool for each company.</strong> Push and SMS notice nothing at all. That is the answer to the brief&#39;s question, and it costs three numbers in a configuration. Email itself is worse off now: 1,200 places at 8 seconds are 150 a second. The line grows by 187 a second, to 673,000 after the hour, and an order email waits up to 33 minutes. Then the company is well again. 4,000 a second go out, the orders are through after 3 minutes, and the offers 9 minutes later.</p>
+<p><strong>A breaker and a second company.</strong> The breaker sees that most calls take over 2 seconds, and opens. Order emails go to the second company, 337 of the 400 a second that we agreed on. Nobody waits longer than the 5 seconds at the beginning. Offers wait for the first company and are finished 59 minutes after the start of the campaign. Their end time is 4 hours, so none is lost.</p>
+<p><strong>What should wait and what should expire?</strong> Look at the table of kinds once more. A login code never uses email here. An order message is still useful after an hour. An offer &quot;for the next hour only&quot; is not, and its team should have set the end time to an hour. Then two million offers expire, and the report to the marketing team says so.</p>
+<p><strong>Why not send the offers through the second company too?</strong> It has agreed to 400 a second and knows us from 5% of the ordinary mail. Two million offers would take 83 minutes at that speed, longer than waiting. Faster, and to the receivers it looks like fraud.</p>
+<p><strong>What if the calls had taken 12 seconds and not 8?</strong> Then each one runs into our timeout, and the outcome is unknown. The mail was probably sent. An order message would be sent again and again, and one customer could get five. So a missing answer from email is followed by a wait of 15 minutes before the retry, which gives the report from the company time to arrive and settle it.</p>
+<p><strong>Decision:</strong> separate pools from the first campaign on. The second email company comes when 33 minutes for an order email are too long for the business. For login codes, a second SMS company is worth it from the start.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<p>Three wishes come up in almost every discussion of this system.</p>
+<h3 id="ten-likes-one-message">Ten likes, one message</h3>
+<p>&quot;Ana likes your photo.&quot; &quot;Ben likes your photo.&quot; After the tenth push in five minutes, people turn the app off. A <strong>digest</strong> collects what belongs together and sends one message: &quot;Ana, Ben and 8 others like your photo&quot;.</p>
+<p>A new small table holds what is being collected. The first like opens a digest and sets the time when it closes. The next ones only add a name:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE open_digests (
+  user_id   bigint,
+  kind      text,
+  items     jsonb NOT NULL,
+  closes_at timestamptz NOT NULL,
+  PRIMARY KEY (user_id, kind)
+);
+
+INSERT INTO open_digests AS d
+VALUES ($1, 'like', jsonb_build_array($2::text),
+        now() + interval '10 minutes')
+ON CONFLICT (user_id, kind) DO UPDATE
+  SET items = d.items || excluded.items;</code></pre></figure>
+<p>Every second the worker closes what is due. Closing and making the notification are one statement, so a crash can neither lose a like nor send one twice:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH closed AS (
+  DELETE FROM open_digests WHERE closes_at &lt;= now() RETURNING *
+), asked AS (
+  INSERT INTO notifications (team, user_id, kind, data, template)
+  SELECT 'social', user_id, kind,
+         jsonb_build_object('names', items), 3
+  FROM closed RETURNING id, user_id, kind
+)
+INSERT INTO deliveries (notification_id, user_id, kind, channel,
+                        lane, end_at)
+SELECT id, user_id, kind, 'push', 'normal',
+       now() + interval '24 hours'
+FROM asked;</code></pre></figure>
+<p>A like that arrives in the same moment either gets in before the delete, or waits for it and opens a new digest. The senders do not change at all. The price is that the first like is seen ten minutes later.</p>
+<h3 id="messages-inside-the-app">Messages inside the app</h3>
+<p>The bell with a red number shows the messages of the last weeks. Nearly everything for it exists already: <code>notifications</code> holds user, kind and data. Add an index on <code>(user_id, id DESC)</code> and a small table with the ID up to which each person has read. &quot;Unread&quot; is then the number of newer rows, up to 99, and nobody writes a &quot;read&quot; mark into thirty rows.</p>
+<p>If the app is open, <a href="../realtime/">server-sent events</a> can tell it to look again. What the phone threw away can still be found here.</p>
+<h3 id="email-only-if-the-push-was-not-opened">Email only if the push was not opened</h3>
+<p>Sending both at once is simple and annoying. Better is: push now, and an email after an hour if nobody has opened the push.</p>
+<p>Make both deliveries at the start, in the same transaction, and give the email a <code>due_at</code> one hour later. When the app is opened from the push, it tells our API, and that ends the email:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE deliveries SET state = 'suppressed', reason = 'push opened'
+WHERE notification_id = $1 AND channel = 'email'
+  AND state = 'pending';</code></pre></figure>
+<p>No timer and no new part is needed. The planned email is a row like any other, and it survives every crash. If the &quot;opened&quot; comes after the email was claimed, no row changes, and the user gets both. This cuts the emails for orders by 60% if 60% open the push, the $17,460 from the bill.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>A topic in Kafka for each channel and priority.</strong> API servers write to <code>email-urgent</code>, <code>email-bulk</code> and so on, and groups of consumers call the providers. This is the most common drawing, and right at ten times our size or when the company lives on Kafka already. Know what it adds. A consumer reads a partition in order, so one message that must be tried again in 10 minutes needs <a href="../failure-handling/">extra topics for retries</a>. &quot;Stop the campaign&quot; cannot remove what is already in the topic, so each consumer has to look up the campaign all the same. And the database stays.</p>
+<p><strong>A service for each channel.</strong> Push, email and SMS become three programs with three teams. The walls between them are then very strong. For one team, places for each provider inside one program do the same, and there is one set of rules for end times, choices and retries, not three that drift apart.</p>
+<p><strong>A list in Redis.</strong> Pushing to a list and popping from it is fast, and many job libraries work like this. But a message that is popped is gone from the list, so a crash loses it unless you use a <a href="../message-queues/">second list or streams</a>. Redis also answers before the data is safe on disk, with <a href="../redis/">its usual settings</a>. For offers that may be fine. For something that we answered with 202 it is not.</p>
+<p><strong>Topics of the push service.</strong> With FCM an app can subscribe to <code>sale-news</code>, and one call reaches all subscribers. For the result of a football match this is perfect: everybody gets the same thing, at once. For offers we need choices, quiet hours and limits for each person, and the provider knows none of them.</p>
+<p><strong>Everything in the calling teams.</strong> Each team sends by itself, and no central service can fail. But nobody can count two offers a day across eight teams, and &quot;turn off&quot; is built eight times. The need for <strong>one</strong> place that knows the person is the real reason for this service.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<p>Answer each aloud before you open it.</p>
+<details><summary>Why is the queue in PostgreSQL? Everybody knows that a database is not a queue.</summary><p>Because the numbers allow it: 9,000 deliveries a second are needed, and claiming in groups of 100 gave over twice that on a laptop. In return, storing the request and putting it in line are one commit. The saying is true for one commit per message, and for long open transactions. We avoid the first and watch the second.</p>
+</details><details><summary>Your lease is 30 seconds. What if a sender stops for a minute and then goes on?</summary><p>Its deliveries were taken over by others. When it wakes up, its answers are refused, because the attempt number has moved on. But calls that it had prepared may still go out, and then users get a second message. To make this rarer, a sender compares its own clock with the start of the lease just before each call, and drops the call if 15 seconds have passed. Rarer is not never.</p>
+</details><details><summary>How do you know that messages arrive, and not only that they were accepted?</summary><p>From callbacks, from a test phone and test mailbox for each provider, and from what people do: the share of codes that somebody types in. The last one is the most honest. Push tells the least. For Apple&#39;s phones we learn that the service accepted it, and only the app itself can report that it was opened.</p>
+</details><details><summary>What do you do about a user with three phones?</summary><p>Three living tokens, so three push deliveries, each with its own token, state and end. One row for all three would raise the question what <code>failed</code> means when one of three tokens is dead. When one is opened, the app can clear the other two. The unique key at the provider is then the delivery and not the notification. Our estimate counted one phone for each person, so multiply the push numbers by your real average.</p>
+</details><details><summary>What is the weakest point of your design?</summary><p>The database primary. Everything goes through it, and a failover costs a minute in which no code is sent. We accept that, because the login page can offer another way. If the business cannot, codes get a small path of their own: a separate database and senders that do nothing else. The second weak point is outside: for phones there is one push service each, and nobody can replace it.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>202 after a commit</td>
+<td>Wait for the provider</td>
+<td>Teams do not hang with it</td>
+<td>A caller must know the outcome at once</td>
+</tr>
+<tr>
+<td>PostgreSQL as the line</td>
+<td>Broker and outbox</td>
+<td>One commit, 9,000 a second in groups</td>
+<td>One primary cannot write it all</td>
+</tr>
+<tr>
+<td>Lanes, and places kept free</td>
+<td>One line, or priority alone</td>
+<td>A code waits 500 s, or 30 s</td>
+<td>Never, only the numbers change</td>
+</tr>
+<tr>
+<td>Places and a breaker for each provider</td>
+<td>One pool</td>
+<td>Push waits 6 minutes for email</td>
+<td>You have one provider</td>
+</tr>
+<tr>
+<td>Send again when in doubt, except offers</td>
+<td>One rule for all</td>
+<td>A lost code hurts, a double offer annoys</td>
+<td>All providers accept keys</td>
+</tr>
+<tr>
+<td>A second email company for orders</td>
+<td>Wait</td>
+<td>33 minutes for an order email</td>
+<td>An hour&#39;s delay is acceptable</td>
+</tr>
+</tbody></table></div>
+<p>When is none of this needed? If one application sends a few thousand emails a day, call the provider from a job queue in that application, with a key and an end time.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Duolingo</strong> showed a five-second advertisement during the Super Bowl of 2024 and <a href="https://www.infoq.com/news/2024/04/qcon-london-duolingo-super-bowl/">sent 4 million push notifications in the same break</a>, 95% within 3.9 seconds and 99% within 5.7. A normal campaign path could not do it: their largest push before had gone to <a href="https://blog.duolingo.com/super-bowl-commercial-2024">500,000 learners in 60 seconds</a>, and it caused a few crashes. The answer was preparation. The list of people and devices was uploaded before, 5,000 workers were started hours ahead, the data was loaded into memory, and rehearsals began with a million users. A queue that removes duplicates stood at the entrance, so that the button worked only once.</p>
+<p><strong>Netflix</strong> tells its devices about changes with a system called RENO. It <a href="https://www.infoq.com/news/2022/03/netflix-reno">segments incoming events by priority and routes them to priority-specific queues</a> with a separate group of machines behind each, so that one can fail without its neighbours. Events that are older than a limit are not processed.</p>
+<p><strong>Uber</strong> found that teams sent push messages to the same person <a href="https://www.uber.com/en-US/blog/how-uber-optimizes-push-notifications-using-ml/">within minutes and hours of each other</a>, some of which contradicted each other. It built one gateway that keeps each person&#39;s marketing messages in an inbox and decides when to send which, with an end time, a time window and a limit for each day. What does not fit is dropped, the least valuable first.</p>
+<p><strong>37signals</strong>, the makers of the email service HEY, moved their background jobs from Redis into a relational database with <code>SKIP LOCKED</code>. When they published the library, it ran <a href="https://dev.37signals.com/introducing-solid-queue/">about a third of roughly 18 million jobs a day</a>. They name simple operation as the main gain. Their design keeps the table that workers ask as small as possible, which is what our partial index is for.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Calling the provider inside the transaction of the order.</strong> The provider&#39;s slowness then holds database locks, and a rollback cannot take back an SMS.</p>
+<p><strong>A priority without places kept free.</strong> It passes every test with a fast provider and fails on the day when calls hang.</p>
+<p><strong>A new key for every try.</strong> The provider sees a new message each time, and the key protects nobody.</p>
+<p><strong>Checking choices only on arrival.</strong> The offer waits for ten minutes, and the user who turned offers off in the fifth still gets it.</p>
+<p><strong>Calling a timeout &quot;failed&quot;.</strong> The team reads &quot;failed&quot;, sends a new request, and the user has two messages.</p>
+<p><strong>No end time.</strong> After an outage of an hour, the system first sends an hour of dead login codes.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-a-larger-campaign">1. A larger campaign</h3>
+<p>The brief changes: 12 million in ten minutes, 60% push. How many push and email calls a second is that, with the ordinary load? Which limit stops you first, and how many places does each provider need?</p>
+<details><summary>Solution</summary><p>12 million in 600 seconds are 20,000 a second: 12,000 push and 8,000 email. With 337 orders each: 12,337 and 8,337. FCM&#39;s 10,000 a second stops push, and our agreement of 4,000 stops email, more than twice over. Places: 12,337 × 0.1 = 1,234 for push, just over our 1,200, and 8,337 × 0.2 = 1,667 for email.</p>
+<p>Places are cheap to add, and limits take weeks to raise. At today&#39;s limits (9,000 and 4,000) the campaign needs 7.2 million / 8,663 = 14 minutes for push and 4.8 million / 3,663 = 22 minutes for email. Perhaps that is good enough.</p>
+</details><h3 id="2-take-the-key-away">2. Take the key away</h3>
+<p>In <code>duplicates.py</code>, let the provider get a new key for each call: give <code>send</code> in part 2 a counter and call <code>provider.send(f&quot;d1-{count}&quot;)</code> with a number that grows. Predict the line &quot;send again with a key&quot;, then run it.</p>
+<details><summary>Solution</summary><p>The line becomes 1, 2, 1, the same as &quot;send again&quot;. The provider remembers a key that never comes back. A key must name the <strong>message</strong> and not the <strong>attempt</strong>, so it is made once, when the delivery is stored, and stays the same through all retries and all senders. The ID of the delivery is such a name.</p>
+</details><h3 id="3-how-many-workers-must-stay-free">3. How many workers must stay free?</h3>
+<p>In <code>lanes.py</code>, codes come at 10 a second and take 0.3 seconds each. Calculate how many workers they keep busy on average. Then set <code>RESERVED</code> to 1, 3 and 6 and look at the last line. Why is the average not enough?</p>
+<details><summary>Solution</summary><p>10 × 0.3 = 3 on average. With 1 kept free, the worst wait is 20.5 seconds, with 3 it is 3.4, and with 6 it is 0.2. While the offers hang, the kept workers are alone with the codes. With 1 they can do 3.3 a second and 10 come in, so the line grows until other workers return. With exactly 3 there is no room for a busy moment, and codes do not come evenly. Take two or three times the average.</p>
+</details><h3 id="4-the-restore">4. The restore</h3>
+<p>The database was lost at 14:40. The backup brings it back to 14:00. In between, a campaign sent 2 million offers, and 8,000 codes and 540,000 order messages went out. Write the steps before you start the senders. Who gets something twice, and who gets nothing?</p>
+<details><summary>Solution</summary><ol>
+<li>Keep the API and the senders stopped.</li>
+<li>Codes: do nothing. They have expired.</li>
+<li>Offers: set the campaign to <code>stopped</code>. Its position is that of 14:00, so continuing would send again to everybody who was reached after that. Ask the push and the email company for what they sent with this campaign&#39;s name, move the position, then continue. If they cannot tell, leave it.</li>
+<li>Orders due before 14:40: mark them <code>unknown</code>. Callbacks and the companies&#39; lists settle most.</li>
+<li>Orders accepted after 14:00 are <strong>not in the database at all</strong>, though we said 202. The teams&#39; own systems still know them. Ask the order team to send everything since 14:00 again, with the same keys. Those that we had already sent go out twice, because the keys of these 40 minutes are lost as well.</li>
+<li>Start the API, then the senders, with bulk switched off for the first quarter of an hour.</li>
+</ol>
+<p>The lesson is in step 5. After a restore, &quot;never lost&quot; depends on callers who can repeat, with a key that belongs to the event and not to the moment.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A notification service accepts wishes and fulfils them later. <strong>202</strong> is a promise, so it is given only after one <strong>transaction</strong> has stored the key, the notification and its deliveries.</li>
+<li><strong>Lanes</strong> decide what goes next, and <strong>places kept free</strong> make sure that somebody is there to take it. A campaign needs both to stay out of the way of login codes.</li>
+<li>Each <strong>provider</strong> has its own places and its own <strong>breaker</strong>. A slow company then harms only its own channel.</li>
+<li>Between the call and the written result lies a gap that no design closes. The provider&#39;s <strong>key</strong> helps, otherwise the <strong>kind</strong> decides: codes and orders again, offers never. <code>unknown</code> is an honest state.</li>
+<li>An <strong>end time</strong> for each message throws the useless away, and lets the system recover from an outage in the right order.</li>
+<li>The database can be the line: <code>SKIP LOCKED</code>, a <strong>lease</strong> in <code>due_at</code>, a partial index, and groups. Its enemy is the transaction that somebody left open.</li>
+<li>&quot;Accepted&quot; is not &quot;arrived&quot;. <strong>Callbacks</strong>, dead addresses and complaints flow back and change what is sent next.</li>
+<li>Choices, quiet hours and limits are checked <strong>just before sending</strong>. And at list prices, 1% of the messages, the SMS codes, make up most of the bill.</li>
+</ul>
+<p>Our messages were a line of text, and other companies carried them. What if people hand you the bytes themselves, three megabytes at a time, two million times a day, and each photo is then looked at from all over the world? That is <a href="../design-image-hosting/">image hosting</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain how a push message reaches a phone, and three ways in which &quot;accepted&quot; does not mean &quot;seen&quot;.</li><li>I can show with numbers why priority alone does not protect login codes from slow calls.</li><li>I can name every place where a crash loses or repeats a message, and what prevents or decides each.</li><li>I can explain why no design can send exactly once without help from the provider.</li><li>I can claim work from a table with SKIP LOCKED and a lease, and say what an open transaction does to it.</li><li>I can make a campaign of millions that continues after a crash and stops when told.</li><li>I can calculate how a line grows while a provider is slow, and when it is empty again.</li><li>I can build unsubscribing, quiet hours and a daily limit without a race or a wrong time zone.</li><li>I can handle callbacks that repeat, arrive early or carry a wrong signature.</li><li>I can estimate the monthly cost, name the largest line, and say what it changes in the design.</li><li>I can bring the service back after a restore without sending everything again.</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-rate-limiter/" class="prev"><span class="aside">Previous</span><span>11.3 Design: Rate Limiter Service</span></a><a href="../design-file-storage/" class="next"><span class="aside">Next</span><span>11.5 Design: File Storage and Sync</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-post-room">Start with a post room</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#how-the-last-step-works">How the last step works</a></li><li><a href="#lanes-keep-the-campaign-out-of-the-way">Lanes: keep the campaign out of the way</a></li><li><a href="#what-makes-a-duplicate">What makes a duplicate</a></li><li><a href="#can-the-database-be-the-queue">Can the database be the queue?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#respect-the-person">Respect the person</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-the-email-company-has-a-bad-hour">Worked example: the email company has a bad hour</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

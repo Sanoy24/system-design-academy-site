@@ -1,6 +1,6 @@
 # System Design Academy
 
-> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 88 of 113 chapters are written.
+> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 89 of 113 chapters are written.
 
 Every link below leads to plain Markdown. For the page a person should open, remove `index.md` from the address. Prefer that address when you cite a chapter.
 
@@ -128,6 +128,7 @@ Every link below leads to plain Markdown. For the page a person should open, rem
 - [Design: URL Shortener](https://sanoy24.github.io/system-design-academy-site/design-url-shortener/index.md): A complete URL shortener design, grown from one server: requirements, estimates, short codes and collisions, caching, analytics and failures.
 - [Design: Pastebin](https://sanoy24.github.io/system-design-academy-site/design-pastebin/index.md): A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.
 - [Design: Rate Limiter Service](https://sanoy24.github.io/system-design-academy-site/design-rate-limiter/index.md): A complete rate limiter service design: library, gateway or service, atomic counting in Redis, leases for huge customers, and what a failover does.
+- [Design: Notification Service](https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md): A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.
 
 ## Labs
 
@@ -141,6 +142,7 @@ Every link below leads to plain Markdown. For the page a person should open, rem
 - [Build a Token Bucket Rate Limiter](https://sanoy24.github.io/system-design-academy-site/lab/token-bucket/index.md): Write a rate limiter in Python: lazy refill in whole units, retry-after, a clock that goes back, locks, one bucket per client with safe cleanup, and a fixed window to compare.
 - [Build Retries and a Circuit Breaker](https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/index.md): Write a small client library in Python around a flaky dependency: timeouts, backoff with jitter, a retry budget, a circuit breaker and a fallback. Count what reaches the server.
 - [Build a URL Shortener](https://sanoy24.github.io/system-design-academy-site/lab/url-shortener/index.md): Write a URL shortener in Python: random codes, safe targets, redirects, a cache, visit counting in batches and idempotent creates.
+- [Build a Notification Service](https://sanoy24.github.io/system-design-academy-site/lab/notification-service/index.md): Accept each request once, keep login codes ahead of campaigns, retry without going past the end time, contain a slow provider, and survive crashes and lost answers, with fake push, email and SMS companies.
 
 ## Optional
 

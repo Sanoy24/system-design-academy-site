@@ -70,4 +70,12 @@ export const answers = {
     ['Counters are not copied to the spare', 'Losing them gives each customer one burst extra, once. Copying them would cost about $1,600 a month.'],
     ['The library waits 10 ms, never asks twice, and then decides alone', 'When the limiter is away, limits get rough and no API stops. Only a few limits, such as for logins, refuse instead.'],
   ],
+  notifications: [
+    ['202 only after one transaction has stored the key, the notification and its deliveries', 'A crash then leaves everything or nothing, and a team can repeat its request with the same key.'],
+    ['Lanes, and places that offers may never take', 'In one line a login code waits up to 500 seconds behind a campaign. With lanes alone it still waits up to 30 when calls hang.'],
+    ['PostgreSQL is the queue as well as the truth', 'We need 9,000 deliveries a second. Claiming in groups of 100 finished about 20,000 on a laptop, and storing and queueing are one commit.'],
+    ['When nobody knows whether it was sent, the kind decides', 'A key helps only if the provider supports it. Otherwise codes and orders are sent again, and an offer becomes "unknown".'],
+    ['Own places and a breaker for each provider, and a second email company', 'One slow company then harms only its own channel. Order emails wait 5 seconds in place of 33 minutes.'],
+    ['Campaigns made 1,000 at a time, with the position in the same transaction', 'After a crash the worker goes on exactly there, and a campaign can be stopped.'],
+  ],
 };

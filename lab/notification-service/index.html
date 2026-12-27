@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a Notification Service in Python: Lab · System Design Academy</title>
+<meta name="description" content="Accept each request once, keep login codes ahead of campaigns, retry without going past the end time, contain a slow provider, and survive crashes and...">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Build a Notification Service in Python: Lab">
+<meta property="og:description" content="Accept each request once, keep login codes ahead of campaigns, retry without going past the end time, contain a slow provider, and survive crashes and...">
+<meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/lab/notification-service/">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
+<meta name="theme-color" content="#11171b">
+<link rel="icon" href="../../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../app/icon-180.png">
+<link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../../app/main.js">
+<link rel="modulepreload" href="../../curriculum/curriculum.js">
+<link rel="modulepreload" href="../../app/dom.js">
+<link rel="modulepreload" href="../../app/routes.js">
+<link rel="modulepreload" href="../../app/progress.js">
+<link rel="modulepreload" href="../../app/design.js">
+<link rel="modulepreload" href="../../app/stats.js">
+<link rel="modulepreload" href="../../app/sidebar.js">
+<link rel="modulepreload" href="../../app/dashboard.js">
+<link rel="modulepreload" href="../../app/home.js">
+<link rel="modulepreload" href="../../app/system-view.js">
+<link rel="modulepreload" href="../../app/system-sim.js">
+<link rel="modulepreload" href="../../app/ride.js">
+<link rel="modulepreload" href="../../app/outline.js">
+<link rel="modulepreload" href="../../app/chapter.js">
+<link rel="modulepreload" href="../../app/diagram.js">
+<link rel="modulepreload" href="../../app/quiz.js">
+<link rel="modulepreload" href="../../app/search-dialog.js">
+<link rel="modulepreload" href="../../app/search.js">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/notification-service/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/lab/notification-service/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/lab/notification-service/#article","url":"https://sanoy24.github.io/system-design-academy-site/lab/notification-service/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/lab/notification-service/","name":"Build a Notification Service","headline":"Build a Notification Service in Python","description":"Accept each request once, keep login codes ahead of campaigns, retry without going past the end time, contain a slow provider, and survive crashes and lost answers, with fake push, email and SMS companies.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Lab","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Build a Notification Service","item":"https://sanoy24.github.io/system-design-academy-site/lab/notification-service/"}]}]}</script>
+<link rel="stylesheet" href="../../app/app.css">
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script type="module" src="../../app/main.js"></script>
+</head>
+<body>
+<button class="skip" type="button" id="skip">Skip to content</button>
+<header class="topbar">
+  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
+  <nav class="menu" id="menu" aria-label="Main"></nav>
+  <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
+  <button type="button" class="icon-btn" id="theme"></button>
+</header>
+<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<main id="main" tabindex="-1">
+<div class="with-toc" data-static="lab/notification-service"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../design-notifications/">11.4 Design: Notification Service</a></p><h1>Build a Notification Service</h1></header>
+<div class="prose"><h2 id="objective">Objective</h2>
+<p>Build a service that tells users things by push message, email and SMS, through outside companies that are slow, fail, and sometimes do the work without saying so. A login code must arrive in time even during a campaign, and nobody should get a message twice without need. You write it in six steps, and tests tell you when each step is right.</p>
+<p>This lab goes with the chapter <a href="../../design-notifications/">Design: Notification Service</a>.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li><a href="../../http/">HTTP</a>: methods, status codes and header fields.</li>
+<li><a href="../../transactions/">Transactions</a>: commit and rollback.</li>
+<li><a href="../../connections-timeouts/">Connections and timeouts</a>: why a timeout does not tell you what happened.</li>
+<li><a href="../../delivery-idempotency/">Delivery and idempotency</a>: why something is sent twice, and how the receiver notices.</li>
+<li><a href="../../containing-failure/">Containing failure</a>: circuit breakers and bulkheads.</li>
+<li>You should be able to read Python with classes and threads. The <a href="../../lab/job-worker/">job worker lab</a> is a good warm-up for leases and retries.</li>
+</ul>
+<h2 id="the-problem">The problem</h2>
+<p>Other teams in a company ask your service to tell a user something. There are three <strong>kinds</strong> of message:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Channels</th>
+<th>Lane</th>
+<th>Useless after</th>
+<th>Can be turned off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>login_code</code></td>
+<td>SMS</td>
+<td><code>urgent</code></td>
+<td>60 seconds</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>order_shipped</code></td>
+<td>push, email</td>
+<td><code>normal</code></td>
+<td>24 hours</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>offer</code> (a campaign)</td>
+<td>push, email, SMS</td>
+<td><code>bulk</code></td>
+<td>24 hours</td>
+<td>Yes</td>
+</tr>
+</tbody></table></div>
+<p>A <strong>notification</strong> is what a team asks for. A <strong>delivery</strong> is one notification on one channel. A <strong>provider</strong> is the outside company that does the last step. A <strong>lane</strong> is a level of urgency. The <strong>end time</strong> is the moment after which a delivery is no longer worth sending. The channels and the 24 hours are choices made for this lab.</p>
+<p>You are given a service that runs but does this badly. A retried request makes a second notification. A campaign delays login codes. A slow email company delays everything. A lost answer makes it send again and again, and a crash leaves deliveries stuck for ever.</p>
+<p>The finished service answers these requests:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /v1/notifications</code>, header <code>Idempotency-Key</code>, body <code>{&quot;user_id&quot;, &quot;kind&quot;, &quot;data&quot;}</code></td>
+<td>202 with <code>{&quot;id&quot;, &quot;status&quot;: &quot;accepted&quot;}</code>. The same key and body again: the same id. The same key with another body: 422. No key or an unknown kind: 400</td>
+</tr>
+<tr>
+<td><code>GET /v1/notifications/ID</code></td>
+<td>The state of each delivery, or 404</td>
+</tr>
+<tr>
+<td><code>PUT /v1/users/ID/preferences</code>, body such as <code>{&quot;offer&quot;: {&quot;email&quot;: false}}</code></td>
+<td>204. Turning off <code>login_code</code>: 422</td>
+</tr>
+<tr>
+<td><code>POST /v1/callbacks/PROVIDER</code></td>
+<td>204, also for a repeat. A wrong signature: 401</td>
+</tr>
+</tbody></table></div>
+<p>A delivery is in one of these states:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>pending</code></td>
+<td>Waiting, for its first try or a retry</td>
+</tr>
+<tr>
+<td><code>sending</code></td>
+<td>A worker holds it</td>
+</tr>
+<tr>
+<td><code>sent</code></td>
+<td>The provider accepted it</td>
+</tr>
+<tr>
+<td><code>delivered</code></td>
+<td>The provider told us later that it arrived</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>The provider refused it for good</td>
+</tr>
+<tr>
+<td><code>expired</code></td>
+<td>Its end time came first</td>
+</tr>
+<tr>
+<td><code>suppressed</code></td>
+<td>The user turned it off, or the address no longer exists</td>
+</tr>
+<tr>
+<td><code>unknown</code></td>
+<td>We asked, got no answer, and will not ask again</td>
+</tr>
+</tbody></table></div>
+<h2 id="what-you-need">What you need</h2>
+<p>Python 3.12 or newer and nothing else. No packages, no Docker, no network. The database is SQLite, which comes with Python. Everything runs on your own computer, on <code>127.0.0.1</code>, on the ports 47250 (your service) and 47260 (the fake providers). You need three terminal windows.</p>
+<p>On macOS and Linux, type <code>python3</code> if <code>python</code> is not found.</p>
+<h2 id="the-files">The files</h2>
+<p>Press <strong>Download the lab</strong> at the top of the page and unpack the ZIP file. Open your terminals in the <code>notification-service</code> folder it contains.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../../labs/notification-service/service.py">service.py</a></td>
+<td>Your starting point, with <code>TODO</code> comments. The only file you change</td>
+</tr>
+<tr>
+<td><a href="../../labs/notification-service/base.py">base.py</a></td>
+<td>Ready made: the kinds, the tables, the HTTP API, the calls to providers and the worker threads. Read it first</td>
+</tr>
+<tr>
+<td><a href="../../labs/notification-service/providers.py">providers.py</a></td>
+<td>Three fake companies in one program. It prints what each user really received</td>
+</tr>
+<tr>
+<td><a href="../../labs/notification-service/client.py">client.py</a></td>
+<td>Sends requests, so that you need no <code>curl</code></td>
+</tr>
+<tr>
+<td><a href="../../labs/notification-service/test_service.py">test_service.py</a></td>
+<td>The tests, one group for each step</td>
+</tr>
+<tr>
+<td><a href="../../labs/notification-service/solution/service.py">solution/service.py</a></td>
+<td>One possible answer. Open it after you have tried</td>
+</tr>
+</tbody></table></div>
+<h2 id="start-the-initial-version">Start the initial version</h2>
+<p>In the first terminal, start the providers, and in the second your service:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python providers.py</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python service.py</code></pre></figure>
+<p>In the third, ask for the same login code three times with one key, the third time with another code:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py send login_code ann --key k1
+python client.py send login_code ann --key k1
+python client.py send login_code ann --key k1 --code 999999
+python client.py inbox</code></pre></figure>
+<p>You get three different ids, and Ann gets three messages. The <code>inbox</code> command shows what reached the users. Now make the SMS company lose its answers: it sends the message, then closes the connection without a word.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider sms lose=1000000
+python client.py send login_code bob
+python client.py inbox
+python client.py provider sms lose=0</code></pre></figure>
+<p>Within a second or two Bob has received dozens of codes, marked <code>[AGAIN]</code>. The last command stops it.</p>
+<p>Stop the programs with Ctrl+C. To start again from nothing, delete the files whose names begin with <code>notifications.db</code>, and run <code>python client.py inbox --clear</code> while the providers run.</p>
+<h2 id="how-the-code-is-arranged">How the code is arranged</h2>
+<p><code>Service.accept</code> stores one row for the notification and one for each delivery. The <code>Runner</code> in <code>base.py</code> starts the worker threads that <code>Service.plan</code> asks for. Each thread calls <code>work_once</code> for one provider, which claims a delivery (<code>claim</code>), sends it (<code>self.gateway.send</code>) and stores what happened (<code>record</code>).</p>
+<p>The database is the queue. There is no other: a delivery that is <code>pending</code> and due is a job. So accepting a request and queueing its work are one commit, and there is no second system to disagree with.</p>
+<p><code>self.store.writing()</code> starts a transaction with <a href="https://www.sqlite.org/lang_transaction.html"><code>BEGIN IMMEDIATE</code></a>, which takes SQLite&#39;s one write lock at once. No other writer can come between what you read and what you write inside the block. Leaving the block with an error undoes all of it. Keep these blocks short, and never call a provider inside one.</p>
+<h2 id="guided-steps">Guided steps</h2>
+<p>Run all the tests with <code>python test_service.py</code>. On the untouched starter, 46 of the 52 fail. The other 6 check things that are already right and must stay right. Run one group at a time while you work. To see the same tests pass against the answer, add <code>--solution</code>. The tests move a clock by hand, so no test waits for a lease or a retry. A few start real worker threads and wait at most 4 seconds.</p>
+<h3 id="step-1-accept-once">Step 1: accept once</h3>
+<p>A team sends a request, and the connection drops before the answer arrives. It cannot know whether you got it. So it sends the same request again, with the same <strong>idempotency key</strong> (a name the caller makes up for one request).</p>
+<p>Write <code>accept</code>. In <strong>one</strong> transaction:</p>
+<ul>
+<li>Look for the key. Found with the same body: return the first id. Found with another body: raise <code>Refused</code>, which becomes 422.</li>
+<li>Otherwise insert the notification, its deliveries and the key.</li>
+</ul>
+<p>Return, and so answer <strong>202</strong>, only after the commit. 202 means &quot;accepted, not yet done&quot;. If the process dies before the commit, nothing exists and the retry starts clean. If it dies after, the retry finds the key. The header and the 422 follow the <a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">IETF draft for <code>Idempotency-Key</code></a>, which is a draft, not yet a standard.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step1AcceptOnce</code></pre></figure>
+<p><strong>Expected behaviour:</strong> restart the service and repeat the three <code>send</code> commands with <code>--key k2</code>. The second shows the same id as the first. The third is 422.</p>
+<h3 id="step-2-check-again-just-before-sending">Step 2: check again just before sending</h3>
+<p>A campaign can wait in the queue for hours. In that time the user may turn offers off, and a login code may die. So the check that counts is the one made just before the call.</p>
+<ul>
+<li>In <code>set_preferences</code>, refuse to turn off a required kind, and store nothing of that request.</li>
+<li>In <code>turned_off</code>, read the preferences.</li>
+<li>In <code>claim</code>, end the delivery as <code>expired</code> or <code>suppressed</code> without sending it.</li>
+<li>In <code>accept</code>, start a delivery that is already turned off as <code>suppressed</code>. This saves work. It does not replace the check in <code>claim</code>.</li>
+</ul>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step2BeforeSending</code></pre></figure>
+<p><strong>Expected behaviour:</strong></p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py prefs ann login_code sms off
+python client.py prefs ann offer email off
+python client.py send offer ann
+python client.py status ID</code></pre></figure>
+<p>The first is 422 and the second 204. In the status, put your id in place of <code>ID</code>: email is <code>suppressed</code>.</p>
+<h3 id="step-3-lanes">Step 3: lanes</h3>
+<p>With one queue in order of arrival, a login code waits behind every offer that came before it. Order alone is not enough either: if every worker is busy with offers, the most urgent delivery still waits for one to finish.</p>
+<ul>
+<li>In <code>next_due</code>, take only the lanes given, the most urgent first.</li>
+<li>In <code>plan</code>, keep at least one thread for <code>URGENT</code> only. A reserved worker is often idle. That is its price.</li>
+</ul>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step3Lanes</code></pre></figure>
+<p><strong>Expected behaviour:</strong> restart the service. Make SMS slow and start a campaign, then ask for a login code:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider sms slow=0.5
+python client.py campaign 200
+python client.py send login_code cy
+python client.py status ID
+python client.py counts</code></pre></figure>
+<p>The login code is <code>sent</code> within a second or two, while many offers to SMS are still <code>pending</code>. Set <code>slow=0</code> afterwards.</p>
+<h3 id="step-4-retries-that-stop">Step 4: retries that stop</h3>
+<p>Write <code>retry_delay</code>, and the rest of <code>record</code> except the missing answer, which is step 6.</p>
+<ul>
+<li>429 (too many requests) and 5xx mean &quot;later&quot;. Wait longer after each attempt (<strong>exponential backoff</strong>), with a random part (<strong>jitter</strong>), so that thousands of failed deliveries do not return at the same instant. <strong>Full jitter</strong> means: a random time between zero and the limit for this attempt.</li>
+<li>If the provider sends <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3"><code>Retry-After</code></a>, wait at least that long.</li>
+<li>Never plan a retry at or after the end time. Write <code>expired</code> now.</li>
+<li>Any other 4xx means that the same request will fail again: <code>failed</code>.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.11">410 Gone</a> means that the address no longer exists. Store it in <code>dead_addresses</code>, in the same transaction, and let <code>turned_off</code> say yes for it, so that nothing is sent to it again.</li>
+</ul>
+<p>The fake providers use 410. Real ones differ: Firebase Cloud Messaging, for example, answers <a href="https://firebase.google.com/docs/cloud-messaging/error-codes">404 with <code>UNREGISTERED</code></a> for a token that is gone. Read your provider&#39;s list of errors. A rule such as &quot;every 4xx is permanent&quot; would also fail every delivery while your own password for the provider is wrong.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step4Retries</code></pre></figure>
+<p><strong>Expected behaviour:</strong> run <code>python client.py provider sms fail=on</code> and send a login code. The service prints <code>answer 503, now pending</code> again and again, with waits that tend to grow, and within a minute <code>now expired</code>. Set <code>fail=off</code>. Then run <code>provider email dead=bob@example.com</code> and send <code>order_shipped</code> to <code>bob</code> twice: the first email is <code>failed</code>, the second <code>suppressed</code>.</p>
+<h3 id="step-5-a-pool-and-a-breaker-for-each-provider">Step 5: a pool and a breaker for each provider</h3>
+<p>A slow email company holds every thread that calls it. With one shared set of threads, SMS soon has none left.</p>
+<ul>
+<li>In <code>plan</code>, give each provider its own <code>WORKERS</code> threads, one of them kept for urgent. This is a <strong>bulkhead</strong>: trouble in one part cannot use up the others.</li>
+<li>Write <code>Breaker</code>. After <code>BREAKER_FAILURES</code> failures in a row it is <strong>open</strong>: no calls for <code>BREAKER_OPEN</code> seconds. Then it is <strong>half open</strong>: one trial call. Success closes it, failure opens it again.</li>
+<li>In <code>work_once</code>, ask the breaker before you claim. A claimed delivery that you do not send has used an attempt for nothing.</li>
+</ul>
+<p>Three traps have their own tests. A call that started before the breaker opened may succeed late: it must not close it. A trial with nothing to send, or one that ends in an exception, must not stay &quot;out&quot; for ever. A 429 is an answer from a working provider, not a failure.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step5Providers</code></pre></figure>
+<p><strong>Expected behaviour:</strong> restart, run <code>python client.py provider email slow=5</code>, then <code>python client.py campaign 30</code>. <code>python client.py counts</code> shows push and SMS <code>sent</code> while email stays <code>pending</code>.</p>
+<h3 id="step-6-no-answer-crashes-and-callbacks">Step 6: no answer, crashes and callbacks</h3>
+<p>This is the hard step. After a timeout the message may be on its way, or it may not.</p>
+<ul>
+<li><strong>Provider takes keys:</strong> send again with the same key, the delivery id. The provider sends nothing new for a key it knows.</li>
+<li><strong>No keys:</strong> the kind decides. A <code>login_code</code> is sent again, because a second code is harmless and no code locks the user out. An <code>offer</code> becomes <code>unknown</code>, because a second advert is worse than none. <code>order_shipped</code> is sent again too, a choice of this lab.</li>
+</ul>
+<p>Once one attempt had no answer, never write <code>failed</code>, <code>expired</code> or <code>suppressed</code> later: they would claim that nothing was sent. Write <code>unknown</code>. The column <code>maybe_sent</code> remembers that an answer was missing.</p>
+<p>A worker can die at any point, so <code>claim</code> gives it a <strong>lease</strong>: 30 seconds to report back. A row that is still <code>sending</code> after that is taken over by another worker, which must treat it like a missing answer. The first worker may not be dead, only slow. So each claim raises <code>token</code> by one, and <code>record</code> writes only if the row still has the worker&#39;s token. This is the idea of the <a href="../../coordination-locks/">fencing token</a>.</p>
+<p>Finally, <code>callback</code>. The provider reports later what became of a message. Check the <a href="https://docs.python.org/3/library/hmac.html">HMAC</a> signature of the raw bytes with <code>compare_digest</code>, which is made to resist timing attacks. Callbacks repeat, arrive in the wrong order, and can arrive <strong>before</strong> your worker has stored <code>sent</code>. <code>CALLBACK_FROM</code> lists the states from which each news may move a delivery. Then <code>record</code> must leave a row alone that is no longer <code>sending</code>.</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python test_service.py Step6UnknownAndCrashes</code></pre></figure>
+<p><strong>Expected behaviour:</strong> run <code>python client.py provider push lose=1</code> and send an offer. Its push is <code>unknown</code>, and <code>inbox</code> shows that the user got it. <code>python client.py forge ID</code> sends a callback with a false signature and gets 401.</p>
+<h2 id="test-cases">Test cases</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>It checks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Step1AcceptOnce</td>
+<td>One notification for one key, 422, a failure between each two inserts, a restart, ten requests at once, the API</td>
+</tr>
+<tr>
+<td>Step2BeforeSending</td>
+<td>Preferences before and after arrival, the required kind, the 60 second limit to the second</td>
+</tr>
+<tr>
+<td>Step3Lanes</td>
+<td>Urgent before normal before bulk, also when every bulk worker is busy</td>
+</tr>
+<tr>
+<td>Step4Retries</td>
+<td>Each wait, the cap, <code>Retry-After</code>, the end time, permanent failures, dead addresses, one write for result and address</td>
+</tr>
+<tr>
+<td>Step5Providers</td>
+<td>Open, half open and closed, late answers, a hanging email company</td>
+</tr>
+<tr>
+<td>Step6UnknownAndCrashes</td>
+<td>A crash before and after the send for each rule, takeover, the old worker, callbacks early, repeated, reordered and forged</td>
+</tr>
+</tbody></table></div>
+<p>The tests replace the providers with objects in the test file, and use databases in temporary folders. They call <code>accept</code>, <code>claim</code>, <code>record</code>, <code>work_once</code>, <code>callback</code>, <code>plan</code>, <code>status</code>, <code>set_preferences</code> and <code>Breaker</code>, so keep those names.</p>
+<h2 id="failure-scenarios-to-try">Failure scenarios to try</h2>
+<p>Use the finished service: run <code>python solution/service.py</code>, or your own. Say what you expect first. Before each scenario, stop everything, delete the database files, start again and clear the inbox.</p>
+<h3 id="1-the-email-company-is-slow">1. The email company is slow</h3>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider email slow=5
+python client.py campaign 20
+python client.py counts</code></pre></figure>
+<p>The service waits 2 seconds for an answer. Push and SMS finish. Email stays <code>pending</code>, the log shows <code>answer None, now pending</code>, and after five of those the breaker opens: from then on only about one email call every 12 seconds. Yet <code>inbox</code> shows emails arriving. The slow company does the work after you stopped listening. Because it takes keys, asking again sends nothing new. Now run <code>python client.py provider email slow=0</code> and wait. All emails end as <code>sent</code>, and nobody has one twice. It takes about a minute if you were quick. The longer the trouble lasted, the longer the waits, up to 5 minutes.</p>
+<h3 id="2-answers-are-lost">2. Answers are lost</h3>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider sms lose=1
+python client.py send login_code ann
+python client.py provider push lose=1
+python client.py send offer bob
+python client.py provider email lose=1
+python client.py send order_shipped cy</code></pre></figure>
+<p>Wait a few seconds after each pair. Ann gets her code twice (<code>[AGAIN]</code>), and it is <code>sent</code> with 2 attempts. Bob&#39;s push is <code>unknown</code>, though he has it. Cy&#39;s email is <code>sent</code> with 2 attempts, and the providers&#39; terminal says <code>seen before, nothing sent</code>.</p>
+<p>Now trust a promise that is not kept: <code>python client.py provider email keys=off lose=1</code>, then send <code>order_shipped</code> to <code>dee</code>. The service still believes email takes keys, and Dee gets two emails. Check such a promise before you rely on it, and for how long the provider remembers a key.</p>
+<h3 id="3-kill-a-worker-in-the-middle-of-a-send">3. Kill a worker in the middle of a send</h3>
+<p>Run the API and the workers as two processes, so that you can kill one:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python solution/service.py --no-workers</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python solution/service.py --no-api --timeout 20</code></pre></figure>
+<p>In the third terminal, run <code>python client.py provider sms slow=10</code>, send a login code, and within 8 seconds kill the worker with the pid it printed: <code>kill -9 PID</code> on macOS, Linux and Git Bash, <code>Stop-Process -Id PID -Force</code> in PowerShell. The status says <code>sending</code>, with nobody working on it. Start the worker again at once. About 30 seconds after the first claim, it takes the delivery over and sends it again. The status ends as <code>sent</code> with 2 attempts, and Ann has two codes: the provider finished the first send although the caller was dead.</p>
+<p>Now run <code>provider sms slow=0</code> and <code>provider push slow=10</code>, and do the same with an <code>offer</code>. This time the new worker does not send. The push ends as <code>unknown</code>.</p>
+<h3 id="4-a-worker-that-is-alive-but-too-slow">4. A worker that is alive but too slow</h3>
+<p>Keep <code>--no-workers</code> for the API, and start <strong>two</strong> workers, each with <code>--no-api --timeout 60</code>. Run <code>python client.py provider sms slow=40</code> and send a login code. Each call now takes longer than the lease.</p>
+<p>After 30 seconds the delivery is claimed again while the first call is still open. At about 40 seconds the first worker gets its 200 and prints <code>result dropped</code>. At about 60 seconds the second lease has run out too, the code is past its end time, and the delivery is closed as <code>unknown</code>. At about 70 seconds the second answer is dropped as well. Ann got two codes, the second one <code>LATE</code>, and the database says <code>unknown</code>.</p>
+<p>Nothing is wrong with the owner check here. The mistake is the settings: a call may never be allowed to take longer than the lease. That is why the normal timeout is 2 seconds.</p>
+<h3 id="5-the-sms-company-is-down">5. The SMS company is down</h3>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider sms fail=on
+python client.py send login_code ann</code></pre></figure>
+<p>Send several. The breaker opens after five failed calls, and then one trial goes out every 10 seconds. Nothing reaches anyone, and within about a minute and a half every code is <code>expired</code>. A delivery can be marked a few seconds late, because a worker notices it only when the breaker lets one through. It is never sent late.</p>
+<h3 id="6-callbacks-in-every-order">6. Callbacks in every order</h3>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>python client.py provider email callbacks=early
+python client.py provider push callbacks=reversed
+python client.py provider sms callbacks=twice
+python client.py send offer ann</code></pre></figure>
+<p>All three end as <code>delivered</code>. Read the service&#39;s log: the email callbacks arrived before the worker had its answer, so its result was dropped.</p>
+<h2 id="independent-challenges">Independent challenges</h2>
+<p>No steps and no solution. Write a test for each before you write the code.</p>
+<ol>
+<li><strong>Campaigns.</strong> Add <code>POST /v1/campaigns</code> (202) and <code>POST /v1/campaigns/ID/stop</code> (202). Creating 5 million deliveries takes a while. How do you make them in pieces, survive a crash in the middle, and stop?</li>
+<li><strong>A provider&#39;s rate limit.</strong> <code>provider push rate=5</code> answers 429 above 5 messages a second. Make your workers stay under the limit, instead of learning it from errors. How do two worker processes share it?</li>
+<li><strong>Renew the lease.</strong> A long send renews its lease while it runs. What happens when the renewal fails?</li>
+<li><strong>A second provider for SMS.</strong> When the breaker of the first is open, use the second, for login codes only. What can the user receive now?</li>
+<li><strong>Clean up.</strong> <code>request_keys</code> grows for ever. When is it safe to delete a row? What does a late retry get then?</li>
+<li><strong>Who may ask?</strong> Anyone can call this API and read any status. Give each team a secret, and scope idempotency keys to the team.</li>
+</ol>
+<h2 id="what-you-learned">What you learned</h2>
+<ul>
+<li>Accepting and remembering the key must be one commit. 202 comes after it.</li>
+<li>Rules such as preferences and end times are checked when you act, not only when you are asked.</li>
+<li>Priority in the queue is not enough. Urgent work also needs workers that bulk work cannot take.</li>
+<li>A retry needs a wait, a random part and an end.</li>
+<li>Separate pools and breakers keep one company&#39;s trouble to its own channel.</li>
+<li>Exactly once cannot be promised here. With a provider&#39;s key you can ask again safely. Without it you choose, for each kind, between perhaps twice and perhaps never.</li>
+<li>A lease lets others finish your work, so the old owner must be refused when it returns.</li>
+</ul>
+<p>This service is a teaching tool. It uses Python&#39;s <code>http.server</code>, which <a href="https://docs.python.org/3/library/http.server.html">is not recommended for production</a>. It has no TLS and no accounts, it makes up addresses from user ids, and SQLite puts everything on one machine with one writer. Each process has its own pools and breakers. A user who turns a message off in the last moment before the call still gets it.</p>
+</div></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+  <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
+</main>
+<dialog class="search" id="search" aria-label="Search chapters"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
