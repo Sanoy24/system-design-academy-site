@@ -3,6 +3,7 @@ import { h, href } from './dom.js';
 import { loadMarked, dress, anchor, contents } from './chapter.js';
 import { zip } from './zip.js';
 import { BASE } from './routes.js';
+import { countEvent } from './stats.js';
 
 const load = async (id, file) => {
   const r = await fetch(`${BASE}labs/${id}/${file}`, { cache: 'no-cache' });
@@ -31,6 +32,7 @@ function files(id, lab) {
       const all = await Promise.all(lab.files.map(async f => [`${id}/${f}`, new Uint8Array(await load(id, f).then(r => r.arrayBuffer()))]));
       const url = URL.createObjectURL(zip(all));
       h('a', { href: url, download: `${id}.zip` }).click();
+      countEvent('lab-downloaded', id);
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       status.textContent = 'Downloaded';
     } catch (e) { console.error(e); status.textContent = 'The download failed. Check your connection, then try again.'; }

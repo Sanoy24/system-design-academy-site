@@ -4,6 +4,7 @@ import { bySlug, chapters } from '../curriculum/curriculum.js';
 import { h, icon, href, toast } from './dom.js';
 import { getState, update, onChange } from './progress.js';
 import { address, go, routeOf } from './routes.js';
+import { countPage } from './stats.js';
 import { buildSidebar } from './sidebar.js';
 import { renderHome, renderProgress } from './dashboard.js';
 import { renderChapter } from './chapter.js';
@@ -128,6 +129,7 @@ async function route() {
   const mine = view;
   // A page that was opened directly keeps the fuller title of its file.
   if (!first || main.querySelector('[data-static]')?.dataset.static !== (lab !== null ? `lab/${lab}` : words[0])) document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : map ? 'System Design Roadmap: What to Learn, in Order · System Design Academy' : progress ? 'Progress · System Design Academy' : 'System Design Academy';
+  countPage(lab !== null ? `lab/${lab}` : design ? 'design/workspace' : words[0]); // never the id of a learner's own design
   sidebar.setCurrent(c ? c.slug : '');
   markPage(map ? 'map' : progress ? 'progress' : design !== null ? 'design' : c ? 'chapters' : '');
   if (!first) scrollTo(0, 0);
