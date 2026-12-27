@@ -99,4 +99,12 @@ export const answers = {
     ['The image server asks the row before each answer', 'A late maker can put a file back. The row still says "deleted", and a second pass destroys the file.'],
     ['Originals stay private and move to a colder class after 90 days', 'They can hold the place where the photo was taken, and from month 11 they would be the largest cost.'],
   ],
+  chat: [
+    ['The row of the chat gives each entry its number', 'Its lock lasts until the commit, so numbers have no gaps and all phones show one order. One chat can take some 400 entries a second, far more than 200 people write.'],
+    ['The phone makes the id, and a repeat gets the first number', 'A lost answer is normal. A unique rule makes the second attempt harmless, and it uses up no number.'],
+    ['The way between two servers may fail', 'A registry says where a person is connected, and one direct call brings the message. Phones compare positions on connect, on push and every 5 minutes, so nothing depends on it.'],
+    ['A push after 5 seconds, if the delivered mark is too low', 'We ask if the person has the message, not if they are online. One rule covers sleeping phones, dead servers and lost messages.'],
+    ['16 PostgreSQL shards by chat, 90 days, then object storage', 'One transaction holds number, entry and push job. The size asks for 16 shards, not the traffic, and the archive stops the growth.'],
+    ['Wait 0 to 10 seconds before a reconnect', 'If 50,000 phones came back at once, each replica would get 21,400 questions in a second. With the wait it is 2,140, as much as in any normal second.'],
+  ],
 };

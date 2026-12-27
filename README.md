@@ -7,7 +7,7 @@
 **A free, interactive system design course, from one server to distributed systems.**<br>
 Simulations you can break, programs you can run, labs you build yourself.
 
-[![Chapters](https://img.shields.io/badge/chapters-91%20of%20113-f0b34a)](#chapters)
+[![Chapters](https://img.shields.io/badge/chapters-92%20of%20113-f0b34a)](#chapters)
 [![Code: MIT](https://img.shields.io/badge/code-MIT-6fc59d)](LICENSE)
 [![Text: CC BY-NC-SA 4.0](https://img.shields.io/badge/text-CC%20BY--NC--SA%204.0-6fc59d)](LICENSE-CONTENT)
 [![Corrections welcome](https://img.shields.io/badge/corrections-welcome-8fc6ea)](CONTRIBUTING.md)
@@ -55,7 +55,7 @@ There is no account, nothing to install and nothing to pay.
 
 ## Chapters
 
-**91 of 113 chapters are written.** The rest open an outline of what they will cover.
+**92 of 113 chapters are written.** The rest open an outline of what they will cover.
 
 <details open>
 <summary><b>1. Foundations of System Design</b> (7 of 7)</summary>
@@ -203,7 +203,7 @@ There is no account, nothing to install and nothing to pay.
 </details>
 
 <details>
-<summary><b>11. Real-World System Design</b> (6 of 16)</summary>
+<summary><b>11. Real-World System Design</b> (7 of 16)</summary>
 
 - [Design: URL Shortener](https://sanoy24.github.io/system-design-academy-site/design-url-shortener/)
 - [Design: Pastebin](https://sanoy24.github.io/system-design-academy-site/design-pastebin/)
@@ -211,7 +211,7 @@ There is no account, nothing to install and nothing to pay.
 - [Design: Notification Service](https://sanoy24.github.io/system-design-academy-site/design-notifications/)
 - [Design: File Storage and Sync](https://sanoy24.github.io/system-design-academy-site/design-file-storage/)
 - [Design: Image Hosting Platform](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/)
-- Design: Chat, Then WhatsApp Scale *(not written yet)*
+- [Design: Chat, Then WhatsApp Scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/)
 - Design: Social Feed, Then Twitter/X Scale *(not written yet)*
 - Design: Video Streaming, Then YouTube Scale *(not written yet)*
 - Design: Ride Sharing, Then Uber Scale *(not written yet)*
