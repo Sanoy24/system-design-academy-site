@@ -864,7 +864,7 @@ The last line has no deadline. The connection stays until the client gives up, a
 
 2 minutes for 10 MB means a line of at least 0.7 Mbit/s. And bound the memory: compress while you read, and let each server take at most 20 large uploads at a time. That is 200 MB in the worst case. The next one gets 503.
 
-**Should the browser send the text straight to the object store?** That is possible with a **presigned URL**, an address with a signature that allows one upload for a short time. Our servers would never see the bytes. It is the right answer when bytes are the main load, as with photos. [Image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/) and [file storage](https://sanoy24.github.io/system-design-academy-site/design-file-storage/) are about that. We receive 0.12 MB/s at the peak. For that saving, each paste would need two requests from the client, a text that we have not checked would lie in our store, and `curl` with one line would no longer work. So: **through our servers**.
+**Should the browser send the text straight to the object store?** That is possible with a **presigned URL**, an address with a signature that allows one upload for a short time. Our servers would never see the bytes. It is the right answer when bytes are the main load, as with photos. [Image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/) and [file storage](https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md) are about that. We receive 0.12 MB/s at the peak. For that saving, each paste would need two requests from the client, a text that we have not checked would lie in our store, and `curl` with one line would no longer work. So: **through our servers**.
 
 ### Saving a small paste
 
@@ -1760,7 +1760,7 @@ So make it a choice for each paste, and say plainly what is lost. [Chat at a lar
 
 **A write queue in front of the storage.** It smooths peaks. We have 12 writes a second, and a user who gets a link before the text is stored will share a link that does not work.
 
-**Deduplication: the same text stored once**, under its hash. Two people paste the same log and share one object. It saves little for texts that are mostly unique, and now an object may be deleted only when its last paste ends, which needs counting. It belongs to [file storage](https://sanoy24.github.io/system-design-academy-site/design-file-storage/).
+**Deduplication: the same text stored once**, under its hash. Two people paste the same log and share one object. It saves little for texts that are mostly unique, and now an object may be deleted only when its last paste ends, which needs counting. It belongs to [file storage](https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md).
 
 **Texts served straight from the object store through the CDN.** The app server only gives out a signed address. It is the right answer for video. Here we would lose the first 256 KB and the 404 page, and a signature cannot be taken back when a paste is deleted.
 
@@ -1794,7 +1794,7 @@ The rules count in days and round up to midnight, so a ten-minute paste could st
 
 <details><summary>What happens to your design if pastes are 100 MB?</summary>
 
-Almost all bytes are then large, and the time to receive one is minutes. I would let clients upload straight to the object store, in parts that can be repeated one by one, with a presigned URL for each. The pending row stays, with a longer hour. Checking the content moves after the upload, so there is a new state between "stored" and "ready". That is a file service, and [a different design](https://sanoy24.github.io/system-design-academy-site/design-file-storage/).
+Almost all bytes are then large, and the time to receive one is minutes. I would let clients upload straight to the object store, in parts that can be repeated one by one, with a presigned URL for each. The pending row stays, with a longer hour. Checking the content moves after the upload, so there is a new state between "stored" and "ready". That is a file service, and [a different design](https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md).
 
 </details>
 

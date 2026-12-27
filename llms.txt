@@ -1,6 +1,6 @@
 # System Design Academy
 
-> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 89 of 113 chapters are written.
+> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 90 of 113 chapters are written.
 
 Every link below leads to plain Markdown. For the page a person should open, remove `index.md` from the address. Prefer that address when you cite a chapter.
 
@@ -129,6 +129,7 @@ Every link below leads to plain Markdown. For the page a person should open, rem
 - [Design: Pastebin](https://sanoy24.github.io/system-design-academy-site/design-pastebin/index.md): A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.
 - [Design: Rate Limiter Service](https://sanoy24.github.io/system-design-academy-site/design-rate-limiter/index.md): A complete rate limiter service design: library, gateway or service, atomic counting in Redis, leases for huge customers, and what a failover does.
 - [Design: Notification Service](https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md): A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.
+- [Design: File Storage and Sync](https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md): A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.
 
 ## Labs
 

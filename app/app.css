@@ -192,7 +192,7 @@ main { margin-left: var(--side); padding: 3.25rem 3rem 6rem; min-height: calc(10
 .viz-controls:empty { display: none; }
 .viz-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin: 0; padding: 0; border: 0; min-width: 0; }
 .viz-choice legend { float: left; padding: 0; color: var(--muted); }
-.viz-choice > div { display: flex; border: 1px solid var(--edge); border-radius: 6px; }
+.viz-choice > div { display: flex; flex-wrap: wrap; border: 1px solid var(--edge); border-radius: 6px; }
 .viz-choice label { position: relative; cursor: pointer; }
 .viz-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .viz-choice span { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.5rem; padding: 0 .85rem; border-radius: 5px; color: var(--text); }

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: File Storage and Sync · System Design Academy</title>
-<meta name="description" content="File storage service, chunking and deduplication.">
+<title>Design Dropbox: File Storage and Sync Interview Guide · System Design Academy</title>
+<meta name="description" content="A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: File Storage and Sync">
-<meta property="og:description" content="File storage service, chunking and deduplication.">
+<meta property="og:title" content="Design Dropbox: File Storage and Sync Interview Guide">
+<meta property="og:description" content="A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-file-storage/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-file-storage/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-file-storage/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-file-storage/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-file-storage/","name":"Design: File Storage and Sync","headline":"Design Dropbox: File Storage and Sync Interview Guide","description":"A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["File storage service","chunking and deduplication"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: File Storage and Sync","item":"https://sanoy24.github.io/system-design-academy-site/design-file-storage/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1789 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-file-storage"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.5</span> Design: File Storage and Sync</h1><p class="ch-meta"><span>Builds on <a href="../object-storage/">Object Storage and Large-Scale Storage</a>, <a href="../conflicts-crdts/">Multi-Region Replication, Conflicts and CRDTs</a>, <a href="../design-pastebin/">Design: Pastebin</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>File storage service</li><li>chunking and deduplication</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-notifications/" class="prev"><span class="aside">Previous</span><span>11.4 Design: Notification Service</span></a><a href="../design-image-hosting/" class="next"><span class="aside">Next</span><span>11.6 Design: Image Hosting Platform</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>Mira edits a report on her laptop, on a train without a network. At home, her desktop still has the old report, and she changes a paragraph there too. In the evening both machines come online. She expects one folder that is right everywhere. What should she find?</p>
+<p>Behind the first question wait three more. She changes one page of a 2 GB file: must 2 GB travel again? Her holiday film lies in two folders and is stored once: when may its bytes be destroyed? And one bad morning a virus rewrites every file on the laptop. A good sync service copies the damage to all her devices within seconds.</p>
+<p>A program that copies files is an evening&#39;s work. Most of this chapter is about not losing anything: not in a conflict, not in a crash, and not in the job that cleans up at night. You follow <a href="../requirements/">the method</a> from the first question to the bill, and the finished system is a map that you can use and break.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Cut files into <strong>blocks</strong>, and explain with numbers when fixed blocks are enough and when <strong>content-defined chunking</strong> pays.</li>
+<li>Build sync from a <strong>journal</strong> and a <strong>cursor</strong>, so that a lost notice costs time and never a change.</li>
+<li>Settle a conflict between two devices without losing what either person wrote.</li>
+<li>Destroy shared bytes safely, and show the exact order of events in which a simple cleaner loses a file.</li>
+<li>Say why <strong>deduplication</strong> should stop at the folder, what that costs, and what it has to do with secrets.</li>
+<li>Estimate rows, shards, traffic and price for five billion files, and find the lines that dominate.</li>
+<li>Bring back a folder after a mass delete, and a database after a restore, when devices know more than the server.</li>
+<li>Defend the design against the usual questions, and say what would make you change it.</li>
+</ul>
+<p>You need <a href="../object-storage/">object storage</a>, <a href="../conflicts-crdts/">conflicts</a> and <a href="../design-pastebin/">the pastebin</a>. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-a-shared-binder">Start with a shared binder</h2>
+<p>Two sisters keep a binder of recipes, each a copy in her own kitchen. They agree on a method. Every change goes on a numbered list at their mother&#39;s house: &quot;41: page 12 is new. 42: page 7 is gone.&quot; Each sister remembers the last number that she has copied. When she calls, she asks one question: &quot;What came after 41?&quot;</p>
+<p>The mother also rings them when there is something new. If nobody answers, nothing is lost, because the list is still there. The call only saves time.</p>
+<p>If both sisters rewrite page 12 on the same day, the mother accepts the first. She tells the second: &quot;you started from the old page 12.&quot; The second sister keeps her page as &quot;page 12, Anna&#39;s copy&quot;, and later somebody with taste decides.</p>
+<p>The comparison is weak in one place. A page is thrown away once. In our service, one page may belong to many binders of the same family, and a machine throws it away while others are asking for it. That is where files get lost, and it gets a section of its own.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>You learn design by deciding, and a finished answer hides the decisions. Take 30 to 45 minutes with the problem below before you read on. Then compare: a different answer with a good reason is worth more than the same answer without one.</p>
+<p><design-file-storage></design-file-storage></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People keep a folder of files on several devices. A change on one device appears on the others, also after a week without a network.&quot; The brief adds the numbers.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>How much is there?</td>
+<td>1 million people, 5,000 files each, 2 MB on average</td>
+<td>10 PB: the bytes cannot live in a database</td>
+</tr>
+<tr>
+<td>How much changes?</td>
+<td>10 million files a day. The largest file is 50 GB</td>
+<td>An upload must survive a broken connection</td>
+</tr>
+<tr>
+<td>How many devices listen?</td>
+<td>1 million at the same moment</td>
+<td>Asking every few seconds is too expensive</td>
+</tr>
+<tr>
+<td>How fast must a change arrive?</td>
+<td>A device that is online learns of it within 5 seconds</td>
+<td>Something must tell the devices</td>
+</tr>
+<tr>
+<td>How long may a device be away?</td>
+<td>A week for sure. Up to 30 days without a full comparison</td>
+<td>A list of changes that is kept</td>
+</tr>
+<tr>
+<td>Two people change one file?</td>
+<td>Both texts survive. No merging</td>
+<td>A rule for conflicts, and a visible second file</td>
+</tr>
+<tr>
+<td>Do people share?</td>
+<td>Yes, whole folders</td>
+<td>Rights belong to the folder</td>
+</tr>
+<tr>
+<td>Can a deletion be undone?</td>
+<td>For 30 days, and old versions too</td>
+<td>Bytes outlive the file, and a cleaner must come</td>
+</tr>
+<tr>
+<td>May we read the files?</td>
+<td>Yes, but no stranger may learn anything</td>
+<td>Care with deduplication</td>
+</tr>
+</tbody></table></div>
+<p><strong>What it does:</strong> keep files in step, share folders, keep old versions for 30 days, bring them back.</p>
+<p><strong>What it must hold to:</strong></p>
+<ul>
+<li><strong>No loss.</strong> What a device was told is stored stays stored. This comes before everything else.</li>
+<li>A commit works in 99.9% of all minutes. If the service is away, people go on working on their own disks. That makes this target lower than for <a href="../design-url-shortener/">a link shortener</a>.</li>
+<li>Nobody sees half a file.</li>
+</ul>
+<p><strong>What it does not do:</strong> two people typing in one document at the same time. That needs <a href="../conflicts-crdts/#text">a data type that merges</a>, and a file is only a row of bytes to us.</p>
+<p>Some words for the rest of the chapter. A <strong>folder</strong> is the unit that is shared and synced: the private files of one person are one folder, and a shared folder is another. A <strong>block</strong> is a piece of a file. A <strong>version</strong> is one content of a file, written as a list of blocks.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>Save this as <code>capacity.py</code>. The bytes for each row are measured on PostgreSQL <a href="../design-file-storage/#measure-the-tables">further down</a>. What is assumed is marked.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>DAY = 86_400
+MB, GB, TB, PB = 10**6, 10**9, 10**12, 10**15
+BLOCK = 4 * 2**20                  # 4 MB, counted as programs do
+PEAK = 3                           # assumed: peak over average
+
+people, files, size = 1e6, 1e6 * 5000, 2 * MB
+changes = 10e6                     # a day
+online = 1e6                       # devices at the same moment
+folders = 3                        # assumed, for each device
+
+print(f&quot;files          {files / 1e9:.0f} billion, &quot;
+      f&quot;{files * size / PB:.0f} PB&quot;)
+print(f&quot;changes        {changes / DAY:,.0f}/s average, &quot;
+      f&quot;{changes / DAY * PEAK:,.0f}/s peak&quot;)
+sent = changes * size
+print(f&quot;new bytes      {sent / TB:.0f} TB a day, &quot;
+      f&quot;{sent * PEAK / DAY * 8 / 1e9:.1f} Gbit/s at the peak&quot;)
+
+blocks = files + files * size / BLOCK
+print(f&quot;blocks         at most {blocks / 1e9:.1f} billion&quot;)
+big = 50 * 2**30 // BLOCK
+print(f&quot;a 50 GB file   {big:,} blocks, &quot;
+      f&quot;{big * 67 / 1e6:.2f} MB of hashes in JSON&quot;)
+
+# Bytes in PostgreSQL, measured with size.sql
+each = {&quot;files&quot;: files * 256, &quot;versions&quot;: (files + 30 * 5e6) * 187,
+        &quot;blocks&quot;: blocks / 1.48 * 351, &quot;journal&quot;: 30 * changes * 275}
+for name, n in each.items():
+    print(f&quot;  {name:13}{n / TB:.2f} TB&quot;)
+total = sum(each.values())
+print(f&quot;database       {total / TB:.1f} TB, on 12 shards &quot;
+      f&quot;{total / 12 / GB:.0f} GB each&quot;)
+print(f&quot;  restoring it at 200 MB/s: one machine &quot;
+      f&quot;{total / 200e6 / 3600:.1f} h, a shard &quot;
+      f&quot;{total / 12 / 200e6 / 60:.0f} min&quot;)
+
+polls = online * folders / 600
+print(f&quot;10-minute questions {polls:,.0f}/s&quot;)
+flow = 3 * changes / DAY * PEAK    # missing, confirm, changes
+back = 2 * changes / DAY * PEAK    # one other device: changes, read
+print(f&quot;API requests at the peak {polls + flow + back:,.0f}/s&quot;)
+print(f&quot;notifiers      {online / 50_000:.0f} at 50,000 each, &quot;
+      f&quot;{online / 50_000 * 1.5:.0f} to survive a zone&quot;)
+
+old = 30 * 5e6 * size              # assumed: half of the changes
+gone = 30 * 5e6 * size             # assumed: as many deleted as added
+twin = 0.05 * files * size         # assumed: 5% found twice
+print(f&quot;stored         {(files * size + old + gone - twin) / PB:.1f}&quot;
+      f&quot; PB: 10 + {old / PB:.1f} old + {gone / PB:.1f} deleted &quot;
+      f&quot;- {twin / PB:.1f} found twice&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>files          5 billion, 10 PB
+changes        116/s average, 347/s peak
+new bytes      20 TB a day, 5.6 Gbit/s at the peak
+blocks         at most 7.4 billion
+a 50 GB file   12,800 blocks, 0.86 MB of hashes in JSON
+  files        1.28 TB
+  versions     0.96 TB
+  blocks       1.75 TB
+  journal      0.08 TB
+database       4.1 TB, on 12 shards 340 GB each
+  restoring it at 200 MB/s: one machine 5.7 h, a shard 28 min
+10-minute questions 5,000/s
+API requests at the peak 6,736/s
+notifiers      20 at 50,000 each, 30 to survive a zone
+stored         10.1 PB: 10 + 0.3 old + 0.3 deleted - 0.5 found twice</code></pre></figure>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>The commits are few.</strong> 347 a second at the peak is work for one database. The bytes are not: 5.6 Gbit/s come in, and more goes out. So the bytes take another road than the facts about them.</li>
+<li><strong>The number of rows decides the database.</strong> 4.1 TB fits on one large machine, but restoring it takes 5.7 hours. We want a restore within half an hour, and that needs 12 shards. <strong>We split because of the size, not because of the load.</strong></li>
+<li><strong>Nearly all questions come from devices that have nothing new.</strong> 5,000 a second ask &quot;is there anything after 41?&quot; The commits cause only 1,700.</li>
+<li><strong>The bound on blocks needs no guess about file sizes.</strong> Each file has one last, partly filled block, and the full ones cannot be more than 10 PB / 4 MB. So 5 billion + 2.4 billion is the most there can be.</li>
+<li><strong>Stored bytes are not logical bytes.</strong> Old versions and deleted files add, blocks that are found twice subtract. Here they nearly cancel, because of numbers that we assumed. Measure yours: a folder of virtual machines that change daily looks very different.</li>
+</ul>
+<p>One line deserves a second look. A person changes one page of a 2 GB file. In blocks of 4 MB, one or two blocks travel. At 20 Mbit/s that is 2 to 3 seconds. The whole file would take over 13 minutes.</p>
+<h2 id="define-the-api">Define the API</h2>
+<p>Every path starts with <code>/v1/folders/{folder}</code>. A device sends its own token, and every request first checks that its owner may see this folder. If not, the answer is 404, so that nobody can test which folders exist.</p>
+<p><strong>1. Which blocks are missing?</strong> The device cuts the file, computes the SHA-256 hash of each block, and asks:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/folders/812/blocks/missing HTTP/1.1
+Authorization: Bearer ...
+Content-Type: application/json
+
+{&quot;blocks&quot;: [{&quot;hash&quot;: &quot;3e23e816...&quot;, &quot;size&quot;: 4194304},
+            {&quot;hash&quot;: &quot;2e7d2c03...&quot;, &quot;size&quot;: 1200000}]}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 200 OK
+
+{&quot;missing&quot;: [{&quot;hash&quot;: &quot;2e7d2c03...&quot;,
+  &quot;url&quot;: &quot;https://blocks.example/812/2e7d2c03.../5f0c?X-Amz-...&quot;,
+  &quot;headers&quot;: {&quot;x-amz-checksum-sha256&quot;: &quot;Ln0sA6lQeu...&quot;,
+              &quot;content-length&quot;: &quot;1200000&quot;}}]}</code></pre></figure>
+<p>At most 1,000 blocks in one question. Each missing block gets a row in state <code>pending</code> and a <strong>presigned URL</strong>: an address with a signature that allows this one upload for an hour. The signature covers the length and the checksum, so the address is good for exactly these bytes.</p>
+<p><strong>2. Send each missing block</strong> with <code>PUT</code> to its address, straight to object storage. Our servers never see it. Wrong bytes are refused there with a 400.</p>
+<p><strong>3. Say what has arrived:</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/folders/812/blocks/confirm HTTP/1.1
+
+{&quot;hashes&quot;: [&quot;2e7d2c03...&quot;]}</code></pre></figure>
+<p>The server does not believe the device. It asks object storage about each object, and then sets the row to <code>ready</code>. The answer is 200 with the hashes that are ready.</p>
+<p><strong>4. Commit the change.</strong> Only now does the folder change:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/folders/812/changes HTTP/1.1
+
+{&quot;change_id&quot;: &quot;0b9a5a1e-6f0b-4d0e-9d57-6a1f0c2b7e11&quot;,
+ &quot;op&quot;: &quot;put&quot;, &quot;file_id&quot;: 7000001, &quot;path&quot;: &quot;Plans/Report.txt&quot;,
+ &quot;base_version&quot;: 4, &quot;blocks&quot;: [&quot;3e23e816...&quot;, &quot;2e7d2c03...&quot;]}</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 201 Created
+
+{&quot;seq&quot;: 42, &quot;version&quot;: 5}</code></pre></figure>
+<p><code>base_version</code> says which version the person had on the screen. <code>change_id</code> is drawn by the device: if the answer gets lost, it sends the same request again, and gets <strong>200</strong> with the first result. <code>file_id</code> is drawn by the device too, for a new file, as a large random number. It stays the same when a file is renamed. <code>op</code> can also be <code>move</code> or <code>delete</code>, and neither needs any blocks.</p>
+<p><strong>5. What is new?</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /v1/folders/812/changes?after=41 HTTP/1.1</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 200 OK
+
+{&quot;changes&quot;: [{&quot;seq&quot;: 42, &quot;op&quot;: &quot;put&quot;, &quot;file_id&quot;: 7000001,
+   &quot;path&quot;: &quot;Plans/Report.txt&quot;, &quot;version&quot;: 5, &quot;size&quot;: 5394304,
+   &quot;blocks&quot;: [&quot;3e23e816...&quot;, &quot;2e7d2c03...&quot;]}],
+ &quot;next&quot;: 42, &quot;more&quot;: false}</code></pre></figure>
+<p><strong>6. Get the bytes.</strong> <code>POST /blocks/read</code> with a list of hashes answers with presigned <code>GET</code> addresses, valid for 15 minutes. It accepts only hashes that this folder has. The device asks only for blocks that it does not have already.</p>
+<p><strong>7. Be told.</strong> <code>GET /v1/events</code> stays open, as <a href="../realtime/#server-sent-events">Server-Sent Events</a>: one HTTP answer that never ends, and into which the server writes a line when there is news. The line says only <code>{&quot;folder&quot;: 812, &quot;seq&quot;: 42}</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>Meaning</th>
+<th>What the device does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>401</td>
+<td>Token not valid</td>
+<td>Sign in again</td>
+</tr>
+<tr>
+<td>403 <code>over_quota</code></td>
+<td>The folder is full</td>
+<td>Tell the person. Keep the file on this device</td>
+</tr>
+<tr>
+<td>404</td>
+<td>No such folder for you</td>
+<td>Stop syncing it. <strong>Do not delete the local files</strong></td>
+</tr>
+<tr>
+<td>409 <code>conflict</code></td>
+<td><code>base_version</code> is old, or the path is taken</td>
+<td>Read the changes, then settle it</td>
+</tr>
+<tr>
+<td>410 <code>cursor_too_old</code></td>
+<td>The journal no longer reaches back so far</td>
+<td>Take the full listing with <code>GET /files</code>, and compare</td>
+</tr>
+<tr>
+<td>422 <code>blocks_missing</code></td>
+<td>A named block is not <code>ready</code></td>
+<td>Ask again for the listed blocks, send, commit again</td>
+</tr>
+<tr>
+<td>429, 503</td>
+<td>Too much, or the database is away</td>
+<td>Wait with <a href="../containing-failure/">a growing, random pause</a>, and repeat with the same <code>change_id</code></td>
+</tr>
+</tbody></table></div>
+<p>A 50 GB file fits through this API without a special case. It has 12,800 blocks: 13 questions of 1,000, 12,800 uploads of which each can be repeated alone, and one commit of 0.86 MB. This is why we do not use <a href="../object-storage/#multipart-upload-and-range-reads">multipart upload</a>: our blocks already are the parts.</p>
+<p>But look at the times. On a line with 10 Mbit/s, 1,000 blocks take 56 minutes, and the addresses live an hour. So a device asks for only as many blocks as it can send in about ten minutes. And the whole file takes 12 hours. On a slower line it takes days, and <a href="../design-file-storage/#slow-uploads">the cleaner</a> must know that.</p>
+<h2 id="hard-decision-1-how-to-cut-a-file">Hard decision 1: how to cut a file</h2>
+<p>Cutting gives three things: a broken upload goes on where it stopped, a small change sends little, and equal pieces are stored once. The last is <strong>deduplication</strong>. The name of a block is the hash of its bytes, so equal bytes have equal names, and &quot;do we have this already?&quot; is a lookup.</p>
+<h3 id="fixed-blocks">Fixed blocks</h3>
+<p>The simple way is to cut every 4 MB. Now change one letter in the middle of a large file. One block has a new hash, all others are the same. Good.</p>
+<p>Then put one letter <strong>in front</strong> of the first. Every byte moves one place to the right. The first block now ends one byte earlier in the old text, the second starts one byte earlier, and so on. No block is what it was, and every hash is new. The whole file travels, for one letter.</p>
+<h3 id="cut-where-the-content-says-so">Cut where the content says so</h3>
+<p><strong>Content-defined chunking</strong> chooses the cuts by looking at the bytes, not at the position:</p>
+<ol>
+<li>Slide a small window over the file, for example the last 64 bytes, and compute a number from what is in it.</li>
+<li>If the number has a rare property, such as &quot;the first 16 bits are all zero&quot;, cut here. For random data that happens once in 2^16 = 65,536 places, so pieces are 64 KB on average.</li>
+<li>Do not cut before a smallest size, and always cut at a largest size. Otherwise some data gives a million tiny pieces, and other data none.</li>
+</ol>
+<p>The number must be cheap, because it is computed at every byte. A <strong>rolling hash</strong> makes the next value from the last one, without reading the window again. The one in the program is called Gear: double the number, and add a random value that belongs to the new byte. Each doubling pushes older bytes to the left, and after 64 doublings a byte has left the 64-bit number for good. So the number depends on the last 64 bytes and nothing else.</p>
+<p>Now put a letter in front again. The first piece becomes one byte longer, because its end is defined by 64 bytes that are still the same. Every later cut is also still at the same content. <strong>One piece is new, and the rest of the file is recognised.</strong></p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>             before               one letter in front   new pieces
+fixed        abcd|efgh|ijkl|m     !abc|defg|hijk|lm     all four
+by content   abcd|efghi|jklm      !abcd|efghi|jklm      only the first</code></pre></figure>
+<p>In this example the content says &quot;cut after d, and after i&quot;. None of the fixed pieces is left. Of the others, <code>efghi</code> and <code>jklm</code> are still there.</p>
+<h3 id="measure-both">Measure both</h3>
+<p><code>chunks.py</code> compares the two on the same files. To be quick it uses pieces of 64 KB in files of a few megabytes. Read it as 4 MB in files of a few hundred. It takes about 15 seconds, because Python looks at every byte.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import gzip
+import hashlib
+import os
+import random
+import sqlite3
+import tempfile
+
+KB = 1024
+SIZE = 64 * KB                 # a fixed block, and the average chunk
+LEAST, MOST = 16 * KB, 256 * KB
+rng = random.Random(5)
+GEAR = [rng.getrandbits(64) for _ in range(256)]
+
+
+def fixed(data):
+    return [data[i:i + SIZE] for i in range(0, len(data), SIZE)]
+
+
+def by_content(data):
+    pieces, start, h = [], 0, 0
+    for i, byte in enumerate(data):
+        h = (h &lt;&lt; 1) + GEAR[byte] &amp; (1 &lt;&lt; 64) - 1
+        if (i - start &gt;= LEAST and h &gt;&gt; 48 == 0) or i - start &gt;= MOST:
+            pieces.append(data[start:i + 1])
+            start, h = i + 1, 0
+    return pieces + [data[start:]]
+
+
+def sent(cut, old, new):
+    known = {hashlib.sha256(p).digest() for p in cut(old)}
+    fresh = {p for p in cut(new)
+             if hashlib.sha256(p).digest() not in known}
+    return sum(map(len, fresh)) / len(new)
+
+
+def show(title, cases):
+    print(f&quot;{title:34}{'fixed':&gt;8}{'by content':&gt;12}&quot;)
+    for name, old, new in cases:
+        a, b = sent(fixed, old, new), sent(by_content, old, new)
+        print(f&quot;  {name:32}{a:8.1%}{b:12.1%}&quot;)
+
+
+def database(changed):
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, &quot;shop.db&quot;)
+        db = sqlite3.connect(path)
+        db.execute(&quot;CREATE TABLE orders (id INTEGER PRIMARY KEY, &quot;
+                   &quot;note TEXT, state TEXT)&quot;)
+        rows = random.Random(1)
+        db.executemany(&quot;INSERT INTO orders VALUES (?, ?, 'new')&quot;, (
+            (n, rows.randbytes(60).hex()) for n in range(28_000)))
+        if changed:
+            db.execute(&quot;UPDATE orders SET state = 'old' &quot;
+                       &quot;WHERE id = 14000&quot;)
+        db.commit()
+        db.close()
+        with open(path, &quot;rb&quot;) as file:
+            return file.read()
+
+
+data = rng.randbytes(4096 * KB)
+half = len(data) // 2
+print(&quot;Pieces of the new version that must be sent&quot;)
+show(&quot;4 MB of random bytes&quot;, [
+    (&quot;100 bytes changed in place&quot;, data,
+     data[:half] + bytes(100) + data[half + 100:]),
+    (&quot;100 bytes added at the end&quot;, data, data + bytes(100)),
+    (&quot;1 byte put in at the front&quot;, data, b&quot;!&quot; + data),
+    (&quot;100 bytes taken out, middle&quot;, data,
+     data[:half] + data[half + 100:])])
+
+lines = [f&quot;{n:06} {rng.choice(['ok', 'slow', 'failed'])} &quot;
+         f&quot;{rng.getrandbits(64):016x} {rng.getrandbits(64):016x}\n&quot;
+         for n in range(90_000)]
+old = &quot;&quot;.join(lines).encode()
+new = &quot;&quot;.join(lines[:9] + [&quot;a new line\n&quot;] + lines[9:]).encode()
+show(&quot;Files as programs write them&quot;, [
+    (&quot;text, one line added near the top&quot;, old, new),
+    (&quot;the same text, compressed&quot;, gzip.compress(old, mtime=0),
+     gzip.compress(new, mtime=0)),
+    (&quot;SQLite database, one row changed&quot;, database(0), database(1))])</code></pre></figure>
+<p>The numbers of the database row can vary slightly with your version of SQLite:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Pieces of the new version that must be sent
+4 MB of random bytes                 fixed  by content
+  100 bytes changed in place          1.6%        1.2%
+  100 bytes added at the end          0.0%        0.5%
+  1 byte put in at the front        100.0%        1.8%
+  100 bytes taken out, middle        50.0%        1.2%
+Files as programs write them         fixed  by content
+  text, one line added near the top  100.0%        2.4%
+  the same text, compressed         100.0%      100.0%
+  SQLite database, one row changed    1.7%        1.8%</code></pre></figure>
+<p>The first half is the theory. In place, both are good. After one byte in front, fixed blocks send everything and the other 1.8%.</p>
+<p>The second half is more useful, because it shows how programs really write files:</p>
+<ul>
+<li><strong>Plain text with a new line near the top</strong>: the case for content-defined chunking.</li>
+<li><strong>The same text, compressed</strong>: neither helps. After the changed line the compressed bytes are all different. Modern documents (<code>.docx</code>, <code>.xlsx</code>), photos, music and films are compressed formats.</li>
+<li><strong>A database</strong>: it changes pages in place. Fixed blocks are just as good.</li>
+</ul>
+<h3 id="why-fixed-blocks-fit-here-and-where-they-do-not">Why fixed blocks fit here, and where they do not</h3>
+<p>We take <strong>fixed blocks of 4 MB</strong>. The honest reasons:</p>
+<ol>
+<li><strong>Most files are smaller than one block.</strong> The average is 2 MB. A file of 2 MB is one piece in both methods, and one changed letter sends all of it in both.</li>
+<li><strong>Large files are mostly films, archives and disk images.</strong> They are never changed, or changed in place.</li>
+<li><strong>It is simple on every device.</strong> Position times 4 MB is the place of a block, so blocks can be hashed, sent and written in parallel. With the other method, clients for five systems must agree on the same table of random numbers for ever: one difference, and nothing is recognised.</li>
+</ol>
+<p>What does it cost? Somebody who edits the tags at the start of a 700 MB recording sends 700 MB. Smaller blocks do not help against that, and blocks of 1 MB would mean up to 14.5 billion rows.</p>
+<p>Choose content-defined chunking when bytes are <strong>often inserted in large, uncompressed streams</strong>: backups that pack a whole disk into one stream, source trees in one archive, large logs and exports. That is why backup programs use it. <a href="https://restic.net/blog/2015-09-12/restic-foundation1-cdc/">Restic</a> cuts with a window of 64 bytes, as here. The speed is not an argument against it any more: the authors of <a href="https://www.usenix.org/system/files/conference/atc16/atc16-paper-xia.pdf">FastCDC</a> report about ten times the speed of the classic method.</p>
+<p><strong>How would you know that you were wrong?</strong> For a sample of large files that change, let the device compute both, and report how many bytes the other method would have sent. Decide with that number, not with a feeling.</p>
+<p>There is a third way, for a file that both sides have: a <strong>delta</strong>. The device compares the new block with the old one, and sends only the difference. Dropbox described using <a href="https://dropbox.tech/infrastructure/streaming-file-synchronization">compression and rsync</a> for that. But then a server must read the old block and build the new one, so bytes go through our machines again.</p>
+<h3 id="stop-at-the-folder">Stop at the folder</h3>
+<p>Equal blocks could be shared by everybody. A popular film would be stored once for all. We share only <strong>inside one folder</strong>, for two reasons.</p>
+<p><strong>The question leaks.</strong> &quot;Is this block missing?&quot; is a question about other people&#39;s data. An employee wants to know what salary a colleague was offered. They take the standard letter of the company, fill in 60,000, and ask. Missing. 61,000. Missing. 62,000: not missing. No access was broken, and they know the number. This is a <strong>side channel</strong>: information that leaks through the behaviour of a system. An early paper on it is by Harnik, Pinkas and Shulman-Peleg, from 2010, and <a href="https://www.usenix.org/legacy/event/sec11/tech/full_papers/Mulazzani6-24-11.pdf">the study in the next paragraph</a> describes it: they &quot;propose a randomized threshold&quot;, so that one answer proves less.</p>
+<p><strong>The hash becomes a key.</strong> If naming a hash is enough to add a block to my folder, then whoever learns the hash gets the bytes. In 2011 researchers changed the Dropbox client of that time so that it reported a hash of their choice, and <a href="https://www.usenix.org/legacy/event/sec11/tech/full_papers/Mulazzani6-24-11.pdf">the server linked the file to their account</a>. The attack was &quot;undetectable for the Dropbox server&quot;. A public tool did <a href="https://github.com/driverdan/dropship">the same with lists of hashes</a>: &quot;Instantly transfer files between Dropbox accounts using only their hashes.&quot;</p>
+<p>There are repairs. The server can always ask for the bytes, which closes both holes and saves disk but no traffic. Or the client proves that it has the whole file. Inside one folder the question does not arise: everybody who may ask may read all of it anyway.</p>
+<p><strong>What does the folder cost us?</strong> A study of 857 computers at Microsoft found that <a href="https://www.usenix.org/legacy/event/fast11/tech/full_papers/Meyer.pdf">grouping file systems together</a> saves more than any choice of cutting method. So the price is real. But there the savings were &quot;concentrated in files containing program binaries&quot;, which are not what people keep in a synced folder. <code>cost.py</code> <a href="../design-file-storage/#what-it-costs">below</a> puts the price at $19,753 a month for each 10% that sharing between people would save. We pay it. It also keeps everything about a block on the shard of its folder.</p>
+<h2 id="hard-decision-2-how-devices-stay-in-step">Hard decision 2: how devices stay in step</h2>
+<h3 id="a-journal-and-a-cursor">A journal and a cursor</h3>
+<p>Each folder has a <strong>journal</strong>: a list of its changes, numbered 1, 2, 3, without gaps. A device keeps one number for each folder, its <strong>cursor</strong>: the last change that it has applied. Sync is then one question, &quot;what came after my cursor?&quot;</p>
+<p>A device that slept for a week and one that slept for a second ask the same question. No server has to remember who has what. And a device that crashes in the middle asks again from the same number.</p>
+<p>The numbers must become visible <strong>in order</strong>. Suppose change 42 is stored a moment before 41. A device asks, gets 42, and sets its cursor to 42. Then 41 appears, and this device never asks for it. Counters such as a database sequence allow exactly that, because they give out numbers before the transaction ends. So the commit locks the row of the folder first, takes the next number from it, and holds the lock to the end. Two commits in one folder wait for each other. That limits one folder to perhaps a few hundred commits a second, and different folders do not feel each other.</p>
+<h3 id="a-notice-may-be-lost">A notice may be lost</h3>
+<p>Who tells a device that there is something to ask for? Asking every 5 seconds would mean 1 million devices × 3 folders / 5 = 600,000 questions a second, nearly all answered &quot;nothing&quot;. So devices keep one connection open to a <strong>notifier</strong>, and get a line when a folder moves.</p>
+<p>The line says &quot;folder 812 is at 42&quot;, and not what has changed. So the device must ask again. That lets everything on the way be simple and unreliable. The notice travels through <a href="../redis/">Redis pub/sub</a>, which forgets a message at once. Any step may lose it. Then the device learns of 42 with the next notice, or when it reconnects, or with its own question every 10 minutes.</p>
+<p><strong>So a lost notice costs time, never a change.</strong> The journal is the truth, and the notice is only a bell. If the notice carried the change itself, every hop would have to be as reliable as the database, for a million devices that come and go. <code>sync.py</code> <a href="../design-file-storage/#build-it">below</a> shows what happens to those who try.</p>
+<h3 id="two-devices-change-the-same-file">Two devices change the same file</h3>
+<p>A commit names the version that it started from. The database compares:</p>
+<ul>
+<li><code>base_version</code> is the current version: the change is stored, as version + 1.</li>
+<li>It is not: 409. Somebody else was faster. This is <a href="../isolation-locking/">optimistic locking</a>, as in any form that two people edit.</li>
+</ul>
+<p>After a 409 the device reads the journal and has three things to compare: what it <strong>last agreed on</strong> with the server, what is on the <strong>disk</strong> now, and what the <strong>server</strong> has.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Disk since then</th>
+<th>Server since then</th>
+<th>What the device does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unchanged</td>
+<td>Changed</td>
+<td>Take the server&#39;s version</td>
+</tr>
+<tr>
+<td>Changed</td>
+<td>Unchanged</td>
+<td>Commit it</td>
+</tr>
+<tr>
+<td>Changed</td>
+<td>Changed, the same bytes</td>
+<td>Nothing. Note the new version</td>
+</tr>
+<tr>
+<td>Changed</td>
+<td>Changed, other bytes</td>
+<td>The server&#39;s version gets the name. The own text becomes <code>Report (conflicted copy, laptop).txt</code>, a new file for everybody</td>
+</tr>
+<tr>
+<td>Changed</td>
+<td>Deleted</td>
+<td>The edit wins. The file comes back</td>
+</tr>
+<tr>
+<td>Deleted</td>
+<td>Changed</td>
+<td>The edit wins. The file comes back</td>
+</tr>
+</tbody></table></div>
+<p>The middle column of facts, &quot;last agreed on&quot;, is what many first designs forget. Without it, a file that is on the server and not on the disk has two possible meanings: new there, or deleted here. One must be copied and the other removed. <strong>A device that cannot tell them apart either brings deleted files back or deletes new ones.</strong> So each device keeps a small database, with the file, the version and the hashes that it last agreed on.</p>
+<p>Why not simply let the last writer win? Because then the 409 disappears, and with it one person&#39;s afternoon. Mira&#39;s service answers the question from the beginning like this: her desktop was online first, so its text is <code>Report.txt</code>, on both machines. Beside it lies <code>Report (conflicted copy, laptop).txt</code>. Nothing was merged and nothing is gone. She reads both, and she is the only one who can decide.</p>
+<h3 id="what-the-device-must-do">What the device must do</h3>
+<p>Half of a sync service runs on machines that you do not control. These rules are where such programs fail:</p>
+<ul>
+<li><strong>Watch, and also look.</strong> Operating systems report changes in a directory, and drop reports when there are too many. On Windows, if the buffer overflows, <a href="https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw">the entire contents of the buffer are discarded</a>. On Linux <a href="https://man7.org/linux/man-pages/man7/inotify.7.html">events are lost</a>, and on macOS the program <a href="https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html">must do a full scan</a>. So compare size and time of all files at the start and every hour, and read the files that differ.</li>
+<li><strong>Never read a file that is being written.</strong> Wait until it has been quiet for a few seconds. Note size and time, hash it, and check again. If a byte changes between hashing and sending, the checksum in the address no longer fits, and object storage refuses the block.</li>
+<li><strong>Never show half a file.</strong> Write to a temporary name in the same directory, compare the hashes, then rename. On Linux and macOS <a href="https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html">the rename replaces the old file in one step</a>.</li>
+<li><strong>Expect a file in use.</strong> On Windows a program can hold a file so that nobody replaces it. Trying it with a file that another part of the same Python program had open gave <code>PermissionError</code>. So write the open task into the device&#39;s own database, move on, and try it again later. One open spreadsheet must not stop the folder.</li>
+<li><strong>A rename is not a new file.</strong> If a file disappears and another with the same blocks appears, send a <code>move</code>. If you miss it, no bytes travel either, because the blocks are there. But the history of the file is cut off.</li>
+<li><strong>Names are not the same everywhere.</strong> Linux keeps <code>Report.txt</code> and <code>REPORT.txt</code> side by side. Windows and <a href="https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html">macOS by default</a> see one file, and one silently replaces the other.</li>
+</ul>
+<p>An accented letter can also be written as one character or as a letter and a separate accent, and two names then look the same and have different bytes. So compare paths by a <strong>key</strong>: <strong>normalising</strong> (NFC) makes the two spellings one, and <strong>case folding</strong> removes the difference between large and small letters.</p>
+<p>The rules for Windows are in <a href="https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file">Microsoft&#39;s list</a>. Python on Windows 11 wrote both <code>end.</code> and the same name with a space at the end into a file called <code>end</code>, without an error. <strong>So who checks?</strong> The server refuses a path whose key is taken, with a 409, and the device adds a word such as &quot;(case conflict)&quot; to its own file. Names that only Windows refuses are accepted, since a person with two Macs has a right to them. The Windows device shows &quot;cannot be written here&quot; and changes nothing.</p>
+<h2 id="hard-decision-3-when-may-bytes-be-destroyed">Hard decision 3: when may bytes be destroyed?</h2>
+<p>A block may serve ten files and thirty old versions. It may go only when its <strong>last user</strong> is gone. So each block has a counter, <code>uses</code>: how many versions contain it. A commit adds one, and the end of a version takes one away. At zero, a <strong>worker</strong> destroys it.</p>
+<p>That sounds complete, and it loses files. Follow four steps:</p>
+<ol>
+<li>The worker sees that block <code>3e23</code> has no users any more.</li>
+<li>A device asks: &quot;is <code>3e23</code> missing?&quot; No, it is there. So the device does not send it.</li>
+<li>The device commits a version with <code>3e23</code>. It gets a 201.</li>
+<li>The worker, which decided in step 1, deletes the object.</li>
+</ol>
+<p>The person sees a green tick. The file is gone, and nobody notices until it is opened. The usual advice, &quot;delete only what is older than a day&quot;, makes this rarer, and does not remove it: <code>3e23</code> <strong>is</strong> old.</p>
+<p>The database and object storage have no common transaction, so three rules must do the work:</p>
+<ol>
+<li><strong>Mark first.</strong> The worker sets the row to <code>deleting</code> and commits <strong>before</strong> it touches the object. A block in this state counts as missing for everybody.</li>
+<li><strong>The commit checks.</strong> It locks the rows of its blocks and accepts only <code>ready</code>. Whoever comes first wins: either the commit has counted the block, and the worker&#39;s <code>WHERE uses = 0</code> no longer fits. Or the worker has marked it, and the commit gets a 422.</li>
+<li><strong>A new key each time.</strong> The key of an object is folder / hash / random suffix. If a device brings back a block that is just being destroyed, it gets a <strong>new</strong> row and a <strong>new</strong> key. The late delete of the old key cannot hit the new bytes.</li>
+</ol>
+<p>The waiting time of a day stays, for another reason: it protects blocks that are uploaded and not yet committed. It is there for comfort, and the three rules are there for safety.</p>
+<h3 id="prove-it">Prove it</h3>
+<p>Random tests find such a race on a lucky day. This problem is small enough to try <strong>everything</strong>. <code>race.py</code> has two devices that want to store the same block, a worker, and the clock. From each state it takes every step that anybody could do next, including crashes, until no new state appears. Whenever a version exists whose bytes do not, it prints the shortest way there.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque
+
+# A state: (rows, objects, versions, devices, cleaner, next key).
+# rows: (key, state, uses, old) for each row of the one block.
+START = (((0, &quot;ready&quot;, 0, True),), frozenset({0}), 0,
+         ((&quot;ask&quot;, None), (&quot;ask&quot;, None)), (&quot;idle&quot;, None), 1)
+
+
+def change(rows, key, **new):
+    names = (&quot;key&quot;, &quot;state&quot;, &quot;uses&quot;, &quot;old&quot;)
+    return tuple(tuple({**dict(zip(names, row)), **new}.values())
+                 if row[0] == key else row for row in rows)
+
+
+def device(state, who, rules):
+    &quot;&quot;&quot;Everything that this device can do next.&quot;&quot;&quot;
+    rows, objects, versions, devices, cleaner, fresh = state
+    step, key = devices[who]
+    live = [row for row in rows if row[1] != &quot;deleting&quot;]
+
+    def go(text, step, key=None, rows=rows, objects=objects,
+           versions=versions, fresh=fresh):
+        both = tuple((step, key) if n == who else d
+                     for n, d in enumerate(devices))
+        return (&quot;device: &quot; + text,
+                (rows, objects, versions, both, cleaner, fresh))
+
+    if step == &quot;ask&quot; and live:
+        key = live[0][0]
+        rows = change(rows, key, old=False)
+        if live[0][1] == &quot;ready&quot;:
+            yield go(&quot;asks, block is there&quot;, &quot;commit&quot;, rows=rows)
+        else:
+            yield go(&quot;asks, gets an address&quot;, &quot;put&quot;, key, rows)
+    elif step == &quot;ask&quot; and fresh &lt; 4:
+        key = fresh if &quot;new key&quot; in rules else 0
+        rows = tuple(r for r in rows if r[0] != key)
+        rows += ((key, &quot;pending&quot;, 0, False),)
+        yield go(&quot;asks, gets an address&quot;, &quot;put&quot;, key, rows,
+                 fresh=fresh + 1)
+    elif step == &quot;put&quot;:
+        yield go(&quot;uploads the block&quot;, &quot;look&quot;, key,
+                 objects=objects | {key})
+    elif step == &quot;look&quot; and key in objects:
+        yield go(&quot;server sees the object&quot;, &quot;confirm&quot;, key)
+    elif step == &quot;confirm&quot;:
+        if any(r[:2] == (key, &quot;pending&quot;) for r in rows):
+            rows = change(rows, key, state=&quot;ready&quot;)
+        yield go(&quot;confirms&quot;, &quot;commit&quot;, rows=rows)
+    elif step == &quot;commit&quot;:
+        ready = [r for r in live if r[1] == &quot;ready&quot;]
+        if ready:
+            rows = change(rows, ready[0][0], uses=ready[0][2] + 1)
+        if ready or &quot;commit checks&quot; not in rules:
+            yield go(&quot;commits a version&quot;, &quot;done&quot;, rows=rows,
+                     versions=versions + 1)
+        else:
+            yield go(&quot;is told: blocks missing&quot;, &quot;ask&quot;)
+    if step not in (&quot;ask&quot;, &quot;done&quot;):
+        yield go(&quot;crashes and starts again&quot;, &quot;ask&quot;)
+
+
+def worker(state, rules):
+    rows, objects, versions, devices, (step, key), fresh = state
+
+    def go(text, step, key=None, rows=rows, objects=objects):
+        return (&quot;cleaner: &quot; + text,
+                (rows, objects, versions, devices, (step, key),
+                 fresh))
+
+    if step == &quot;idle&quot;:
+        for r in rows:
+            if &quot;mark first&quot; not in rules:
+                if r[2] == 0 and r[3]:
+                    yield go(&quot;sees an unused block&quot;, &quot;object&quot;, r[0])
+            elif r[1] == &quot;deleting&quot;:
+                yield go(&quot;finds a marked block&quot;, &quot;object&quot;, r[0])
+            elif r[2] == 0 and r[3]:
+                yield go(&quot;marks an unused block&quot;, &quot;object&quot;, r[0],
+                         change(rows, r[0], state=&quot;deleting&quot;))
+    elif step == &quot;object&quot;:
+        yield go(&quot;deletes the object&quot;, &quot;row&quot;, key,
+                 objects=objects - {key})
+    elif step == &quot;row&quot;:
+        yield go(&quot;deletes the row&quot;, &quot;idle&quot;,
+                 rows=tuple(r for r in rows if r[0] != key))
+    if step != &quot;idle&quot;:
+        yield go(&quot;crashes and starts again&quot;, &quot;idle&quot;)
+
+
+def others(state):
+    &quot;&quot;&quot;A day passes, or a version comes to its end.&quot;&quot;&quot;
+    rows, objects, versions, devices, cleaner, fresh = state
+    for r in rows:
+        if not r[3]:
+            yield &quot;a day passes&quot;, (change(rows, r[0], old=True),
+                                   *state[1:])
+        if r[2]:
+            yield &quot;a version ends&quot;, (
+                change(rows, r[0], uses=r[2] - 1), objects,
+                versions - 1, *state[3:])
+
+
+def explore(rules):
+    came_from, todo, orphans = {START: None}, deque([START]), 0
+    while todo:
+        state = todo.popleft()
+        rows, objects, versions = state[:3]
+        if versions and not any(
+                r[2] and r[0] in objects for r in rows):
+            story = []
+            while came_from[state]:
+                text, state = came_from[state]
+                story.append(text)
+            return len(came_from), story[::-1], orphans
+        orphans += bool(objects - {r[0] for r in rows})
+        for text, new in [*device(state, 0, rules),
+                          *device(state, 1, rules),
+                          *worker(state, rules), *others(state)]:
+            if new not in came_from:
+                came_from[new] = (text, state)
+                todo.append(new)
+    return len(came_from), None, orphans
+
+
+ALL = {&quot;mark first&quot;, &quot;new key&quot;, &quot;commit checks&quot;}
+for title, rules in [(&quot;without 'mark first'&quot;,
+                      ALL - {&quot;mark first&quot;}),
+                     (&quot;without 'new key'&quot;, ALL - {&quot;new key&quot;}),
+                     (&quot;without 'commit checks'&quot;,
+                      ALL - {&quot;commit checks&quot;}),
+                     (&quot;all three rules&quot;, ALL)]:
+    count, story, orphans = explore(rules)
+    print(f&quot;{title}: {'LOST' if story else 'nothing lost'} &quot;
+          f&quot;after {count:,} states&quot;)
+    for text in story or []:
+        print(&quot;   &quot;, text)
+print(f&quot;states with an object that no row knows: {orphans}&quot;)</code></pre></figure>
+<p>It runs for a few seconds:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>without 'mark first': LOST after 73 states
+    cleaner: sees an unused block
+    device: asks, block is there
+    device: commits a version
+    cleaner: deletes the object
+without 'new key': LOST after 524 states
+    cleaner: marks an unused block
+    device: asks, gets an address
+    device: uploads the block
+    device: server sees the object
+    device: confirms
+    device: commits a version
+    cleaner: deletes the object
+without 'commit checks': LOST after 86 states
+    device: asks, block is there
+    a day passes
+    cleaner: marks an unused block
+    device: commits a version
+all three rules: nothing lost after 193,740 states
+states with an object that no row knows: 75264</code></pre></figure>
+<p>Take any rule away, and a file is lost in at most seven steps. The second story is the one that people do not see in reviews: the device did everything right and sent the bytes again, and they died by a delete that was decided long before. With all three rules, 193,740 different states and not one loss. In these states a device or the worker may crash between any two writes.</p>
+<p>This is called <strong>model checking</strong>. It proves the model, and not your code. But it finds in seconds what production finds in a year.</p>
+<p><strong>The last line is the price.</strong> In many states an object exists that no row knows: a device died, its row was cleaned away, and a slow upload arrived later. That wastes disk and hurts nobody, and it can never become a loss, because nothing points to it. A monthly comparison of <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-inventory.html">the store&#39;s own list of objects</a> with the rows removes these <strong>orphans</strong>, if they are older than a week.</p>
+<h3 id="slow-uploads">Slow uploads</h3>
+<p>Mira&#39;s 50 GB file on a line of 2 Mbit/s takes two and a half days. After one day, the first blocks look abandoned: <code>ready</code>, no users, old. The worker removes them, the commit answers 422, the device sends them again, and in the meantime others get old. That upload never ends.</p>
+<p>So asking about a block also <strong>renews</strong> it: <code>blocks/missing</code> sets the time <code>seen_at</code>. A device with a long upload asks again for its whole list every few hours. That costs 13 small questions, and tells it at the same time whether anything has to be sent again.</p>
+<h3 id="count-or-look">Count, or look?</h3>
+<p>A counter can be wrong after a bug. The alternative is to look: collect all hashes of all versions of a folder, and mark the rest. All of a folder is on one shard, so that is one query. For 5,000 files it took about half a second on a laptop.</p>
+<p>We count, because the commit must lock the rows of its blocks anyway. And we look as well: each night <a href="../design-file-storage/#the-jobs-of-the-worker">the same query</a> audits a part of the folders. A difference stops the worker for this folder and wakes somebody. <strong>Never let a program repair a counter silently.</strong> The bug that made it wrong is still there.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>Start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-one-server-with-a-disk">Stage 1: one server with a disk</h3>
+<ol>
+<li>The device sends a changed file as a whole, with the version that it started from.</li>
+<li>The server writes it to its disk, and a row into its table.</li>
+<li>Every minute the device asks for the list of all files, and compares.</li>
+</ol>
+<p>For a team of twenty this is enough, and a rented service is better still.</p>
+<p><strong>What breaks first?</strong> The bytes. 10 PB do not fit on a server, and at the peak 5.6 Gbit/s come in, for which each file travels in full.</p>
+<h3 id="stage-2-blocks-sent-straight-to-object-storage">Stage 2: blocks, sent straight to object storage</h3>
+<ol>
+<li>The device cuts the file and asks which blocks are missing.</li>
+<li>The API server answers with a presigned address for each.</li>
+<li>The bytes go straight to object storage.</li>
+<li>The API server commits the new list of blocks to the database.</li>
+</ol>
+<p>Our own machines now handle a few kilobytes for each change, however large the file is. The price is two steps in two systems, so there are blocks without a file, and somebody has to clean up.</p>
+<p><strong>What breaks next?</strong> Every device asks for the complete list. 5,000 files at about 150 bytes are 750 KB, for a million devices every minute: 100 Gbit/s to say that nothing has changed.</p>
+<h3 id="stage-3-a-journal-and-a-cursor">Stage 3: a journal and a cursor</h3>
+<ol>
+<li>Each commit also writes a numbered row to the journal, in the same transaction.</li>
+<li>The device asks only for what came after its cursor.</li>
+</ol>
+<p><strong>What breaks next?</strong> The 5 seconds. Asking that often means 600,000 questions a second. The commits are 347.</p>
+<h3 id="stage-4-a-bell">Stage 4: a bell</h3>
+<ol>
+<li>After the commit, the API server publishes the folder and its number.</li>
+<li>Redis passes it to the notifiers that asked for this folder.</li>
+<li>A notifier writes one line to each device of the folder that is connected to it.</li>
+<li>The device asks for the change, with its cursor.</li>
+<li>Without any notice it asks every 10 minutes, so 600,000 questions become 5,000.</li>
+</ol>
+<p>A notifier holds 50,000 connections at most, by our plan. One million devices need 20, and 30 keep room for the loss of a zone. The price is a second kind of server, which must be <a href="../realtime/#many-open-connections">restarted with care</a>.</p>
+<p><strong>What breaks next?</strong> The size of the database. After a disk failure, 4.1 TB take 5.7 hours to restore.</p>
+<h3 id="stage-5-shards-by-folder">Stage 5: shards by folder</h3>
+<p><strong>Sharding</strong> means that each machine holds a part of the rows. The rows are divided by folder, so everything of one folder is on one machine: files, versions, blocks and journal. A commit is therefore still one ordinary transaction, on one shard. No step in this chapter needs a transaction over two shards. That is the real reward for sharing blocks only inside a folder.</p>
+<p>A small <strong>directory</strong> database says who may see which folder, and on which shard it is. A directory and not a hash, because folders differ in size by a factor of a million, and <a href="../partitioning-sharding/#moving-a-shard-while-it-is-in-use">moving one large folder</a> is then a copy and one changed row. Each shard has a standby in another zone, and a commit waits until the standby has it on disk.</p>
+<p><strong>What breaks next?</strong> Only the bill. Old versions and deleted files pile up, 600 TB each month.</p>
+<h3 id="stage-6-a-worker">Stage 6: a worker</h3>
+<ol>
+<li>The worker removes versions that ended over 30 days ago, and counts their blocks down.</li>
+<li>It marks blocks without users, deletes the objects, then the rows, in the order that <code>race.py</code> proved.</li>
+</ol>
+<p>It does its work whenever it wants. If it stops for a week, only the bill grows.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>This is the whole system with two devices of one person, and it runs. Press <strong>Step</strong> to follow a file from the laptop to the phone, one hop at a time. The buttons above the map act for Sam, and the buttons in the parts stop them. Use Step and not Play if you want one exact story.</p>
+<p><viz-tour-file-storage></viz-tour-file-storage></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one, and read the log.</p>
+<ol>
+<li><strong>Edit on laptop</strong>, then <strong>First text back, on laptop</strong>. How much is sent each time, for a report of three blocks?</li>
+<li><strong>Stop</strong> Redis, then <strong>Edit on laptop</strong>. What does the phone know? Then <strong>10 minutes pass</strong>.</li>
+<li><strong>Go offline</strong> on both devices, <strong>Edit on laptop</strong>, <strong>Edit on phone</strong>. Then <strong>Go online</strong> on the laptop, and after it on the phone. Which text keeps the name?</li>
+<li>The same with <strong>Delete on phone</strong> in place of the second edit. Is the report gone?</li>
+<li>Choose <strong>After commit</strong> for the lost connection, and <strong>Edit on laptop</strong>. Then <strong>Never</strong>, and <strong>10 minutes pass</strong>. Is the change stored twice?</li>
+<li><strong>Edit on laptop</strong>, <strong>31 days pass</strong>, <strong>Worker marks, then crashes</strong>, <strong>First text back, on laptop</strong>, <strong>Worker cleans up</strong>. Does the late delete hit the report?</li>
+<li><strong>Go offline</strong> on the phone, <strong>Edit on laptop</strong>, <strong>31 days pass</strong>, <strong>Worker cleans up</strong>, then <strong>Go online</strong> on the phone. What does it get?</li>
+</ol>
+<details><summary>What happens</summary><ol>
+<li>4 MB, for the one changed block. Then nothing, because the folder still has the old block.</li>
+<li>Nothing: it stays at number 1. Its own question then brings it to 2.</li>
+<li>The laptop&#39;s, which was committed first. The phone gets a 409, and its text becomes a conflicted copy on both.</li>
+<li>No. The delete names an old version and gets a 409. The edit wins.</li>
+<li>No. The same <code>change_id</code> gets a 200, still with number 2.</li>
+<li>No. The block was sent again under a new key, and only the old key is deleted.</li>
+<li>A 410, because the journal keeps 30 days. It takes the full listing.</li>
+</ol>
+</details><h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Devices</td>
+<td>Cut, hash, send, fetch, settle conflicts</td>
+<td>A full copy, the state last agreed on, a cursor for each folder</td>
+<td>1 million online</td>
+</tr>
+<tr>
+<td>API servers</td>
+<td>Check rights, sign addresses, commit</td>
+<td>Nothing</td>
+<td>9, in 3 zones</td>
+</tr>
+<tr>
+<td>Shards (PostgreSQL)</td>
+<td>Decide which change was first</td>
+<td><strong>The truth</strong> about files, versions, blocks and journal</td>
+<td>12, each with a standby</td>
+</tr>
+<tr>
+<td>Directory database</td>
+<td>Who may see a folder, and where it is</td>
+<td><strong>The truth</strong> about people and folders</td>
+<td>1, with a standby</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Keeps the blocks</td>
+<td><strong>The truth</strong> about the bytes, 10.1 PB</td>
+<td>A service</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Passes notices on</td>
+<td>Nothing</td>
+<td>1, with a standby</td>
+</tr>
+<tr>
+<td>Notifiers</td>
+<td>Keep a connection to each device</td>
+<td>Open connections</td>
+<td>30, in 3 zones</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Ends old versions, destroys blocks</td>
+<td>Nothing</td>
+<td>2, on different shards</td>
+</tr>
+</tbody></table></div>
+<p>Three rows say &quot;the truth&quot;, and two of them must agree: a row that says <code>ready</code> promises that an object exists. Everything in hard decision 3 protects that one promise.</p>
+<p>Nine API servers, because the peak is 6,736 requests a second and we plan 1,000 for each, with room to lose a zone. (That one server can do 1,500 is an example. <a href="../estimation/#find-it-with-a-load-test">Test yours</a>.)</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<p>Go through it with a finger over one zone:</p>
+<ul>
+<li><strong>Without A:</strong> shards 1 to 4 and the directory wait a minute or so for their standbys. A third of the folders cannot commit in that time. After 30 seconds the remembered rights run out, and the other folders get a 503 as well until the directory is back. Ten notifiers are gone, so 333,000 devices connect again elsewhere.</li>
+<li><strong>Without B or C:</strong> the same for four other shards. Without B, notices are lost until the standby of Redis takes over.</li>
+</ul>
+<p>After the change, six API servers and twenty notifiers carry everything. Object storage spreads its copies over zones by itself. And during all of this, people go on working on their own disks.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="sending-a-changed-file">Sending a changed file</h3>
+<ol>
+<li><strong>Hash.</strong> One core of a laptop on battery did between 620 and 850 MB a second, so a 2 MB file takes no visible time, and 50 GB take 60 to 83 seconds.</li>
+<li><strong>Ask.</strong> One statement inserts what is new and renews what is there.</li>
+<li><strong>Send,</strong> a few blocks at a time in parallel. This is nearly all of the time.</li>
+<li><strong>Confirm.</strong> The server asks object storage for each object, 50 at a time.</li>
+<li><strong>Commit.</strong> Up to here nobody else has seen anything.</li>
+<li>After the commit the server publishes &quot;812 is at 42&quot;, and answers.</li>
+</ol>
+<p>Now stop the device or the server anywhere:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>It stops after</th>
+<th>What is left</th>
+<th>What happens next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ask</td>
+<td>Rows in <code>pending</code></td>
+<td>The device asks again and gets the same objects to fill</td>
+</tr>
+<tr>
+<td>Some of the uploads</td>
+<td>Some objects, rows still <code>pending</code></td>
+<td>The same. A block that was sent but not confirmed counts as missing, and is sent again</td>
+</tr>
+<tr>
+<td>Confirm</td>
+<td>Blocks in <code>ready</code>, no users</td>
+<td>The device asks, nothing is missing, it commits</td>
+</tr>
+<tr>
+<td>The commit, before the answer</td>
+<td><strong>The change is stored</strong>, and the device does not know</td>
+<td>It repeats with the same <code>change_id</code>, and gets 200 with number 42</td>
+</tr>
+<tr>
+<td>The commit, before the notice</td>
+<td>The change is stored</td>
+<td>Others learn of it within 10 minutes</td>
+</tr>
+</tbody></table></div>
+<p>The device writes <code>change_id</code> into its own database <strong>before</strong> the first try. If it only held it in memory, a crash would make a second change of the first.</p>
+<p>The commit is one transaction. These statements belong to a <code>put</code>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT seq, bytes_used, bytes_limit FROM folders
+WHERE folder_id = $1 FOR UPDATE;
+
+SELECT seq, version FROM journal
+WHERE folder_id = $1 AND change_id = $2;
+-- a row: this change is stored already. ROLLBACK, answer 200.
+SELECT version, path FROM files
+WHERE folder_id = $1 AND file_id = $3;
+-- version is not base_version ($4): ROLLBACK, answer 409.
+
+UPDATE blocks SET uses = uses + 1
+WHERE folder_id = $1 AND state = 'ready' AND hash = ANY ($5::bytea[])
+RETURNING size;
+-- fewer rows than different hashes: ROLLBACK, answer 422.
+
+UPDATE versions SET ended_at = now()
+WHERE folder_id = $1 AND file_id = $3 AND ended_at IS NULL;
+INSERT INTO versions (folder_id, file_id, version, size, device_id,
+                      hashes)
+VALUES ($1, $3, $4 + 1, $6, $7, $8);
+INSERT INTO files (folder_id, file_id, version, path)
+VALUES ($1, $3, $4 + 1, $9)
+ON CONFLICT (folder_id, file_id) DO UPDATE
+SET version = excluded.version, path = excluded.path,
+    deleted_at = NULL;
+-- error 23505 from files_path: the name is taken, answer 409.
+INSERT INTO journal (folder_id, seq, change_id, file_id, version, op,
+                     path, was_path)
+VALUES ($1, $10 + 1, $2, $3, $4 + 1, 'put', $9, $11);
+UPDATE folders SET seq = $10 + 1, bytes_used = bytes_used + $12
+WHERE folder_id = $1;
+COMMIT;</code></pre></figure>
+<p>Read the second block again: <code>UPDATE ... uses + 1</code> does three things at once. It checks that the blocks are <code>ready</code>, it locks them, and it counts. If the worker has just marked one, the row does not match, one row fewer comes back, and we answer 422.</p>
+<p>A <code>move</code> skips the blocks and the versions: it changes the path, raises the version number of the file, and writes a journal row. A <code>delete</code> sets <code>deleted_at</code>, raises the number too, and ends the version. Both check <code>base_version</code> in the same way.</p>
+<p>How long does the largest commit take? With the 12,800 blocks of a 50 GB file, five runs on PostgreSQL 18 in a container on a laptop took 0.27 to 0.35 seconds, nearly all of it in that one <code>UPDATE</code>. The folder is locked for that long, and nobody else is.</p>
+<h3 id="hearing-of-a-change">Hearing of a change</h3>
+<ol>
+<li>The two notices may both get lost.</li>
+<li>The device asks with <strong>its own</strong> cursor, not with the number in the notice. If it missed 41, it now gets both.</li>
+<li>It fetches only blocks that it does not have. After a small edit in a large file that is one.</li>
+<li>It checks each hash, writes a temporary file, and renames it.</li>
+<li>Only then does it move the cursor.</li>
+</ol>
+<p>The order of the last two matters. If the device crashes between them, it applies change 42 twice, and the second time it sees that it has that version already. The other way round, a crash would skip the change for ever. <strong>The cursor moves after the work, never before.</strong></p>
+<h3 id="settling-a-conflict">Settling a conflict</h3>
+<ol>
+<li>The first commit wins the name. Its time on the clock is not used, only its arrival. Clocks of people&#39;s computers <a href="../time-clocks/#when-a-timestamp-decides-who-wins">may be wrong by hours</a>.</li>
+<li>The laptop first makes its own text safe under a new name, and only then writes version 5 over the old name. In the other order a crash would lose it.</li>
+<li>The blocks of the laptop&#39;s text are already in the folder, from the upload before the 409. So the copy costs no bytes.</li>
+<li>The copy is an ordinary new file. All devices get it, and any person can decide.</li>
+</ol>
+<h3 id="destroying-a-block">Destroying a block</h3>
+<p>Up to 1,000 objects go with one request. The rows go last, because they are the worker&#39;s memory: if it dies, the next run finds them in <code>deleting</code>, and deletes the objects again. Deleting an object that is not there does no harm.</p>
+<h2 id="store-the-data">Store the data</h2>
+<p>First the questions, because they decide the indexes:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often, at the peak</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>What came after number N in this folder?</td>
+<td>5,350/s</td>
+<td><code>journal</code>, primary key</td>
+</tr>
+<tr>
+<td>Which of these blocks are there?</td>
+<td>350/s, up to 1,000 blocks</td>
+<td><code>blocks_live</code></td>
+</tr>
+<tr>
+<td>Is this change stored already?</td>
+<td>350/s</td>
+<td><code>journal</code>, by <code>change_id</code></td>
+</tr>
+<tr>
+<td>Which version is current? Is the path free?</td>
+<td>350/s</td>
+<td><code>files</code>, both indexes</td>
+</tr>
+<tr>
+<td>List all files of a folder</td>
+<td>After a 410, or for a new device</td>
+<td><code>files</code>, primary key</td>
+</tr>
+<tr>
+<td>Which blocks and versions may go?</td>
+<td>By the worker, all the time</td>
+<td><code>blocks_free</code>, <code>versions_ended</code></td>
+</tr>
+</tbody></table></div>
+<p>Every question has a folder in it, except those of the worker, which goes over all folders of a shard. That is what makes the folder a good shard key.</p>
+<h3 id="the-tables">The tables</h3>
+<p>Save this as <code>tables.sql</code>. It runs on PostgreSQL 18, whose <code>casefold</code> it needs.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TYPE block_state AS ENUM ('pending', 'ready', 'deleting');
+
+CREATE TABLE folders (
+  folder_id   bigint PRIMARY KEY,
+  seq         bigint NOT NULL DEFAULT 0,  -- last journal number
+  oldest_seq  bigint NOT NULL DEFAULT 0,  -- journal starts after it
+  bytes_used  bigint NOT NULL DEFAULT 0,
+  bytes_limit bigint NOT NULL,
+  restored_at timestamptz
+);
+CREATE TABLE files (
+  folder_id  bigint NOT NULL,
+  file_id    bigint NOT NULL,
+  version    int    NOT NULL,             -- the current one
+  path       text   NOT NULL,
+  deleted_at timestamptz,
+  PRIMARY KEY (folder_id, file_id)
+);
+CREATE UNIQUE INDEX files_path ON files (folder_id,
+  casefold(normalize(path) COLLATE pg_unicode_fast))
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE versions (
+  folder_id  bigint NOT NULL,
+  file_id    bigint NOT NULL,
+  version    int    NOT NULL,
+  size       bigint NOT NULL,
+  made_at    timestamptz NOT NULL DEFAULT now(),
+  ended_at   timestamptz,                 -- when it was replaced
+  device_id  bigint NOT NULL,
+  hashes     bytea  NOT NULL,             -- 32 bytes for each block
+  PRIMARY KEY (folder_id, file_id, version)
+);
+CREATE INDEX versions_ended ON versions (ended_at)
+  WHERE ended_at IS NOT NULL;
+
+CREATE TABLE blocks (
+  folder_id bigint NOT NULL,
+  hash      bytea  NOT NULL CHECK (length(hash) = 32),
+  suffix    bigint NOT NULL,              -- end of the object key
+  seen_at   timestamptz NOT NULL DEFAULT now(),
+  size      int    NOT NULL CHECK (size BETWEEN 1 AND 4194304),
+  uses      int    NOT NULL DEFAULT 0 CHECK (uses &gt;= 0),
+  state     block_state NOT NULL DEFAULT 'pending'
+);
+CREATE UNIQUE INDEX blocks_live ON blocks (folder_id, hash)
+  WHERE state &lt;&gt; 'deleting';
+CREATE INDEX blocks_free ON blocks (seen_at) WHERE uses = 0;
+
+CREATE TABLE journal (
+  folder_id bigint NOT NULL,
+  seq       bigint NOT NULL,
+  change_id uuid   NOT NULL,
+  file_id   bigint NOT NULL,
+  version   int    NOT NULL,
+  at        timestamptz NOT NULL DEFAULT now(),
+  op        text   NOT NULL CHECK (op IN ('put', 'move', 'delete')),
+  path      text   NOT NULL,
+  was_path  text,                         -- before; empty: no file
+  PRIMARY KEY (folder_id, seq),
+  UNIQUE (folder_id, change_id)
+);</code></pre></figure>
+<p>What is not obvious:</p>
+<ul>
+<li><strong><code>files_path</code></strong> makes a path unique by its key, not by its bytes, so <code>Report.txt</code> and <code>REPORT.txt</code> collide here and not on somebody&#39;s Windows machine. <a href="https://www.postgresql.org/docs/18/functions-string.html"><code>casefold</code></a> with this collation follows Unicode, and works the same on every server.</li>
+<li><strong><code>versions.hashes</code></strong> is one long value, 32 bytes for each block. A row for each block of each version would be easier to query, and several times the size.</li>
+<li><strong><code>blocks_live</code></strong> allows one living row for each hash in a folder, and beside it any number of dying ones. This index is the third rule of hard decision 3.</li>
+<li><strong><code>blocks_free</code></strong> contains only blocks without users. It stays tiny, and the worker finds its work without reading 1.75 TB.</li>
+<li><strong><code>journal.was_path</code></strong> is not needed for sync. It is there <a href="../design-file-storage/#worked-example-monday-9-12">to undo things</a>.</li>
+</ul>
+<p>Two example files and their versions:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> folder_id | file_id | version |          path
+-----------+---------+---------+-------------------------
+       812 | 7000001 |       5 | Plans/Report.txt
+       812 | 7000002 |       1 | Plans/Offer.docx
+
+ folder_id | file_id | version |  size   | ended_at | hashes
+-----------+---------+---------+---------+----------+--------------
+       812 | 7000001 |       4 | 5394100 | 27 Dec   | 3e23.. ca97..
+       812 | 7000001 |       5 | 5394304 |          | 3e23.. 2e7d..</code></pre></figure>
+<p>Block <code>3e23</code> is in both versions, so its <code>uses</code> is 2. When version 4 goes, it becomes 1, and <code>ca97</code> becomes 0.</p>
+<h3 id="asking-and-confirming">Asking and confirming</h3>
+<p><code>$2</code> and <code>$3</code> are lists, so 1,000 blocks need one statement:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT 1 FROM folders WHERE folder_id = $1 FOR UPDATE;
+INSERT INTO blocks (folder_id, hash, suffix, size)
+SELECT $1, hash, random(1, 9223372036854775807), size
+FROM unnest($2::bytea[], $3::int[]) AS want (hash, size)
+ON CONFLICT (folder_id, hash) WHERE state &lt;&gt; 'deleting'
+DO UPDATE SET seen_at = now()
+RETURNING hash, suffix, state;
+COMMIT;</code></pre></figure>
+<p>Rows that come back as <code>ready</code> are there. For all others the server signs an address to folder / hash / suffix. If two devices send the same new block at once, both get the same row and the same key. The bytes are the same too, or the store refuses them. So the second upload changes nothing.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT 1 FROM folders WHERE folder_id = $1 FOR UPDATE;
+UPDATE blocks SET state = 'ready', seen_at = now()
+FROM unnest($2::bytea[], $3::bigint[]) AS found (hash, suffix)
+WHERE blocks.folder_id = $1 AND blocks.hash = found.hash
+  AND blocks.suffix = found.suffix AND state = 'pending'
+RETURNING blocks.hash;
+COMMIT;</code></pre></figure>
+<p>The suffix is compared here for a reason. Suppose the server looked at the object of an old row, and before this statement that row died and a new one took its place. Without the suffix the new row would become <code>ready</code>, with nothing behind it.</p>
+<h3 id="measure-the-tables">Measure the tables</h3>
+<p><code>size.sql</code> fills 60 folders with 5,000 files each. 48 of 100 files get a second block, which gives the 1.48 blocks for each file of our upper bound. Every block is written three times, as in real life: <code>pending</code>, <code>ready</code>, and used.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SET synchronous_commit = off;
+INSERT INTO folders (folder_id, bytes_limit)
+SELECT n, 100e9 FROM generate_series(1, 60) AS n;
+
+CREATE TEMP TABLE f AS
+SELECT folder, folder * 1000000 + n AS id,
+       sha256(uuid_send(gen_random_uuid())) AS h1,
+       CASE WHEN n % 100 &lt; 48
+            THEN sha256(uuid_send(gen_random_uuid())) END AS h2
+FROM generate_series(1, 60) AS folder, generate_series(1, 5000) AS n
+ORDER BY random();
+
+INSERT INTO blocks (folder_id, hash, suffix, size)
+SELECT folder, h, (random() * 9e18)::bigint, 2000000
+FROM f, unnest(ARRAY[h1, h2]) AS h WHERE h IS NOT NULL;
+UPDATE blocks SET state = 'ready';
+VACUUM blocks;
+UPDATE blocks SET uses = 1;
+
+INSERT INTO files
+SELECT folder, id, 1, 'Documents/Projects ' || id % 40
+       || '/Meeting notes ' || id || '.docx' FROM f;
+INSERT INTO versions (folder_id, file_id, version, size, device_id,
+                      hashes)
+SELECT folder, id, 1, 2000000, 7, h1 || coalesce(h2, '') FROM f;
+INSERT INTO journal (folder_id, seq, change_id, file_id, version, op,
+                     path, was_path)
+SELECT folder_id, row_number() OVER (PARTITION BY folder_id),
+       gen_random_uuid(), file_id, 1, 'put', path, path
+FROM files;
+DROP TABLE f;
+VACUUM ANALYZE;
+
+SELECT relname AS name, n_live_tup AS rows,
+       round(pg_table_size(relid) / 300000.0) AS table_bytes,
+       round(pg_indexes_size(relid) / 300000.0) AS index_bytes
+FROM pg_stat_user_tables WHERE n_live_tup &gt; 1000 ORDER BY 1;</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --name sync-pg -e POSTGRES_PASSWORD=sync \
+  -p 127.0.0.1:47515:5432 -d postgres:18
+docker cp . sync-pg:/work
+docker exec sync-pg createdb -U postgres sync
+docker exec sync-pg psql -U postgres -q sync -f /work/tables.sql
+docker exec sync-pg psql -U postgres -q sync -f /work/size.sql</code></pre></figure>
+<p>(In PowerShell, write each command on one line. Give the database a few seconds to start before the third.) One run, which took 40 seconds. Sizes vary by a few percent:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>   name   |  rows  | table_bytes | index_bytes
+----------+--------+-------------+-------------
+ blocks   | 444000 |         162 |         189
+ files    | 300000 |         101 |         155
+ journal  | 300000 |         191 |          84
+ versions | 300000 |         133 |          54</code></pre></figure>
+<p>These are bytes <strong>for each file</strong>. A file costs 794 bytes, and a change 275 for as long as the journal keeps it. <strong>The blocks are the largest table</strong>, and more than half of that is their index, because a hash has 32 bytes and cannot be made shorter. For a smaller database, look there.</p>
+<h3 id="what-is-in-redis-and-in-the-servers">What is in Redis, and in the servers</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What</th>
+<th>How long</th>
+<th>If it is lost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis channel <code>folder:812</code></td>
+<td>The last number, passing through</td>
+<td>Not stored</td>
+<td>Up to 10 minutes of delay</td>
+</tr>
+<tr>
+<td>Memory of an API server</td>
+<td>Rights and shard of a folder</td>
+<td>30 s</td>
+<td>Asked again</td>
+</tr>
+<tr>
+<td>Memory of a notifier</td>
+<td>Which connection wants which folder</td>
+<td>While connected</td>
+<td>The device connects again and asks</td>
+</tr>
+</tbody></table></div>
+<p>There is no cache for files or changes. Each device has everything on its own disk, and that is the best cache there is.</p>
+<p>The 30 seconds have a meaning: somebody who is removed from a folder can still read changes for that long, and addresses that were already given out work for up to 15 minutes. What is on their disk stays there. No design can take that back.</p>
+<h3 id="the-jobs-of-the-worker">The jobs of the worker</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>How often</th>
+<th>If it dies halfway</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>End versions older than 30 days, count blocks down</td>
+<td>Always, folder by folder</td>
+<td>One transaction, so nothing is half done</td>
+</tr>
+<tr>
+<td>Mark free blocks, delete objects, delete rows</td>
+<td>Always</td>
+<td>The rows say <code>deleting</code>, the next run goes on</td>
+</tr>
+<tr>
+<td>Remove journal rows older than 30 days, move <code>oldest_seq</code></td>
+<td>Each night</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Remove the rows of files deleted 30 days ago</td>
+<td>Each night</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Audit the counters of 1/30 of the folders</td>
+<td>Each night</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Compare the list of all objects with the rows</td>
+<td>Each month</td>
+<td>Runs again</td>
+</tr>
+</tbody></table></div>
+<p>The first job, for one folder:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT 1 FROM folders WHERE folder_id = $1 FOR UPDATE;
+WITH gone AS (
+  DELETE FROM versions
+  WHERE folder_id = $1 AND ended_at &lt; now() - interval '30 days'
+  RETURNING hashes
+), parts AS (
+  SELECT DISTINCT v, substr(hashes, i * 32 + 1, 32) AS hash
+  FROM (SELECT row_number() OVER () AS v, hashes FROM gone) AS g,
+       generate_series(0, length(hashes) / 32 - 1) AS i
+), less AS (
+  SELECT hash, count(*) AS n FROM parts GROUP BY hash
+)
+UPDATE blocks SET uses = uses - n FROM less
+WHERE blocks.folder_id = $1 AND blocks.hash = less.hash
+  AND state &lt;&gt; 'deleting';
+COMMIT;</code></pre></figure>
+<p>A block can be twice in one version, for example an empty stretch, but is counted once for it. Hence the <code>DISTINCT</code>. The commit counts in the same way.</p>
+<p>The second job. <code>SKIP LOCKED</code> leaves out rows that a commit is just using, so the worker never waits and never blocks anybody:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE blocks SET state = 'deleting'
+WHERE ctid = ANY (ARRAY(
+  SELECT ctid FROM blocks
+  WHERE uses = 0 AND seen_at &lt; now() - interval '1 day'
+    AND state &lt;&gt; 'deleting'
+  ORDER BY seen_at LIMIT 1000 FOR UPDATE SKIP LOCKED));
+
+SELECT folder_id, hash, suffix FROM blocks
+WHERE uses = 0 AND state = 'deleting' LIMIT 1000;
+
+-- Delete these objects in the store. When it has answered:
+DELETE FROM blocks
+USING unnest($1::bigint[], $2::bytea[], $3::bigint[])
+      AS gone (folder_id, hash, suffix)
+WHERE uses = 0 AND state = 'deleting'
+  AND blocks.folder_id = gone.folder_id
+  AND blocks.hash = gone.hash AND blocks.suffix = gone.suffix;</code></pre></figure>
+<p>And the audit. It returns nothing if every counter is right:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT hash, uses, coalesce(n, 0) AS counted
+FROM blocks LEFT JOIN (
+  SELECT hash, count(*) AS n FROM (
+    SELECT DISTINCT version, file_id,
+           substr(hashes, i * 32 + 1, 32) AS hash
+    FROM versions, generate_series(0, length(hashes) / 32 - 1) AS i
+    WHERE folder_id = $1) AS one
+  GROUP BY hash) AS real USING (hash)
+WHERE folder_id = $1 AND uses &lt;&gt; coalesce(n, 0);</code></pre></figure>
+<p><strong>Who locks what?</strong> Every request that writes, and the first job, lock the row of the folder before anything else. Only the marking works without that lock, and it skips what is locked. With one order for all, two of them can never wait for each other in a circle.</p>
+<h2 id="build-it">Build it</h2>
+<p>The part that is wrong most often is not on the server. It is the code that decides what to do with a file on a disk, while other devices, crashes and lost notices happen around it. So <code>sync.py</code> plays it: three devices, one folder, random edits and deletes, and a crash at any <code>yield</code>. The server has a journal and checks versions. The program plays 5,000 runs of each kind.</p>
+<p>At the end of a run it asks two questions. Do all devices have the same files? And is every text that a person wrote still somewhere, unless a person replaced it with the text on the screen?</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+
+class Server:
+    def __init__(self, check_base):
+        self.check_base = check_base
+        self.files = {}                # file: (version, text or None)
+        self.journal = []              # number n is at place n - 1
+        self.results = {}              # change_id: what was answered
+
+    def commit(self, change_id, file, base, text):
+        if change_id in self.results:
+            return self.results[change_id]
+        now = self.files.get(file, (0, None))
+        if self.check_base and base != now[0]:
+            return None                                  # 409
+        self.files[file] = (now[0] + 1, text)
+        self.journal.append((file, now[0] + 1, text))
+        self.results[change_id] = now[0] + 1
+        return now[0] + 1
+
+
+class Device:
+    def __init__(self, name, server, ask):
+        self.name, self.server, self.ask = name, server, ask
+        # What is on the disk, so it survives a crash:
+        self.disk = {}                 # file: text
+        self.synced = {}               # file: (version, text)
+        self.cursor = 0
+        self.sending = None            # the change in progress
+        self.count = 0
+
+    def apply(self, file, version, text):
+        mine = self.disk.get(file)
+        before = self.synced.get(file, (0, None))
+        if version &lt;= before[0]:
+            return
+        if mine != before[1] and mine != text:      # both changed
+            if text is None:
+                self.synced[file] = (version, None)
+                return                # edit against delete: edit wins
+            if mine is not None:
+                copy = f&quot;{file} (conflicted copy, {self.name})&quot;
+                while copy in self.disk:
+                    copy += &quot;+&quot;
+                self.disk[copy] = mine
+        if text is None:
+            self.disk.pop(file, None)
+        else:
+            self.disk[file] = text
+        self.synced[file] = (version, text)
+
+    def sync(self):
+        &quot;&quot;&quot;Every yield is a moment when others act, or it crashes.&quot;&quot;&quot;
+        yield
+        while self.ask and self.cursor &lt; len(self.server.journal):
+            self.apply(*self.server.journal[self.cursor])
+            yield                      # applied, cursor not yet moved
+            self.cursor += 1
+        while True:
+            if not self.sending:
+                for file in sorted({*self.disk, *self.synced}):
+                    base, text = self.synced.get(file, (0, None))
+                    if self.disk.get(file) != text:
+                        self.count += 1
+                        self.sending = ((self.name, self.count), file,
+                                        base, self.disk.get(file))
+                        break
+                else:
+                    return
+            change_id, file, base, text = self.sending
+            yield
+            version = self.server.commit(change_id, file, base, text)
+            yield                      # done there, not noted here
+            if version and version &gt; self.synced.get(file, (0,))[0]:
+                self.synced[file] = (version, text)
+            self.sending = None
+            if not version:
+                return                 # 409: read the journal first
+
+
+def play(seed, check_base=True, ask=True):
+    rng = random.Random(seed)
+    server = Server(check_base)
+    devices = [Device(name, server, ask)
+               for name in (&quot;laptop&quot;, &quot;phone&quot;, &quot;pc&quot;)]
+    replaced, written, heard = set(), set(), 0
+    running = {}
+
+    def person(device):
+        &quot;&quot;&quot;Edits, adds or deletes what is on the screen.&quot;&quot;&quot;
+        file = rng.choice([&quot;a&quot;, &quot;b&quot;, *device.disk])
+        old = device.disk.pop(file, None)
+        if old:
+            replaced.add(old)
+        if not old or rng.random() &lt; 0.8:
+            text = f&quot;text {len(written)}&quot;
+            written.add(text)
+            device.disk[file] = text
+
+    def notify():
+        nonlocal heard
+        while heard &lt; len(server.journal):
+            for d in devices:
+                if rng.random() &lt; 0.7 and not ask:   # 30% are lost
+                    d.apply(*server.journal[heard])
+            heard += 1
+
+    for _ in range(120):
+        device = rng.choice(devices)
+        if rng.random() &lt; 0.1:
+            person(device)
+        elif rng.random() &lt; 0.05:
+            running.pop(device, None)                    # a crash
+        elif next(running.setdefault(device, device.sync()), 1):
+            del running[device]
+        notify()
+    for _ in range(12):                                  # all online
+        for device in devices:
+            for _ in device.sync():
+                pass
+            notify()
+    now = {f: t for f, (_, t) in server.files.items() if t}
+    same = all(d.disk == now for d in devices)
+    return same, len(written - replaced - set(now.values()))
+
+
+for title, rules in [
+        (&quot;journal, cursor and base version&quot;, {}),
+        (&quot;the last writer wins&quot;, {&quot;check_base&quot;: False}),
+        (&quot;the notice carries the change&quot;, {&quot;ask&quot;: False})]:
+    results = [play(seed, **rules) for seed in range(5000)]
+    print(f&quot;{title:34}&quot;
+          f&quot;{sum(not same for same, _ in results):6,} runs differ&quot;
+          f&quot;{sum(lost for _, lost in results):7,} edits lost&quot;)</code></pre></figure>
+<p>It takes about 10 seconds:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>journal, cursor and base version       0 runs differ      0 edits lost
+the last writer wins                   0 runs differ  2,117 edits lost
+the notice carries the change      4,732 runs differ  3,658 edits lost</code></pre></figure>
+<ol>
+<li><strong>With the rules, 5,000 runs end with equal folders and no lost text.</strong> Four rules do it: the base version, the state last agreed on, the cursor after the work, and the change that is written down before it is sent.</li>
+<li><strong>Without the base version</strong> the server takes everything. All devices agree in the end, and 2,117 texts are gone. That is the treacherous case: <strong>everything looks synced.</strong></li>
+<li><strong>If the notice carries the change and there is no journal to ask</strong>, 30% lost notices leave the folders different in 4,732 of 5,000 runs.</li>
+</ol>
+<p>Look at <code>apply</code> again, at its first test: <code>if version &lt;= before[0]</code>. A device also reads its own changes in the journal, and after a crash it reads some twice. And look at the test after the commit, <code>version &gt; ...</code>. When an old answer arrives late, it must not turn the note about a newer version back. Leave out that one condition and 96 of the 5,000 runs go wrong. You would not find that by trying the program by hand.</p>
+<p>Dropbox tests its sync engine in this way, with a random seed for each run, and wrote that <a href="https://dropbox.tech/infrastructure/-testing-our-new-sync-engine">every night we run tens of millions of randomized test runs</a>.</p>
+<h3 id="try-the-store">Try the store</h3>
+<p>Does an object store really refuse wrong bytes? It was tried with SeaweedFS 4.22, an open store with the S3 interface, with keys set, and an address signed for one block of 100,000 bytes:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What was sent to the address</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The right bytes, with the signed checksum header</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Other bytes of the same length, same header</td>
+<td>400 <code>BadDigest</code></td>
+</tr>
+<tr>
+<td>Other bytes with their own, correct checksum</td>
+<td>403 <code>SignatureDoesNotMatch</code></td>
+</tr>
+<tr>
+<td>No checksum header</td>
+<td>403 <code>SignatureDoesNotMatch</code></td>
+</tr>
+<tr>
+<td>One byte more</td>
+<td>403 <code>SignatureDoesNotMatch</code></td>
+</tr>
+<tr>
+<td>The right request, an hour too late</td>
+<td>403 <code>Request has expired</code></td>
+</tr>
+</tbody></table></div>
+<p>Amazon documents the same for S3: when the checksum does not fit, it <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity-upload.html">fails the request with a BadDigest error</a>. This was not tried there. One surprise is useful: the same store <strong>without</strong> any keys configured ignored the signature. It accepted other bytes and an address that had expired. A test against such a store proves nothing about your signatures.</p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of Amazon in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>, published on 14 December 2026 and read on 27 December. Storage and traffic get cheaper in steps, so the program needs the steps, not one price. It assumes that each changed byte goes to one other device, and that 3% of the people set up a new device in a month and fetch their 10 GB.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS, G = 730, 2**30              # a month; Amazon's &quot;GB&quot;
+
+
+def tiers(amount, steps):
+    &quot;&quot;&quot;Each part of the amount at the price of its own step.&quot;&quot;&quot;
+    total, start = 0, 0
+    for end, price in steps:
+        total += max(0, min(amount, end) - start) * price
+        start = end
+    return total
+
+
+END = float(&quot;inf&quot;)
+STANDARD = [(51_200, 0.023), (512_000, 0.022), (END, 0.021)]
+OUT = [(10_240, 0.09), (51_200, 0.085), (153_600, 0.07), (END, 0.05)]
+
+stored = 10.1e15 / G
+blocks = 7.4e9
+ups = 10e6 * 30 * 1.48             # blocks a month
+downs = ups + 0.03 * 1e6 * 7400    # one other device, and new devices
+out = (600e12 + 0.03 * 1e6 * 10e9) / G
+
+parts = {
+    &quot;object storage: 10.1 PB&quot;: tiers(stored, STANDARD),
+    &quot;sent to devices: 900 TB&quot;: tiers(out, OUT),
+    &quot;requests to object storage&quot;:
+        ups * 5e-6 + (ups + downs) * 0.4e-6,
+    &quot;12 databases with standby, 500 GB&quot;:
+        12 * (0.956 * HOURS + 500 * 0.23),
+    &quot;9 API, 30 notifiers, 2 workers&quot;: 41 * 0.0725 * HOURS,
+    &quot;directory database, Redis, balancers&quot;: 800,
+}
+total = sum(parts.values())
+for name, dollars in parts.items():
+    print(f&quot;{name:38}{dollars:9,.0f} {dollars / total:5.0%}&quot;)
+print(f&quot;{'total, dollars a month':38}{total:9,.0f}&quot;)
+print(f&quot;for each person: {total / 1e6:.2f}&quot;)
+print(f&quot;for a million changes: {total / 300:,.0f}&quot;)
+
+print(&quot;\nThe same bytes in classes that follow use (assumed: 20% used&quot;
+      &quot;\nthis month, 10% in the last three, 70% not):&quot;)
+smart = stored * (0.2 * 0.021 + 0.1 * 0.0125 + 0.7 * 0.004)
+watch = blocks * 2.5e-6
+print(f&quot;  storage {smart:,.0f} + watching the objects {watch:,.0f}&quot;
+      f&quot; = {smart + watch:,.0f}&quot;)
+print(f&quot;\nSharing blocks between people, for each 10% that it saves: &quot;
+      f&quot;{stored * 0.1 * 0.021:,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>object storage: 10.1 PB                 198,097   76%
+sent to devices: 900 TB                  45,801   18%
+requests to object storage                2,664    1%
+12 databases with standby, 500 GB         9,755    4%
+9 API, 30 notifiers, 2 workers            2,170    1%
+directory database, Redis, balancers        800    0%
+total, dollars a month                  259,286
+for each person: 0.26
+for a million changes: 864
+
+The same bytes in classes that follow use (assumed: 20% used
+this month, 10% in the last three, 70% not):
+  storage 77,602 + watching the objects 18,500 = 96,102
+
+Sharing blocks between people, for each 10% that it saves: 19,753</code></pre></figure>
+<p>Not included: people, support, logs, backups, tax. Bytes that come in are free at this provider. The two lines with round numbers (800, and 500 GB of disk for each shard) are estimates.</p>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>Three quarters of the bill is bytes that lie still.</strong> All servers, databases and requests together are 6%. Making the API faster changes nothing here.</li>
+<li><strong>So the best change is a cheaper place for old bytes.</strong> Most blocks are written once and hardly read again. Classes that follow use bring the storage from about $198,000 to $96,000, if our guess about old files is right. A fifth of that is a fee for watching 7.4 billion objects, so larger objects would pay here. Read <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">the rules of each class</a> first: some charge at least 30 days for each object.</li>
+<li><strong>Traffic is the second line: $45,801.</strong> A device that finds a block on its own disk, or fetches it from another device in the same house, saves it. A provider without a fee for traffic changes the sum too. Cloudflare&#39;s R2 asks nothing for it, and <a href="https://developers.cloudflare.com/r2/pricing/">$0.0185 for a GB and month from January 2027</a>, which is about $174,000 in place of $198,000 + $45,801.</li>
+</ul>
+<p>Notifiers have a trap in the price list. Amazon&#39;s Application Load Balancer counts <a href="https://aws.amazon.com/elasticloadbalancing/pricing/">3,000 active connections</a> as one unit, its Network Load Balancer 100,000. A million idle connections are 334 units of the one, close to $2,000 a month at $0.008 an hour, and 10 units of the other. Put the notifiers behind the second kind.</p>
+<p>At some size, owning disks is cheaper than renting them. Dropbox moved most of its data out of Amazon&#39;s cloud, and its papers for the stock exchange showed <a href="https://www.datacenterknowledge.com/cloud/here-s-how-much-money-dropbox-saved-by-moving-out-of-the-cloud">$74.6 million less in operating costs over two years</a>. It had far more data than we have. At 10 PB, rent.</p>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to about 20,000 people</td>
+<td>Stage 3: two servers, one managed database with a standby, object storage, a worker. Devices ask every 30 seconds</td>
+<td>Notifiers, Redis, shards</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, towards a few hundred thousand</td>
+<td>Stage 4, and cheaper classes for old blocks. One database of up to about 1 TB</td>
+<td>Shards, a directory</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, our brief</td>
+<td>All of it</td>
+<td>Sharing blocks between people, a second region, own disks</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day: the journal in the same transaction, <code>base_version</code>, <code>change_id</code>, a random suffix in the key, and mark before delete. Each is cheap now. Added later, each means a new version of a program on a million devices that you cannot update by force.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>At 5 times the people</strong>, 60 shards. Commits and questions grow with them, and no shard feels its neighbours. The directory still fits on one machine, because it holds a few rows for each person. Nothing in the design changes, only the bill. That is the quality of a good shard key.</p>
+<p><strong>One very busy folder</strong> is the first real limit. Its commits wait for each other. If one takes 5 ms with its standby, about 200 a second is the most. Take several changes in one commit, up to 100, under one lock. If that is not enough, this folder should not be a synced folder.</p>
+<p><strong>One very large audience</strong> is the second. When 10,000 devices share a folder, one film of 1 GB means that 10 TB go out, for almost $500, and all ask within a second. The <a href="../design-file-storage/#4-the-film-in-the-company-folder">last exercise</a> works on that.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One API server</td>
+<td>Nothing, or one repeated request</td>
+<td>The balancer removes it. <code>change_id</code> makes the repetition safe</td>
+</tr>
+<tr>
+<td>All API servers</td>
+<td>Nothing new arrives. Local files work</td>
+<td>Devices keep their changes, and repeat with growing pauses</td>
+</tr>
+<tr>
+<td>A shard</td>
+<td>1/12 of the folders stand still for a minute or so</td>
+<td>503. The standby takes over, with every confirmed commit</td>
+</tr>
+<tr>
+<td>Directory</td>
+<td>After 30 seconds no request can be checked</td>
+<td>503 for all. The smallest database, and the most important: its standby is practised first</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>No new contents, no downloads</td>
+<td>Renames and deletes still work. A device&#39;s cursor waits before the first change whose bytes it needs</td>
+</tr>
+<tr>
+<td>Notifiers, or Redis</td>
+<td>Changes arrive up to 10 minutes later</td>
+<td>The devices&#39; own question finds them. Nothing is lost</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Nothing at all</td>
+<td>Only the bill grows. An alarm on the age of its oldest task</td>
+</tr>
+<tr>
+<td>A device dies</td>
+<td>Its last changes, if they were never sent, are gone</td>
+<td>The icon must say honestly &quot;3 files wait&quot;</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>A minute without commits for a third of the folders, or for all if the directory was there</td>
+<td>See <a href="../design-file-storage/#where-the-parts-stand">where the parts stand</a></td>
+</tr>
+<tr>
+<td>Bad release of the device program</td>
+<td>Possibly everybody&#39;s files</td>
+<td>The worst one. See below</td>
+</tr>
+</tbody></table></div>
+<p>Try each row on the map. The table has a pattern: <strong>when something fails, changes come late, and none disappears.</strong> This is because each step can be repeated and its result is judged by the database alone.</p>
+<p><strong>After a long failure</strong> all devices ask at once. If 1 million devices with 3 folders each come back within ten seconds, that is 300,000 questions a second for servers that were sized for 6,700. So a device waits a random time before it reconnects, up to ten minutes when the whole service was away. That spreads them to the 5,000 a second that we have anyway. <a href="../realtime/#reconnecting-and-resuming">Realtime</a> has more on such storms.</p>
+<p><strong>A server can be replaced in a minute, a device cannot.</strong> The device program runs on a million machines that are switched off, or that never update. If a release deletes files, the service passes the deletes on, faithfully. So new versions go to a thousand devices first, then to 1%, and the server watches how many files each version deletes. And the server keeps the power to refuse: an old program gets an answer that says &quot;read only, please update&quot;.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p>The general part is in <a href="../design-url-shortener/#run-it-every-day">the first design</a>. This is special here:</p>
+<p><strong>Release a notifier slowly.</strong> On a normal day it holds 33,000 connections. Tell its devices to connect elsewhere, spread over a minute: 550 new connections a second, each with 3 questions. Then stop it.</p>
+<p><strong>Failover of a shard.</strong> The old primary must be cut off for certain, or two machines give out number 43 in the same folder. The standby had every commit on disk before anybody got a 201, so numbers go on without a gap. If you ever promote a standby that is <strong>behind</strong>, treat it as a restore, as follows.</p>
+<p><strong>Restore a shard to an earlier time.</strong> Somebody deleted rows by mistake at 10:00, and you go back to 9:55 with <a href="../disaster-recovery/#log-archiving-and-point-in-time-recovery">point-in-time recovery</a>. Two things are now wrong, and both are easy to forget.</p>
+<p><em>The bytes are gone.</em> After 9:55 the worker destroyed objects whose rows are back. So <strong>bytes must live longer than the oldest backup to which you would return.</strong> We keep the log of the database for 7 days. The bucket has versioning on: a delete by the worker <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeletingObjectVersions.html">only adds a marker</a>, and a lifecycle rule removes the bytes 7 days later. With about 20 TB destroyed each day that is 140 TB more, some $2,700 a month. This is the insurance that makes the nightly backup worth anything.</p>
+<p><em>Devices know more than the server.</em> A device has applied number 5,000. The restored journal ends at 4,900. The device asks &quot;after 5,000&quot;, gets nothing, and is content. Then others write new changes 4,901 to 5,000, and this device will never see them. So make every cursor too old at once:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE folders SET seq = seq + 1000000, oldest_seq = seq + 1000000,
+                   restored_at = now();</code></pre></figure>
+<p>Each device now gets a 410 and takes the full listing. But it has a file that the listing lacks. Normally that means &quot;deleted while you were away&quot;, and the device removes it. After a restore it means &quot;the server has forgotten it&quot;, and removing it would destroy the last copy. So the 410 says which of the two it is: <code>{&quot;error&quot;: &quot;cursor_too_old&quot;, &quot;restored&quot;: true}</code>. Then a device deletes nothing, sends what the server lacks, and keeps both where they differ. The devices of the people are now repairing the service.</p>
+<p>Microsoft&#39;s interface for OneDrive has the same two cases. A 410 comes with <a href="https://learn.microsoft.com/en-us/graph/api/driveitem-delta?view=graph-rest-1.0"><code>resyncChangesApplyDifferences</code> or <code>resyncChangesUploadDifferences</code></a>, and the second tells the program to &quot;Upload any local items that the service didn&#39;t return&quot;.</p>
+<p>The steps, in order:</p>
+<ol>
+<li>Stop the worker for this shard. Answer its folders with 503.</li>
+<li>Restore to a <strong>new</strong> machine, and look at it. Keep the old one.</li>
+<li>Bring back the objects that were deleted since 9:55, by removing their markers.</li>
+<li>Move the numbers on, with the statement above.</li>
+<li>Check for each <code>ready</code> block that was touched since 9:55 that its object exists. Run the audit.</li>
+<li>Open the shard to 1% of its folders, then to all.</li>
+<li>Start the worker again after a day.</li>
+</ol>
+<p><strong>Rights.</strong> The API&#39;s database user may not delete blocks or versions at all. Only the worker may, and the API servers&#39; key for object storage allows no deletes either. A stolen API server then cannot destroy history.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Commits without a 5xx</td>
+<td>Over 99.9%</td>
+<td>Below 99% for 5 minutes</td>
+</tr>
+<tr>
+<td>Time from a commit until a connected device asks for it, 99th percentile</td>
+<td>Under 2 s</td>
+<td>Over 5 s for 15 minutes</td>
+</tr>
+<tr>
+<td>Test file, written each minute on one device and read on another</td>
+<td>Right after 5 s</td>
+<td>Three failures in a row</td>
+</tr>
+<tr>
+<td>Versions whose block is missing, from 100,000 samples a day</td>
+<td><strong>0</strong></td>
+<td>At the first one</td>
+</tr>
+<tr>
+<td>Audit: counters that are wrong</td>
+<td><strong>0</strong></td>
+<td>At the first one, and stop the worker</td>
+</tr>
+</tbody></table></div>
+<p><strong>What does 99.9% allow?</strong> 43 minutes in a month, or 300,000 of our 300 million commits. People work on during that time, so most will not notice ten bad minutes.</p>
+<p><strong>There is no such allowance for lost files.</strong> The fourth line has the target zero. Each day, take 100,000 random versions, and ask the store whether every block is there. It is the only alarm that would have found the race of hard decision 3 before a customer did.</p>
+<p>These explain the rest. Look at them in working hours:</p>
+<ul>
+<li><strong>Changes found by the ten-minute question, though no notice came.</strong> It should be near zero. This is the only way to see that notices get lost, because the design hides it so well.</li>
+<li><strong>Share of 409.</strong> Well under 1% of commits. A jump after a release means that a device program forgets its base version.</li>
+<li><strong>Share of 422 at commits.</strong> Near zero. Otherwise uploads are cleaned away too early.</li>
+<li><strong>Files deleted for each version of the device program.</strong> The alarm against a bad release.</li>
+<li><strong>Oldest row in <code>deleting</code>.</strong> Minutes. Days mean that the worker is stuck.</li>
+</ul>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<ul>
+<li><strong>Check the folder at every request.</strong> The question &quot;may this person see folder 812?&quot; belongs in front of all seven requests, also in front of <code>blocks/read</code>. A hash is a name and never a permission.</li>
+<li><strong>An address with a signature is a key.</strong> Whoever has it can use it until it expires, <a href="../object-storage/#presigned-urls">as with any presigned URL</a>. So 15 minutes for reading, and never in logs.</li>
+<li><strong>Paths are attacks.</strong> <code>../../.ssh/authorized_keys</code> is a path too. The server refuses <code>..</code>, empty names and names that start with <code>/</code>. The device checks again, because it must not trust a server that may have a bug, and never writes through a symbolic link that leads out of the folder.</li>
+<li><strong>A public film store.</strong> Public links attract those who share what is not theirs. Limit the traffic for each link and each day, and have a way to block a file by its hash that works in minutes.</li>
+<li><strong>Leaving.</strong> When a person closes the account, the folders go, and the bytes after 30 days, and 7 more in the bucket. Say 37 days in the privacy notice, not &quot;at once&quot;.</li>
+</ul>
+<h2 id="worked-example-monday-9-12">Worked example: Monday, 9:12</h2>
+<p>Sam opens an attachment, and a program begins to encrypt Sam&#39;s files. It reads one, writes an unreadable copy named <code>.locked</code>, and goes on. To the sync program this looks like a very busy person.</p>
+<p><strong>How fast does it spread?</strong> The laptop sends at 20 Mbit/s. That is 75 files of 2 MB in a minute, and each reaches the phone and the desktop a few seconds later. All 5,000 files would take 67 minutes. <strong>The line, which we usually curse, is now the brake.</strong></p>
+<p><strong>Can the server see it?</strong> It cannot read minds, but it can count. Nobody rewrites 500 existing files in ten minutes, except a few programs, such as one that changes tags in photos. So the rule is: at 500, stop accepting changes from <strong>this device</strong>, and ask the person on another device: &quot;Your laptop changed 500 files. Was that you?&quot; At 75 a minute that comes at 9:19, after 1 GB. A pause costs an honest person one click.</p>
+<p><strong>Suppose the alarm fails.</strong> At 9:52 Sam sees the strange names. 3,000 files are damaged, and 50 notes that demand money were added. What now?</p>
+<ol>
+<li><strong>Stop the source.</strong> Remove the laptop&#39;s token. Otherwise it undoes every repair.</li>
+<li><strong>Find the last good moment</strong>: 9:11.</li>
+<li><strong>Ask the journal what to undo.</strong> For each file, take its <strong>first</strong> change after 9:11. The version before that change is the good one, and <code>was_path</code> is its old name. If <code>was_path</code> is empty, there was no file then.</li>
+</ol>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH after AS (
+  SELECT DISTINCT ON (file_id)
+         file_id, version - 1 AS good, was_path
+  FROM journal
+  WHERE folder_id = $1 AND at &gt; $2
+  ORDER BY file_id, seq
+)
+SELECT file_id, was_path, v.version, v.size
+FROM after LEFT JOIN LATERAL (
+  SELECT version, size FROM versions
+  WHERE folder_id = $1 AND file_id = after.file_id AND version &lt;= good
+  ORDER BY version DESC LIMIT 1) AS v ON was_path IS NOT NULL
+ORDER BY file_id;</code></pre></figure>
+<p>The query was tried with exactly this damage in a folder of 5,000 files. It took 28 ms, and gave 3,050 rows: 3,000 files with a good version, and 50 without one.</p>
+<ol start="4">
+<li><strong>Commit the repair as ordinary changes.</strong> For each of the 3,000, a <code>put</code> with the old path and the old hashes. The 50 get a <code>delete</code>. No version is destroyed, and the journal grows by 3,050 numbers. If 9:11 was the wrong moment, this repair can be undone in the same way.</li>
+</ol>
+<p><strong>What travels?</strong> Nothing up, because all old blocks are still there. The worker takes a version only 30 days after it ended. Down go 6 GB for each device, or nothing, if the device keeps replaced blocks for some days in a hidden folder. At 100 Mbit/s that is 8 minutes.</p>
+<p><strong>What does it cost us?</strong> 6 GB of encrypted rubbish for 30 days: 13 cents. This is what old versions are for.</p>
+<p><strong>What would have broken it?</strong> A rule such as &quot;keep the last 10 versions&quot;. The program would only have to write each file eleven times. <strong>Keep versions by time, not by number.</strong> And malware with patience, that waits for 31 days, defeats us too. Against that there is only a backup that no device can change.</p>
+<p>Dropbox sells this step under the name <a href="https://help.dropbox.com/delete-restore/rewind">Rewind</a>, and Microsoft lets people <a href="https://support.microsoft.com/en-us/office/restore-your-onedrive-fa231298-759d-41cf-bcd0-25ac53eb8a15">restore an entire OneDrive</a> &quot;to an earlier date within the last 30 days&quot;.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-we-must-not-be-able-to-read-the-files">What if we must not be able to read the files?</h3>
+<p>With <strong>end-to-end encryption</strong> only the devices have the keys. Each folder gets a random key. The device encrypts every block before it is sent, and the server stores what it cannot read.</p>
+<p>What happens to deduplication? Good encryption gives different output for the same input, so nothing would ever be found twice. Two changes keep our design whole:</p>
+<ul>
+<li>The name of a block becomes a <strong>keyed hash</strong> (an HMAC) of its bytes, made with the key of the folder. Equal blocks in one folder still have equal names. A stranger who has the same film cannot compute the name.</li>
+<li>The device asks by name as before. The checksum in the address is the one of the encrypted bytes.</li>
+</ul>
+<p><strong>Our decision to stop at the folder fits this.</strong> Deduplication between people does not: the key would have to follow from the content itself, and then whoever guesses the content can check the guess. That is the side channel again.</p>
+<p>The price is high, and most of it is not in the storage. No preview, no search and no opening of a file in the browser on our side. Sharing means encrypting the folder&#39;s key for each member. If a member leaves, new files need a new key. And if a person loses all devices and the recovery key, the files are gone, and support cannot help. Apple offers this as a choice for iCloud, and says it plainly: <a href="https://support.apple.com/en-us/102651">&quot;If you lose access to your account, only you can recover this data&quot;</a>. Use a library that experts maintain, and do not design the encryption yourself.</p>
+<h3 id="what-if-somebody-renames-a-directory">What if somebody renames a directory?</h3>
+<p>A directory in our tables is only the front part of a path. Renaming <code>Projects</code> with 5,000 files in it is therefore 5,000 changes. No bytes travel, but for some seconds other devices show half of the files under each name.</p>
+<p>Make directories rows of their own. A file then has a <code>parent_id</code> and a name, and no path. Renaming is one change and one journal row, and it is visible all at once. <a href="https://dropbox.tech/infrastructure/-testing-our-new-sync-engine">Dropbox did this</a> when it rewrote its sync engine.</p>
+<p>The price is a new kind of conflict. Offline, one device moves <code>A</code> into <code>B</code>, and the other moves <code>B</code> into <code>A</code>. Both are allowed alone. Together they make a circle that hangs from nothing. So the commit must walk up the parents of the new place, and answer 409 if it meets the moved directory itself. The folder&#39;s lock makes that check safe.</p>
+<p>Start with this form if you build today. Paths are used here because every row then explains itself.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>A message queue for each device.</strong> Each change is put into a queue of every device that wants it. Popular in diagrams, and familiar from <a href="../message-queues/">messages</a>. A device that is away for a month has a month of messages waiting, a folder with 10,000 members writes 10,000 copies of each change, and a new device needs another way to start. The journal stores each change once, and the devices keep the one number that differs.</p>
+<p><strong>A server that cuts and joins.</strong> The device sends whole files, and a service cuts them. That makes simple clients, for example a browser. But every byte then goes through our machines, and an edit in a 2 GB file sends 2 GB.</p>
+<p><strong>The largest number of the clock wins.</strong> Files and their times lie in a store such as Cassandra, and the newest time wins. It scales without shards of your own. But it is the last writer wins of <code>sync.py</code>, with clocks that are wrong: everything looks synced, and texts are gone.</p>
+<p><strong>One pool of blocks for everybody.</strong> It saves the most disk, and many drawings show it. You have seen the side channel. It also needs a counter that people on all shards change, so each commit becomes a transaction over several machines.</p>
+<p><strong>A network drive.</strong> Files stay on the server, and each read goes there. There are no conflicts and no copies, and without a network there are no files. It is right inside an office.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<details><summary>Two different blocks have the same SHA-256. What then?</summary><p>The second would never be stored, and its file would contain the first. With 7.4 billion blocks the chance that any two agree by accident is about 2 in 10^58. A disk that lies, or a bug in our code, is likelier by a factor that has no name. Nobody has published two inputs with the same SHA-256 either. That is why we do not use MD5 or SHA-1, for which people can make such pairs on purpose.</p>
+</details><details><summary>Why not trust the device when it says that an upload is done?</summary><p>Because it may be wrong without being evil. It got a 200 from a proxy, or it runs a version with a bug. Then a <code>ready</code> row would have nothing behind it, and every later version with this block is broken too, since nobody sends a block that is there. One question to the store for each new block costs $178 a month at our size.</p>
+</details><details><summary>The journal keeps 30 days. What does a device do after five weeks?</summary><p>It gets a 410, takes the full listing, and compares three things: the listing, what it last agreed on, and its disk. The device&#39;s own database makes the difference between &quot;deleted there&quot; and &quot;new here&quot;, also after a year. Files that it created and never committed get a new <code>file_id</code>. A full listing of 5,000 files is about a megabyte, so this is not a disaster, only a comparison that we do not want for every device each minute.</p>
+</details><details><summary>Why PostgreSQL for five billion files, and not something that scales by itself?</summary><p>Because the difficult part is one transaction over five tables, and it stays inside one folder. That is what a relational database does well, and folders are a natural line to cut along. Twelve ordinary databases are well understood. We pay for it with a directory, and with moving a folder by hand when a shard gets full.</p>
+</details><details><summary>Somebody edits a file on a plane for ten hours, saving every minute. What reaches the others?</summary><p>One change. The device compares the disk with what it last agreed on, and not with every save. In between it has nothing to say. When it is online and somebody saves every minute, it waits until the file has been quiet for some seconds, and sends 600 versions in those ten hours. If that is too many, thin out old versions: all of the last day, then one an hour, then one a day.</p>
+</details><details><summary>What is the weakest point?</summary><p>The program on the devices. It has the right to delete people&#39;s files, it runs in a million different surroundings, and we cannot call it back. Second is the promise between a <code>ready</code> row and its object, for which there is no foreign key. We check it when we write, we sample it every day, and we keep deleted bytes for a week, because we do not believe that we thought of everything.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fixed blocks of 4 MB</td>
+<td>Content-defined chunks</td>
+<td>The average file is 2 MB, large files change in place</td>
+<td>A sample shows many inserts in large files</td>
+</tr>
+<tr>
+<td>Blocks shared in a folder</td>
+<td>Shared by everybody</td>
+<td>No side channel, one shard, one counter</td>
+<td>Hardly ever. Public data without secrets</td>
+</tr>
+<tr>
+<td>Journal and cursor</td>
+<td>A queue for each device</td>
+<td>Each change stored once, any absence is alike</td>
+<td>Devices need only the newest state</td>
+</tr>
+<tr>
+<td>A notice without content</td>
+<td>The change itself</td>
+<td>Every hop may lose it</td>
+<td>Half a second matters</td>
+</tr>
+<tr>
+<td>Conflicted copy</td>
+<td>Last writer wins, merging</td>
+<td>Nothing is lost, no format must be understood</td>
+<td>You own the format: then merge</td>
+</tr>
+<tr>
+<td>Shards by folder</td>
+<td>One database, or shards by person</td>
+<td>Restore in half an hour, one transaction</td>
+<td>Folders outgrow a machine</td>
+</tr>
+<tr>
+<td>Versions for 30 days</td>
+<td>A number of versions</td>
+<td>An attacker cannot push them out</td>
+<td>Law or customers ask for longer</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? If your program only has to <strong>store</strong> files for its users, and not keep devices in step, take object storage, one table and presigned addresses, and stop at stage 2 with whole files. If ten people want a common folder, buy one of the services below.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Dropbox</strong> wrote down in 2014 <a href="https://dropbox.tech/infrastructure/streaming-file-synchronization">how its sync worked</a>: files cut into 4 MB blocks named by SHA-256, a journal with a number that grows within each namespace, and a client that &quot;keeps a cursor&quot; for each of them. A commit that names unknown blocks is answered with &quot;need blocks&quot;. The same article shows an improvement that we left out: the receiver starts to fetch blocks <strong>before</strong> the commit, so a large file arrives almost as soon as it is sent.</p>
+<p><strong>Dropbox, again, rewrote the client</strong> after years. The reason was not speed. <a href="https://dropbox.tech/infrastructure/rewriting-the-heart-of-our-sync-engine">Files lacked a stable identifier that would be preserved across moves</a>. This is why our <code>file_id</code> exists from the first day.</p>
+<p><strong>Magic Pocket</strong> is the store that Dropbox built for these blocks. Its team wrote about the checks that run all the time: <a href="https://dropbox.tech/infrastructure/pocket-watch">&quot;more than 50% of the workload on our disks and databases is actually our own internal verification traffic&quot;</a>. One of the checkers, the Trash Inspector, looks through what is about to be thrown away and verifies that it holds &quot;only blocks that are deleted or have been moved&quot;.</p>
+<p><strong>Git</strong> has the same cleaner with the same race. Its manual says that when <code>git gc</code> runs beside another process, <a href="https://git-scm.com/docs/git-gc">there is a risk of it deleting an object that the other process is using</a> but has not referred to yet. Git mostly relies on time: loose objects are kept for two weeks by default. The manual claims only that its measures &quot;significantly mitigate&quot; the problem.</p>
+<p><strong>Syncthing</strong> syncs without a central server. Its blocks are fixed inside a file, and <a href="https://docs.syncthing.net/specs/bep-v1.html">between 128 KiB and 16 MiB</a> depending on the file. It <a href="https://docs.syncthing.net/users/syncing.html">recognises conflicts</a> and keeps both files, with <code>.sync-conflict-</code> in the name. With no server that says who was first, the older modification time loses. It watches the disk and <a href="https://docs.syncthing.net/users/config.html">scans it again every hour</a> by default.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Using the time of the file to decide who wins.</strong> Clocks of people&#39;s computers are wrong, and copying a file changes its time or keeps it, depending on the program. A device whose clock runs a day ahead wins every conflict for a day.</p>
+<p><strong>Deleting what is missing.</strong> The file is in the listing and not on the disk, so the device removes it on the server. But the external disk was only not plugged in. If the root of the folder has disappeared, or most of its files at once, stop and ask the person.</p>
+<p><strong>Trusting &quot;older than a day&quot; in the cleaner.</strong> The block that everybody shares is the oldest of all. Time makes the race rare, so it will not appear in your tests, only in a letter from a customer.</p>
+<p><strong>Believing the file watcher.</strong> It reports nearly everything. A program that unpacks an archive with 50,000 files fills its buffer, some files are never synced, and the icon says that all is well.</p>
+<p><strong>Promising a snapshot.</strong> Files travel one by one. A program that keeps its data in two files that must fit together, for example a database and its log, can find a new one beside an old one on the other device. Warn people about databases in synced folders.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-a-slow-line">1. A slow line</h3>
+<p>Someone uploads the 50 GB file (12,800 blocks of 4 MiB) with 10 Mbit/s. How long does it take? The device asks for 1,000 addresses at a time, and each is valid for an hour. What goes wrong if the line drops to 5 Mbit/s, and what is the smallest repair?</p>
+<details><summary>Solution</summary><p>12,800 × 4,194,304 bytes × 8 bits / 10,000,000 = 42,950 seconds, about 12 hours. 1,000 blocks take 3,355 seconds, or 56 minutes, which just fits. At 5 Mbit/s they take 112 minutes, so nearly half of the addresses expire before they are used, and the store answers 403.</p>
+<p>Nothing is lost: the device asks again and gets new addresses for the same rows. But it does so for hundreds of blocks each time. The smallest repair is in the device: ask only for as many blocks as fit into ten minutes at the speed that it sees, here about 90. Making the addresses valid for a day would work too, and would leave keys lying around for a day.</p>
+</details><h3 id="2-forget-to-renew">2. Forget to renew</h3>
+<p>In <code>race.py</code>, asking for a block makes it young again: <code>rows = change(rows, key, old=False)</code>. Replace this line by <code>pass</code>. Predict: is a file lost now? Then run it.</p>
+<details><summary>Solution</summary><p>No. The result is still &quot;nothing lost&quot;, with 193,725 states in place of 193,740. The renewal is not one of the three safety rules. Without it a device is told &quot;it is there&quot;, and by the time of the commit the worker may have marked the block. The commit then answers 422, and the device sends the block after all.</p>
+<p>So age is about work that is done twice, and the three rules are about loss. If safety depends on a time, some slow day will break it.</p>
+</details><h3 id="3-turn-two-lines-round">3. Turn two lines round</h3>
+<p>In <code>sync.py</code>, change the loop in <code>sync</code> so that the cursor moves first: <code>self.cursor += 1</code>, then <code>yield</code>, then <code>self.apply(*self.server.journal[self.cursor - 1])</code>. How many of the 5,000 runs end differently on the three devices, with all other rules in place?</p>
+<details><summary>Solution</summary><p>2,588 runs differ, and 825 edits are lost. A crash at the <code>yield</code> now skips a change for good. The device continues with a file that it believes to be current. Texts are lost as well, because a device that has missed a delete or an edit then gives wrong answers in later comparisons.</p>
+<p>The crash rate in the program is much higher than in life. But a million devices, each closed in the middle of something once a week, are 1.7 such moments every second.</p>
+</details><h3 id="4-the-film-in-the-company-folder">4. The film in the company folder</h3>
+<p>A folder is shared with 10,000 devices in 40 offices. Every Monday somebody puts a new 2 GB film into it. Estimate the traffic and its price at $0.05 a GB. Then design something that lowers it by more than 90%, and say what new danger it brings.</p>
+<details><summary>Solution</summary><p>20 TB each Monday, about 18,600 GB as Amazon counts, or $930. The notice wakes 10,000 devices in the same second, and they ask for 4.8 million addresses.</p>
+<p>Let devices in one office find each other on the local network, and ask neighbours for a block by its hash before they ask us. Then each office fetches the film about once: 40 × 2 GB = 80 GB, 0.4% of before. The devices should also wait a random time of up to a minute, because otherwise all start at the same moment and nobody has anything to give.</p>
+<p>The danger: a neighbour could send wrong bytes, or see what you ask for. The hash catches the first: the device checks each block against the hash from <strong>our</strong> journal. For the second, a device may only ask and answer after both have proved that they are members of the folder, for example with a secret that changes when the members change.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Cut files into blocks and name them by their hash.</strong> A broken upload continues, a small change sends little, and equal blocks are stored once. Fixed blocks fail when bytes are inserted. <strong>Content-defined chunking</strong> repairs that, and is worth it for large uncompressed streams, not for files of 2 MB.</li>
+<li><strong>Bytes and facts take different roads.</strong> Devices send blocks straight to object storage with <strong>presigned URLs</strong> that sign the length and the checksum. A file changes only when a small commit names the blocks.</li>
+<li><strong>The journal is the truth, the notice is a bell.</strong> Each device keeps a <strong>cursor</strong> and moves it after the work. So notices may get lost, and a week&#39;s absence is nothing special.</li>
+<li><strong><code>base_version</code> finds a conflict, and a conflicted copy settles it</strong> without losing or merging anything. The device needs to know what it <strong>last agreed on</strong> to tell &quot;new there&quot; from &quot;deleted here&quot;.</li>
+<li><strong>Destroying is the dangerous part.</strong> Mark first and commit, let every commit check the blocks, and give a block that comes back a new key. Age only saves work.</li>
+<li><strong>Deduplication stops at the folder</strong>, because &quot;is it missing?&quot; tells a stranger what others have. The same line makes sharding simple.</li>
+<li><strong>Restores must be planned with the devices:</strong> bytes outlive the oldest backup, cursors become invalid, and nobody deletes what the server has forgotten.</li>
+</ul>
+<p>Here a file was a row of bytes, and we did not look inside. A photo is different: people want it small on a phone, large on a screen, and at once, everywhere in the world. One upload becomes ten files that must be computed first. What does a visitor see in the meantime, and who pays for the pictures that nobody opens? That is <a href="../design-image-hosting/">image hosting</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain with an example why one byte at the front changes every fixed block, and why a rolling hash repairs it</li><li>I can decide between fixed blocks, content-defined chunks and deltas from the kind of files, and say how to check the decision</li><li>I can describe an upload from the hash to the notice, and say what is left if it stops after each step</li><li>I can explain why a lost notice costs time and not a change, and what would break if the cursor moved first</li><li>I can fill in what a device does for each combination of changed, deleted and unchanged on both sides</li><li>I can tell the four-step story in which a cleaner loses a file, and name the three rules that end it</li><li>I can explain the side channel of deduplication to a colleague, and what stopping at the folder costs</li><li>I can bring back a damaged folder, and a restored database, without letting a device delete the last copy</li><li>I can estimate rows, shards, traffic and price for a given number of people, and name the two largest lines</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-notifications/" class="prev"><span class="aside">Previous</span><span>11.4 Design: Notification Service</span></a><a href="../design-image-hosting/" class="next"><span class="aside">Next</span><span>11.6 Design: Image Hosting Platform</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-shared-binder">Start with a shared binder</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#hard-decision-1-how-to-cut-a-file">Hard decision 1: how to cut a file</a></li><li><a href="#hard-decision-2-how-devices-stay-in-step">Hard decision 2: how devices stay in step</a></li><li><a href="#hard-decision-3-when-may-bytes-be-destroyed">Hard decision 3: when may bytes be destroyed?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-monday-9-12">Worked example: Monday, 9:12</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
