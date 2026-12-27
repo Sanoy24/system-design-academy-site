@@ -1746,7 +1746,7 @@ Look at what it takes away:
 - **The reader still trusts us.** Our page contains the program that decrypts, and a changed program could send the key home. It protects against a stolen database, a curious operator and a leaked backup. It does not protect against a pastebin that turns hostile.
 - The whole secret is in the link. A chat program that stores the link stores the key.
 
-So make it a choice for each paste, and say plainly what is lost. [Chat at a large scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/) meets the same problem with keys that belong to people and not to links.
+So make it a choice for each paste, and say plainly what is lost. [Chat at a large scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/index.md) meets the same problem with keys that belong to people and not to links.
 
 ## Other designs you will meet
 

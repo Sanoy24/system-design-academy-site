@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Chat, Then WhatsApp Scale · System Design Academy</title>
-<meta name="description" content="Chat application, WhatsApp-like messaging system, presence, end-to-end encryption.">
+<title>Chat System Design: From One Server to WhatsApp Scale · System Design Academy</title>
+<meta name="description" content="Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: Chat, Then WhatsApp Scale">
-<meta property="og:description" content="Chat application, WhatsApp-like messaging system, presence, end-to-end encryption.">
+<meta property="og:title" content="Chat System Design: From One Server to WhatsApp Scale">
+<meta property="og:description" content="Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-messaging/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-messaging/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-messaging/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-messaging/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-messaging/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-messaging/","name":"Design: Chat, Then WhatsApp Scale","headline":"Chat System Design: From One Server to WhatsApp Scale","description":"Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Chat application","WhatsApp-like messaging system","presence","end-to-end encryption"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Chat, Then WhatsApp Scale","item":"https://sanoy24.github.io/system-design-academy-site/design-messaging/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1916 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-messaging"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.7</span> Design: Chat, Then WhatsApp Scale</h1><p class="ch-meta"><span>Builds on <a href="../realtime/">Real-Time Communication: Polling, SSE and WebSockets</a>, <a href="../design-notifications/">Design: Notification Service</a>, <a href="../specialized-databases/">Wide-Column, Graph and Time-Series Databases</a>, <a href="../auth/">Authentication, Authorization, OAuth and JWT</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Chat application</li><li>WhatsApp-like messaging system</li><li>presence</li><li>end-to-end encryption</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-image-hosting/" class="prev"><span class="aside">Previous</span><span>11.6 Design: Image Hosting Platform</span></a><a href="../design-social-feed/" class="next"><span class="aside">Next</span><span>11.8 Design: Social Feed, Then Twitter/X Scale</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>Ana is on a train and writes to a group: &quot;Shall we meet?&quot; The train enters a tunnel. Ben answers, Cem answers, somebody else leaves the group. Ana&#39;s phone has sent the message and has heard nothing back. Did it arrive? Should the phone send it again, and will the group then read it twice?</p>
+<p>Two minutes later the train comes out of the tunnel. Ana&#39;s phone has a new connection, to another server than before. It must now find out what it missed, including the very last message, about which nobody will ever tell it again. And all five phones must show the same conversation in the same order.</p>
+<p>A chat system is the answer to one question: <strong>what does each phone do when it is not sure?</strong> We design it for ten million people, and then at the size of WhatsApp.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Say what &quot;in order&quot; means in a group, who decides it, and prove that a row lock keeps the promise.</li>
+<li>Bring a message from one server to another in milliseconds, and still lose nothing when that path fails.</li>
+<li>Make a phone that finds every message it missed, also the last one, and never shows one twice.</li>
+<li>Price presence, &quot;typing&quot; and the ticks, and cut each to a size that you can pay for.</li>
+<li>Say what each part of the system receives in the ten seconds after a server with 50,000 connections dies.</li>
+<li>Store chat history so that a unique rule, an archive and a delete work together.</li>
+<li>Explain what end-to-end encryption changes in a design, and what the server still sees.</li>
+</ul>
+<p>You need <a href="../realtime/">real-time communication</a>, <a href="../design-notifications/">notifications</a>, <a href="../specialized-databases/">specialized databases</a> and <a href="../auth/">authentication</a>. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-a-shared-notebook">Start with a shared notebook</h2>
+<p>A small club has a notebook on a table. Whoever wants to say something writes it on the next free line. Lines are numbered. There is one pen, so two people cannot write on the same line, and nobody asks whose watch is right: the line decides.</p>
+<p>Members who are in the room are called over: &quot;Look, a new line!&quot; Sometimes they do not hear it. That does no harm, because each member remembers the last line they have read. When they come by, they read on from there.</p>
+<p>The comparison breaks in two places. Our members are never in the room: each one has a copy at home, on several phones, and we must keep the copies equal. And one notebook has one table, while we have hundreds of millions of notebooks. That second difference is good news. <strong>Two notebooks never need the same pen</strong>, so order costs us almost nothing, as long as we promise it only inside one chat.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem before you read on. The three questions of the brief are the ones that divide good designs from weak ones.</p>
+<p><design-chat></design-chat></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People write to each other and in groups of up to 200. Messages arrive at once if the other person is online, and wait for them if not.&quot; The brief adds the numbers: 10 million people a day with 40 messages each, 1.5 million connected at once, several devices for each person, and history for as long as the account exists.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>In which order do people see messages?</td>
+<td>The same order for everybody in one chat</td>
+<td>One place decides, for each chat</td>
+</tr>
+<tr>
+<td>What does one tick promise?</td>
+<td>The message is stored and will not be lost</td>
+<td>We answer after the commit, on two machines</td>
+</tr>
+<tr>
+<td>Does a new device see old messages?</td>
+<td>Yes, all of them</td>
+<td>The server keeps the history, not the phone</td>
+</tr>
+<tr>
+<td>What does a new member of a group see?</td>
+<td>Only what is written after they joined</td>
+<td>Reading needs a rule for each member</td>
+</tr>
+<tr>
+<td>Can we read the messages?</td>
+<td>Yes, for now. They are encrypted on the way and on our disks</td>
+<td>Search and previews are possible. <a href="../design-messaging/#what-if-we-must-not-be-able-to-read-the-messages">Later</a> we take this away</td>
+</tr>
+<tr>
+<td>May &quot;online&quot; be wrong for a while?</td>
+<td>Yes, up to 90 seconds</td>
+<td>Presence may live in memory only</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>: write to one person or a group, on several devices; see everything that was missed; edit and delete; ticks for &quot;received&quot; and &quot;read&quot;; &quot;online&quot; and &quot;typing&quot;; a notification for people who are away.</p>
+<p><strong>Non-functional requirements:</strong></p>
+<ul>
+<li><strong>A message with a tick is never lost</strong>, and never shown twice.</li>
+<li><strong>Under half a second</strong> from one phone to another, when both are connected.</li>
+<li><strong>Sending works 99.95% of the time.</strong> That is 22 minutes of failure in a month.</li>
+<li><strong>Whatever breaks, all devices end with the same chat</strong>, normally within five minutes after they are connected again.</li>
+</ul>
+<p>Out of scope: calls, a list of people to follow, channels with a million readers. A feed is <a href="../design-social-feed/">the next design</a>. Photos go straight to object storage with a signed address, <a href="../design-image-hosting/#define-the-api">as in the last chapter</a>, and the message carries only the key of the file.</p>
+<h3 id="words">Words</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Entry</strong></td>
+<td>One line in the log of a chat: a message, an edit, a delete, a join or a leave</td>
+</tr>
+<tr>
+<td><strong><code>seq</code></strong></td>
+<td>The number of an entry in its chat: 1, 2, 3, without gaps</td>
+</tr>
+<tr>
+<td><strong>Position</strong></td>
+<td>The highest <code>seq</code> up to which a device has everything</td>
+</tr>
+<tr>
+<td><strong>Head</strong></td>
+<td>The highest <code>seq</code> that exists in a chat</td>
+</tr>
+<tr>
+<td><strong>Gateway</strong></td>
+<td>A server that holds WebSockets and little else</td>
+</tr>
+<tr>
+<td><strong>Registry</strong></td>
+<td>Who is connected to which gateway, in Redis</td>
+</tr>
+<tr>
+<td><strong>Fast path</strong></td>
+<td>The direct way from a chat server to the gateways of the others</td>
+</tr>
+<tr>
+<td><strong>Mark</strong></td>
+<td>How far a person has received, or read, in one chat</td>
+</tr>
+</tbody></table></div>
+<p>An edit and a delete are entries too. So a phone that is behind learns of them in the same way as of messages, and we need no second mechanism.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p><code>size.py</code> does the arithmetic. Four of its inputs are ours, not from the brief: the peak is 3 times the average, one message in five goes to a group with 20 other members, a phone keeps 30 active chats, and a person opens the app 20 times a day.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>DAY, PEAK = 86_400, 3
+PEOPLE, EACH, CONNECTED = 10e6, 40, 1.5e6
+RECEIVERS = 0.8 * 1 + 0.2 * 20           # 1 message in 5 to a group
+GATEWAYS, SHARDS, ENTRY = 48, 16, 291    # bytes, measured below
+
+
+def show(name, value, unit=&quot;a second&quot;):
+    print(f&quot;{name:47}{value:&gt;10,.0f} {unit}&quot;)
+
+
+sent = PEOPLE * EACH / DAY
+show(&quot;messages sent, average&quot;, sent)
+show(&quot;messages sent, peak&quot;, sent * PEAK)
+show(&quot;copies for other people, peak&quot;, sent * PEAK * RECEIVERS)
+print()
+show(&quot;connections that say 'I am here', every 30 s&quot;, CONNECTED / 30)
+checks = CONNECTED / 300
+show(&quot;phones that compare positions, every 5 minutes&quot;, checks)
+show(&quot;  chats in these questions, 30 for each phone&quot;, checks * 30)
+print()
+marks = sent * PEAK * (RECEIVERS + 1)    # the author's devices too
+batches = GATEWAYS * SHARDS / 2
+show(&quot;marks one by one, received and read: commits&quot;, 2 * marks)
+show(&quot;marks in batches of 2 s: commits&quot;, batches)
+show(&quot;  rows in each batch, at most&quot;, marks / batches, &quot;&quot;)
+print()
+changes = PEOPLE * 20 * 2 / DAY         # opens the app 20 times a day
+show(&quot;people who come or go&quot;, changes)
+show(&quot;tell 100 contacts: lookups&quot;, changes * 100)
+show(&quot;  notices&quot;, changes * 100 * CONNECTED / PEOPLE)
+watching = CONNECTED / 3                 # have a chat on the screen
+show(&quot;tell only those who look: lookups&quot;, watching / 30)
+show(&quot;  notices&quot;, changes * watching / PEOPLE)
+print()
+rows = PEOPLE * EACH * 105               # a row lives about 105 days
+show(&quot;entries in the database, billions&quot;, rows / 1e9, &quot;&quot;)
+for shards in (4, 8, 16, 32):
+    show(f&quot;with {shards:2} shards, in each&quot;,
+         rows * ENTRY / shards / 1e9, &quot;GB&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>messages sent, average                              4,630 a second
+messages sent, peak                                13,889 a second
+copies for other people, peak                      66,667 a second
+
+connections that say 'I am here', every 30 s       50,000 a second
+phones that compare positions, every 5 minutes      5,000 a second
+  chats in these questions, 30 for each phone     150,000 a second
+
+marks one by one, received and read: commits      161,111 a second
+marks in batches of 2 s: commits                      384 a second
+  rows in each batch, at most                         210 
+
+people who come or go                               4,630 a second
+tell 100 contacts: lookups                        462,963 a second
+  notices                                          69,444 a second
+tell only those who look: lookups                  16,667 a second
+  notices                                             231 a second
+
+entries in the database, billions                      42 
+with  4 shards, in each                             3,056 GB
+with  8 shards, in each                             1,528 GB
+with 16 shards, in each                               764 GB
+with 32 shards, in each                               382 GB</code></pre></figure>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>Messages are few.</strong> 13,900 a second is work for a handful of machines. Everything around them is larger.</li>
+<li><strong>One message has 4.8 receivers.</strong> The copies are 67,000 a second at the peak.</li>
+<li><strong>The safety net is louder than the messages.</strong> Phones that ask &quot;did I miss something?&quot; bring 150,000 chats a second. We will see that the database can carry it, but it must be planned.</li>
+<li><strong>Marks would be the largest load of all</strong>, 161,000 commits a second for grey and blue ticks. Collected for 2 seconds they become 384. The rows are still up to 80,600 a second.</li>
+<li><strong>Presence for everybody costs more than the chat.</strong> 463,000 lookups a second, on average, to tell people something that they mostly do not look at. For those who look, 17,000 are enough.</li>
+<li><strong>Entries of 105 days are 12 TB.</strong> That does not fit on one machine, and it decides the number of shards. Why 105 days, and why not all of them? See <a href="../design-messaging/#stage-6-old-messages-move-out">the archiver</a>.</li>
+</ul>
+<p>With 16 shards each primary stores 870 messages a second at the peak, and 764 GB.</p>
+<h2 id="define-the-api">Define the API</h2>
+<p>A phone holds one WebSocket: a connection on which both sides may speak at any time. <a href="../realtime/#websockets">An earlier chapter</a> explains it, and how the handshake proves who is there. Each frame is one JSON object with a <code>type</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Frame from the phone</th>
+<th>Answer</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>send</code></td>
+<td><code>sent</code></td>
+<td>Store this message, please</td>
+</tr>
+<tr>
+<td><code>got</code></td>
+<td>None</td>
+<td>I have everything up to here</td>
+</tr>
+<tr>
+<td><code>read</code></td>
+<td>None</td>
+<td>The person has seen everything up to here</td>
+</tr>
+<tr>
+<td><code>sync</code></td>
+<td><code>entries</code></td>
+<td>These are my positions. What do I miss?</td>
+</tr>
+<tr>
+<td><code>open</code>, <code>typing</code></td>
+<td><code>online</code>, <code>typing</code></td>
+<td>This chat is on my screen now</td>
+</tr>
+</tbody></table></div>
+<p>Sending and receiving look like this:</p>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;type&quot;: &quot;send&quot;, &quot;chat&quot;: 7, &quot;body&quot;: &quot;Shall we meet?&quot;,
+ &quot;id&quot;: &quot;0b9e4c1e-7a51-4d0c-9d55-02c1f6f0a3aa&quot;}
+
+{&quot;type&quot;: &quot;sent&quot;, &quot;chat&quot;: 7, &quot;seq&quot;: 812,
+ &quot;id&quot;: &quot;0b9e4c1e-7a51-4d0c-9d55-02c1f6f0a3aa&quot;,
+ &quot;at&quot;: &quot;2026-12-27T10:15:02.114Z&quot;}
+
+{&quot;type&quot;: &quot;entry&quot;, &quot;chat&quot;: 7, &quot;seq&quot;: 812, &quot;from&quot;: 1, &quot;kind&quot;: &quot;message&quot;,
+ &quot;id&quot;: &quot;0b9e4c1e-7a51-4d0c-9d55-02c1f6f0a3aa&quot;,
+ &quot;at&quot;: &quot;2026-12-27T10:15:02.114Z&quot;, &quot;body&quot;: &quot;Shall we meet?&quot;}
+
+{&quot;type&quot;: &quot;got&quot;, &quot;chat&quot;: 7, &quot;seq&quot;: 812}</code></pre></figure>
+<ul>
+<li><code>id</code> is made by the phone, once for each message, and stays the same for every attempt. The server cannot make it, because then a repeated message would look like a new one.</li>
+<li><code>seq</code> and <code>at</code> come from the server. The phone&#39;s own clock appears nowhere.</li>
+<li>Edits and deletes are sent as <code>send</code> with <code>&quot;kind&quot;: &quot;edit&quot;</code> or <code>&quot;delete&quot;</code> and a <code>target</code>, the <code>seq</code> of the entry that they change.</li>
+</ul>
+<p>A phone that connects asks about all its chats in one frame. The answer brings at most 100 entries for each chat, and <code>more</code> if there are others:</p>
+<figure class="code"><figcaption><span>json</span></figcaption><pre><code>{&quot;type&quot;: &quot;sync&quot;, &quot;have&quot;: {&quot;7&quot;: 812, &quot;31&quot;: 90, &quot;44&quot;: 5}}
+
+{&quot;type&quot;: &quot;entries&quot;, &quot;chat&quot;: 31, &quot;list&quot;: [&quot;...&quot;], &quot;head&quot;: 93,
+ &quot;more&quot;: false, &quot;receipt&quot;: {&quot;delivered&quot;: 93, &quot;read&quot;: 88}}</code></pre></figure>
+<p>Everything that is long or rare uses plain HTTP:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST   /v1/chats                          201, or 200 if it exists
+GET    /v1/chats/{id}/entries?before=700&amp;limit=100              200
+GET    /v1/chats/{id}/entries?after=812&amp;limit=100               200
+POST   /v1/chats/{id}/entries             201, a repeat gets 200
+POST   /v1/chats/{id}/members             201
+DELETE /v1/chats/{id}/members/{user}      204</code></pre></figure>
+<p>The fourth line is for a network that blocks WebSockets. It does exactly what <code>send</code> does, with the same <code>id</code>.</p>
+<p>Errors say what the phone should do:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code in a frame</th>
+<th>HTTP</th>
+<th>What the phone does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>not_member</code></td>
+<td>403</td>
+<td>Stops, removes the text field</td>
+</tr>
+<tr>
+<td><code>too_long</code>, over 4,000 characters</td>
+<td>413</td>
+<td>Tells the person. Never repeats</td>
+</tr>
+<tr>
+<td><code>slow_down</code>, over 20 messages in 10 s</td>
+<td>429</td>
+<td>Waits, then repeats with the <strong>same</strong> <code>id</code></td>
+</tr>
+<tr>
+<td><code>try_again</code></td>
+<td>503</td>
+<td>The same, with a random wait that doubles</td>
+</tr>
+<tr>
+<td>No answer at all</td>
+<td>None</td>
+<td>The same. This is the common case</td>
+</tr>
+</tbody></table></div>
+<p><strong>How long does it repeat?</strong> The phone shows a clock beside the message and tries for one day. Then it shows &quot;not sent&quot;, and the person decides. The server recognises a repeat by the row of the first attempt, and <a href="../design-messaging/#the-unique-rule-and-the-archive">the archiver deletes rows</a> that are over 90 days old. A phone that repeated a message for ever could, one day, have it stored twice.</p>
+<p><strong>A chat between two people must exist once.</strong> If Ana and Ben write to each other for the first time in the same second, two requests arrive. The server draws a number for the chat and inserts it under the key (smaller user, larger user). The second insert finds the first row, and returns its number. That row is on the shard of the smaller user, and the chat on its own shard is made next, if it is not there. If the server dies between the two, the next request finds the pair and makes the chat.</p>
+<h2 id="hard-decision-1-who-decides-the-order">Hard decision 1: who decides the order?</h2>
+<p>&quot;In order&quot; sounds like a fact of nature. It is a choice. Let three phones show the same three messages by three rules. In <code>order.py</code>, Ben&#39;s clock is four minutes slow, and each message needs a different time to each phone.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code># Writer, text, true time in seconds, error of the writer's clock.
+SENT = [(&quot;Ana&quot;, &quot;Shall we meet?&quot;, 0.0, 0),
+        (&quot;Ben&quot;, &quot;Yes, at six&quot;, 4.0, -240),      # 4 minutes slow
+        (&quot;Ana&quot;, &quot;Or at seven?&quot;, 4.1, 0)]
+# Seconds from each writer to each phone, and to the server.
+WAY = {(&quot;Ana&quot;, &quot;Ana&quot;): 0.0, (&quot;Ana&quot;, &quot;Ben&quot;): 0.9, (&quot;Ana&quot;, &quot;Cem&quot;): 0.2,
+       (&quot;Ben&quot;, &quot;Ana&quot;): 0.3, (&quot;Ben&quot;, &quot;Ben&quot;): 0.0, (&quot;Ben&quot;, &quot;Cem&quot;): 0.6,
+       (&quot;Ana&quot;, &quot;server&quot;): 0.2, (&quot;Ben&quot;, &quot;server&quot;): 0.05}
+
+
+def show(rule, phone, key):
+    texts = [m[1] for m in sorted(SENT, key=key)]
+    print(f&quot;{rule:10}{phone:5}{' | '.join(texts)}&quot;)
+
+
+for phone in (&quot;Ana&quot;, &quot;Ben&quot;, &quot;Cem&quot;):
+    show(&quot;arrival&quot;, phone, lambda m: m[2] + WAY[m[0], phone])
+for phone in (&quot;Ana&quot;, &quot;Ben&quot;, &quot;Cem&quot;):
+    show(&quot;sent at&quot;, phone, lambda m: m[2] + m[3])
+stored = sorted(SENT, key=lambda m: m[2] + WAY[m[0], &quot;server&quot;])
+number = {m: seq for seq, m in enumerate(stored, 1)}
+for phone in (&quot;Ana&quot;, &quot;Ben&quot;, &quot;Cem&quot;):
+    show(&quot;number&quot;, phone, lambda m: number[m])</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>arrival   Ana  Shall we meet? | Or at seven? | Yes, at six
+arrival   Ben  Shall we meet? | Yes, at six | Or at seven?
+arrival   Cem  Shall we meet? | Or at seven? | Yes, at six
+sent at   Ana  Yes, at six | Shall we meet? | Or at seven?
+sent at   Ben  Yes, at six | Shall we meet? | Or at seven?
+sent at   Cem  Yes, at six | Shall we meet? | Or at seven?
+number    Ana  Shall we meet? | Yes, at six | Or at seven?
+number    Ben  Shall we meet? | Yes, at six | Or at seven?
+number    Cem  Shall we meet? | Yes, at six | Or at seven?</code></pre></figure>
+<ol>
+<li><strong>By arrival</strong>, Ben sees another conversation than Ana and Cem. &quot;Yes, at six&quot; stands before or after &quot;Or at seven?&quot;, and those are two different agreements. Nobody notices until six o&#39;clock.</li>
+<li><strong>By the clock of the sender</strong>, all phones agree, and all are wrong: Ben answers a question that has not been asked. <a href="../time-clocks/">Clocks of phones</a> are wrong by seconds or minutes, and people set them back on purpose.</li>
+<li><strong>By a number that one place gives</strong>, all agree, and an answer always comes after its question. Ben can only answer an entry that has a number already, so the answer gets a larger one.</li>
+</ol>
+<p>So in one chat, <strong>order means <code>seq</code></strong>, and the chat server gives it when it stores the entry. What it does not promise:</p>
+<ul>
+<li>Nothing between two chats.</li>
+<li>Nothing about who pressed the button first. In the example, Ben and Ana wrote 0.1 seconds apart. The number says who reached the server first.</li>
+<li>One person&#39;s own messages could still change places, if the first is lost and repeated after the second. So a phone sends the next message of a chat only when the last one is answered. Until then they wait in line, with clocks.</li>
+</ul>
+<p>The time <code>at</code> comes from the server too, and is only for display. If a server&#39;s clock jumps back, the time of an entry is set to at least the time of the one before.</p>
+<h3 id="a-number-is-not-enough">A number is not enough</h3>
+<p>The obvious tool is a sequence, the counter that PostgreSQL offers for this. Part A of <code>order.sql</code> shows why it is wrong here. The extension <code>dblink</code> lets one script hold two connections, so the story is the same at each run. The tables come from <a href="../design-messaging/#the-tables">the data section</a>, and <code>send_entry</code> is the function that we will really use.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE EXTENSION dblink;
+\t on
+\pset format unaligned
+SET client_min_messages = warning;
+SELECT dblink_connect('ana', 'dbname=chat user=postgres')
+    || dblink_connect('ben', 'dbname=chat user=postgres') \g /dev/null
+CREATE TABLE simple (seq bigserial PRIMARY KEY, body text);
+INSERT INTO chats VALUES (7);
+INSERT INTO chat_members VALUES (7, 1, 0), (7, 2, 0);
+
+\echo A. a sequence gives the number, Ana commits after Ben
+SELECT dblink_exec('ana', 'BEGIN') \g /dev/null
+SELECT dblink_exec('ana', $$INSERT INTO simple (body)
+  VALUES ('Ana: at six?')$$) \g /dev/null
+SELECT dblink_exec('ben', $$INSERT INTO simple (body)
+  VALUES ('Ben: hello')$$) \g /dev/null
+SELECT 'a phone that has 0 gets '
+    || string_agg(seq || ' ' || body, ', ')
+FROM simple WHERE seq &gt; 0;
+SELECT dblink_exec('ana', 'COMMIT') \g /dev/null
+SELECT 'later it asks after 2 and gets ' || count(*) || ' entries'
+FROM simple WHERE seq &gt; 2;
+
+\echo B. the row of the chat gives the number
+SELECT dblink_exec('ana', 'BEGIN') \g /dev/null
+SELECT 'Ana has number ' || number FROM dblink('ana',
+  $$SELECT number FROM send_entry(7, 1, gen_random_uuid(), 'six?')$$)
+  AS t(number bigint);
+SELECT dblink_send_query('ben', $$SELECT number
+  FROM send_entry(7, 2, gen_random_uuid(), 'hello')$$) \g /dev/null
+SELECT pg_sleep(0.3) \g /dev/null
+SELECT 'Ben waits: ' || (dblink_is_busy('ben') = 1)
+    || ', a phone gets ' || count(*) || ' entries' FROM entries;
+SELECT dblink_exec('ana', 'COMMIT') \g /dev/null
+SELECT 'Ben has number ' || number
+FROM dblink_get_result('ben') AS t(number bigint);
+SELECT count(*) FROM dblink_get_result('ben') AS t(n int) \g /dev/null
+
+\echo C. Ben leaves, and a message of Ben waits for the lock
+SELECT dblink_exec('ana', $$BEGIN;
+  UPDATE chats SET last_seq = last_seq + 1 WHERE chat_id = 7;
+  UPDATE chat_members SET left_seq = 3
+  WHERE chat_id = 7 AND user_id = 2$$) \g /dev/null
+SELECT dblink_send_query('ben', $$UPDATE chats
+  SET last_seq = last_seq + 1 WHERE chat_id = 7 AND EXISTS (
+    SELECT 1 FROM chat_members
+    WHERE chat_id = 7 AND user_id = 2 AND left_seq IS NULL)
+  RETURNING last_seq$$) \g /dev/null
+SELECT pg_sleep(0.3) \g /dev/null
+SELECT dblink_exec('ana', 'COMMIT') \g /dev/null
+SELECT 'one statement: Ben left with 3 and got number ' || number
+FROM dblink_get_result('ben') AS t(number bigint);
+SELECT count(*) FROM dblink_get_result('ben') AS t(n int) \g /dev/null
+
+\set ON_ERROR_STOP off
+SELECT number FROM dblink('ben',
+  $$SELECT number FROM send_entry(7, 2, gen_random_uuid(), 'hi')$$)
+  AS t(number bigint);</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>A. a sequence gives the number, Ana commits after Ben
+a phone that has 0 gets 2 Ben: hello
+later it asks after 2 and gets 0 entries
+B. the row of the chat gives the number
+Ana has number 1
+Ben waits: true, a phone gets 0 entries
+Ben has number 2
+C. Ben leaves, and a message of Ben waits for the lock
+one statement: Ben left with 3 and got number 4
+ERROR:  not_member</code></pre></figure>
+<p><strong>A. The number and the commit are two moments.</strong> Ana takes 1, Ben takes 2, and Ben commits first. A phone asks, gets 2, and remembers &quot;I have up to 2&quot;. Then Ana&#39;s entry becomes visible, with number 1, and this phone will never ask for it. No error, no gap that lasts, one message missing on one phone. Sequences also <a href="https://www.postgresql.org/docs/current/functions-sequence.html">cannot be used to obtain &quot;gapless&quot; sequences</a>, and we want gaps to mean something.</p>
+<p><strong>B. One row does both.</strong> The next number stands in the row of the chat. Whoever wants it must lock that row, and the lock lasts until the commit. So Ben waits, and gets 2 only when 1 is visible for everybody. The lock is the pen of the notebook.</p>
+<p>What does it cost? Messages of one chat are stored one after the other, each with a full commit. <code>again.sql</code> lets 16 connections write into <strong>one</strong> chat:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>\set n random(1, 20000)
+SELECT send_entry(8, 1, md5(:n::text)::uuid, 'message ' || :n);</code></pre></figure>
+<p>One run of 10 seconds with <code>pgbench</code>, on a laptop that ran on battery, against PostgreSQL 18 in a container: 407 sends a second. Your numbers will vary, and in production the wait for a replica is added. A group of 200 that writes <strong>two messages a second</strong> is a very loud group, so the limit is far away. Different chats do not feel each other.</p>
+<p>The same run tests the repeats. The <code>id</code> is drawn from 20,000, so some come twice:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> last_seq | count | max  | ids  
+----------+-------+------+------
+     3707 |  3707 | 3707 | 3707</code></pre></figure>
+<p>4,080 sends, 3,707 entries. The 373 repeats got the old number, and <strong>no number was used up</strong>. If repeats left holes, phones would search for entries that never existed.</p>
+<p><strong>C. A lock protects only what you look at afterwards.</strong> Somebody removes Ben, and at the same moment a message of Ben is on its way. The clever version puts everything into one <code>UPDATE</code> with <code>EXISTS</code>: &quot;add one if Ben is a member&quot;. It waits for the lock, wakes up, and stores Ben&#39;s message <strong>after</strong> Ben has left. PostgreSQL documents why: a command that waited sees the new version of the row it updates, but <a href="https://www.postgresql.org/docs/current/transaction-iso.html">it does not see effects of those commands on other rows</a>. So lock first, and look in the next statement, which starts with a fresh view. This is what <code>send_entry</code> does, and it refuses.</p>
+<h2 id="hard-decision-2-how-does-a-message-cross">Hard decision 2: how does a message cross?</h2>
+<p>Ana is connected to gateway 1 and Ben to gateway 2. How does the message get from one to the other? Four answers:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>How</th>
+<th>Price</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Every gateway hears everything</td>
+<td>One channel for all</td>
+<td>Each of 48 gateways gets all 13,900 messages a second, and needs few of them</td>
+</tr>
+<tr>
+<td>A channel for each person</td>
+<td>Gateways subscribe in Redis for those they hold</td>
+<td>1.5 million subscriptions. Simple. Lost if nobody listens</td>
+</tr>
+<tr>
+<td><strong>Ask where the person is, then call that gateway</strong></td>
+<td>A registry, then one direct call</td>
+<td>One lookup for each member</td>
+</tr>
+<tr>
+<td>A durable queue for each device</td>
+<td>A broker keeps what is not taken</td>
+<td>Millions of queues, and a second copy of the truth</td>
+</tr>
+</tbody></table></div>
+<p>We take the third. Each device has an entry in the <strong>registry</strong>, written when it connects. The gateway writes it again every 30 seconds, and it ends 90 seconds after the last time. The chat server reads the entries of all members in one call, and sends each gateway one frame with the devices it is for. We use the second way for things that may be lost.</p>
+<p>Now look at what can go wrong between the lookup and the phone. The registry is up to 90 seconds old. The gateway may have died. The phone may be in a tunnel, with a connection that both sides still believe in. The gateway may restart with the frame in its memory. <strong>You can make each step safer, and there is always one more.</strong></p>
+<p>So decide the other way round: <strong>nothing may depend on the fast path.</strong> The entry is in the database before the fast path begins. The phone knows its position. All that is needed is a phone that asks. When should it ask?</p>
+<p><code>paths.py</code> is a small model. Five phones, 40 entries, a fast path that loses one in ten, and phones that go offline and come back. It counts phones whose log is not complete at the end.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+LOSS, WORLDS = 0.10, 2000
+
+
+class Phone:
+    def __init__(self):
+        self.log, self.early, self.asked = [], {}, 0
+
+    def receive(self, seq, text, may_ask, server):
+        &quot;&quot;&quot;An entry has arrived over the fast path.&quot;&quot;&quot;
+        self.early[seq] = text
+        if seq &gt; len(self.log) + 1 and may_ask:
+            self.sync(server)                 # something is missing
+        self.take()
+
+    def take(self):
+        while len(self.log) + 1 in self.early:
+            self.log.append(self.early.pop(len(self.log) + 1))
+
+    def sync(self, server):
+        self.asked += 1
+        for seq in range(len(self.log) + 1, len(server) + 1):
+            self.early[seq] = server[seq - 1]
+        self.take()
+
+
+def world(rng, gaps, positions):
+    server, phones = [], [Phone() for _ in range(5)]
+    offline = [rng.random() &lt; 0.2 for _ in phones]
+    for n in range(1, 41):
+        server.append(f&quot;entry {n}&quot;)
+        for i, phone in enumerate(phones):
+            if rng.random() &lt; 0.05:           # a tunnel, or out of it
+                offline[i] = not offline[i]
+                if not offline[i] and positions:
+                    phone.sync(server)        # connected again
+            if not offline[i] and rng.random() &gt; LOSS:
+                phone.receive(n, server[-1], gaps, server)
+    if positions:                             # within 5 minutes
+        for phone in phones:
+            phone.sync(server)
+    return server, phones
+
+
+RULES = [(&quot;the fast path alone&quot;, False, False),
+         (&quot;ask when there is a gap&quot;, True, False),
+         (&quot;and compare positions&quot;, True, True)]
+print(&quot;phones that end without the complete log:&quot;)
+for name, gaps, positions in RULES:
+    rng, wrong, asked = random.Random(7), 0, 0
+    for _ in range(WORLDS):
+        server, phones = world(rng, gaps, positions)
+        wrong += sum(p.log != server for p in phones)
+        asked += sum(p.asked for p in phones)
+    print(f&quot;  {name:25}{wrong:6,} of {5 * WORLDS:,}&quot;
+          f&quot;   questions each {asked / 5 / WORLDS:.1f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>phones that end without the complete log:
+  the fast path alone       9,977 of 10,000   questions each 0.0
+  ask when there is a gap   5,471 of 10,000   questions each 2.6
+  and compare positions         0 of 10,000   questions each 3.7</code></pre></figure>
+<ol>
+<li><strong>The fast path alone</strong> fails for nearly every phone.</li>
+<li><strong>Asking at a gap</strong>: the phone has 7 and receives 9, so 8 is missing. It asks for all that comes after 7, and shows 9 after 8. This repairs every hole that has something behind it. But over half of the phones still end wrong. <strong>The last entry leaves no gap.</strong> If &quot;come home, now&quot; is the last thing that was written, the phone cannot know that anything is missing.</li>
+<li><strong>Comparing positions</strong> closes it. The phone says &quot;in chat 7 I have up to 812&quot;, and the server compares that with the head. This happens on each connect, on each push, and every 5 minutes while connected.</li>
+</ol>
+<p>The price is in the last column: 3.7 questions for each phone.</p>
+<p>How late can the last entry be? The phone may be connected and the fast path lost it. After 5 seconds <a href="../design-messaging/#stage-3-reach-people-who-are-away">the pusher</a> sees that Ben&#39;s delivered mark is too low, and sends a push. A push wakes the app, and the app asks. If the push is lost too, or if it is a browser tab that gets none, the next comparison comes within 5 minutes. That is the bound in our requirements, and it needs only the phone, the database and one gateway.</p>
+<p>The heads are in Redis for 60 seconds, written after each commit and never moved backwards. A chat without one is read from the shard. If a chat server dies between the commit and Redis, the head is too low for at most those 60 seconds, and one comparison may miss. Only if the push is lost as well does the entry wait for the next one, up to 10 minutes.</p>
+<p>The phone&#39;s part has three more rules. An entry that it has already is ignored, by <code>seq</code>. After each connect, first the answer to <code>sync</code>, then the messages that still wait. In that answer the phone may find its own waiting message, which was stored while the answer got lost. And what it holds back behind a gap survives a restart of the app, or it asks again.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>Start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-one-server">Stage 1: one server</h3>
+<p>One program holds the connections in a dictionary, stores each message with <code>send_entry</code>, and writes it to the sockets of the others. No registry, no second path. The number, the <code>id</code> and the position are there from the first day, because they are cheap now and very hard to add later.</p>
+<p>For a few thousand people this is the whole answer.</p>
+<p><strong>What breaks first?</strong> A release. Each new version of the program cuts every connection. And one server does not hold 1.5 million.</p>
+<h3 id="stage-2-gateways-apart-from-the-logic">Stage 2: gateways apart from the logic</h3>
+<ol>
+<li>A <strong>gateway</strong> ends TLS, holds sockets, answers pings, and passes frames on. It knows no rules about chats, so it changes a few times a year.</li>
+<li>A <strong>chat server</strong> checks, stores and passes on. It holds nothing, so it can be released ten times a day, and nobody loses a connection.</li>
+<li>Redis has the registry and the heads. Both can be lost: the first comes back within 30 seconds, the second is read from the database.</li>
+</ol>
+<p>How many gateways? We allow 50,000 connections each. 30 would be exactly enough for 1.5 million, and a third of them stand in one <strong>zone</strong>, a data centre that can fail on its own. With 48, the 32 that remain hold 1.6 million. On a normal day each has about 31,000.</p>
+<p>Could one hold more? Certainly: WhatsApp reported <a href="https://blog.whatsapp.com/1-million-is-so-2011">over 2 million connections</a> on one server in 2012. The limit is not what a server can hold. It is how many people notice a crash.</p>
+<p><strong>What breaks next?</strong> Ben closes the app. A connection that does not exist cannot carry a message.</p>
+<h3 id="stage-3-reach-people-who-are-away">Stage 3: reach people who are away</h3>
+<ol>
+<li><code>send_entry</code> stores a <strong>push job</strong> in the same transaction, due in 5 seconds. So there is no entry without its job.</li>
+<li>After 5 seconds a <strong>pusher</strong> takes the job and reads the marks of the members. Who has received the entry needs nothing.</li>
+<li>For the others it asks the <a href="../design-notifications/">notification service</a> to send a push, with the key <code>chat/seq/user</code>, so that a repeated request sends nothing twice.</li>
+</ol>
+<p>Why wait 5 seconds, and why not ask the registry &quot;is Ben online&quot;? Because the registry can be wrong for 90 seconds, and that would be exactly the case of the tunnel. The pusher does not ask where Ben is. It asks <strong>whether Ben has the entry</strong>. So the same small rule covers people who are away, a lost fast path, a dead gateway and a wrong registry. The price is that a push comes 5 seconds late. If that is too long for your product, send it at once to those without any registry entry, and keep the job for the rest.</p>
+<p><strong>What breaks next?</strong> 12 TB of entries, and a tick that rests on one disk.</p>
+<h3 id="stage-4-shards-and-two-copies-of-the-promise">Stage 4: shards, and two copies of the promise</h3>
+<p>A <strong>shard</strong> is a database that holds a part of the data. We choose it by <code>chat_id</code>, so everything that one message touches is in one place: the counter, the members, the entry, the job. That is why one transaction is enough. If we chose it by person, each entry of a group would have to be stored up to 200 times, or be read from 200 places.</p>
+<p>One question goes the other way: &quot;which chats does Ana have?&quot; For it there is a second table, <code>user_chats</code>, on the shard of the <strong>person</strong>. It changes only when somebody joins or leaves, and not with each message.</p>
+<p>Each commit waits until one of the two replicas has it, too: <code>synchronous_standby_names = &#39;ANY 1 (r1, r2)&#39;</code>. One tick now means &quot;on two machines, in two zones&quot;.</p>
+<p>Why 16? For 764 GB each a restore takes hours and not days, and a third of the disk stays free. By work alone, 4 would do. <strong>The number comes from the size and not from the traffic</strong>, and the last stage will use that.</p>
+<p><strong>What breaks next?</strong> The ticks. 161,000 commits a second are 10,000 for each shard.</p>
+<h3 id="stage-5-collect-the-marks-and-tell-only-those-who-look">Stage 5: collect the marks, and tell only those who look</h3>
+<p>A <strong>mark</strong> is one number for a person in a chat: &quot;received up to 812&quot;. If Ben receives 30 entries in 2 seconds, only the last number matters, so the gateway keeps the highest and sends a batch every 2 seconds. A batch has 210 rows at most, and 24 of them reach each shard in a second. On the laptop above, PostgreSQL took over 300 such batches a second.</p>
+<p>If the gateway dies, up to 2 seconds of marks are gone. The phones send their positions on the next connect, and the marks are right again.</p>
+<p><strong>One rule for the ticks</strong>, for two people and for 200: grey two when the lowest <code>delivered</code> of all members is at or above the <code>seq</code>, blue when the lowest <code>read</code> is. Every device answers <code>got</code>, also those of the author, so that nobody needs a special case. It follows that one member whose phone is in a drawer keeps the whole group on one tick. WhatsApp describes <a href="https://faq.whatsapp.com/665923838265756/?cms_platform=android">the same rule for its groups</a>. When that member leaves, the lowest value rises and the ticks appear.</p>
+<p><strong>Presence</strong> is &quot;online now&quot; and &quot;typing&quot;. Telling all contacts would cost <a href="../design-messaging/#estimate-the-size">463,000 lookups and 69,000 notices a second</a>, more than the chat itself, and nearly all of it for chats that nobody has open. Three rules make it small:</p>
+<ol>
+<li><strong>Online is not stored anywhere new.</strong> It means: there is an entry in the registry.</li>
+<li><strong>Only those who look are told.</strong> When Ana opens the chat with Ben, the phone sends <code>open</code>. The gateway reads Ben&#39;s entry, subscribes to Ben&#39;s channel in Redis, and reads the entry again every 30 seconds while the chat is open. That is 17,000 reads and 230 notices a second.</li>
+<li><strong>It ends by itself.</strong> The answer is <code>{&quot;type&quot;: &quot;online&quot;, &quot;user&quot;: 2, &quot;for&quot;: 71}</code>: seconds that remain in the registry. If nothing newer comes, Ana&#39;s phone removes &quot;online&quot; after 71 seconds. It counts them itself and never compares two clocks.</li>
+</ol>
+<p>So a phone that closes the app is offline at once, since the gateway removes the entry and publishes it. A phone that vanishes in a tunnel looks online for <strong>up to 90 seconds</strong>. Could we be quicker? A beat every 10 seconds and an end after 30 cost three times the writes, 150,000 a second, and more battery on each phone.</p>
+<p>&quot;Typing&quot; goes the same way, on a channel of the chat. It is never stored. The phone repeats it every 3 seconds, and the others remove it after 6. In groups we show who is typing, and not who of 200 is online.</p>
+<p>Receipts use the same channel, for the phones that have the chat open. Others get them with the next <code>sync</code>.</p>
+<p><strong>What breaks next?</strong> Nothing, for three months. Then the disks are full.</p>
+<h3 id="stage-6-old-messages-move-out">Stage 6: old messages move out</h3>
+<p>People read the last screen of a chat, and nearly never what stood there two years ago. So an <strong>archiver</strong> moves old months out. When the last day of a month is more than 90 days ago, it writes all entries of one chat in that month as one compressed object, reads it back, compares, and only then deletes the rows. A row lives between 90 and 121 days, about 105 on average.</p>
+<p>Without this, five years would be 193 TB in the databases, and <a href="../design-messaging/#what-it-costs"><code>cost.py</code></a> will show the price. With it the databases <strong>stop growing</strong>, as long as the traffic does not.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>Press <strong>Step</strong> to follow a message one hop at a time. The buttons above the map act for Ana and Ben, the buttons in the parts stop them, and &quot;What goes wrong&quot; chooses an accident for the next message.</p>
+<p><viz-tour-messaging></viz-tour-messaging></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one, and leave &quot;What goes wrong&quot; at <strong>Nothing</strong> unless the line says otherwise.</p>
+<ol>
+<li><strong>Go offline</strong> on Ben&#39;s phone, <strong>Ana writes</strong>, <strong>Go online</strong>. When does Ana see two ticks?</li>
+<li><strong>Stop</strong> on Pushers. Choose <strong>Fast path loses it</strong>, <strong>Ana writes</strong>. Choose <strong>Nothing</strong>, <strong>Ana writes</strong>. What does Ben&#39;s phone do with the second message?</li>
+<li><strong>Stop</strong> on Pushers. Choose <strong>Fast path loses it</strong>, <strong>Ana writes</strong>, <strong>Wait 1 min</strong>, <strong>Wait 5 min</strong>. When does Ben have it?</li>
+<li>Choose <strong>Answer to Ana is lost</strong>, <strong>Ana writes</strong>. Choose <strong>Nothing</strong>, <strong>Ana sends again</strong>. Which number does the second attempt get?</li>
+<li>Choose <strong>Ben&#39;s network vanishes</strong>, <strong>Ana writes</strong>, <strong>Wait 1 min</strong>, <strong>Wait 1 min</strong>. How long does the registry believe that Ben is there?</li>
+<li><strong>Stop</strong> on Redis, <strong>Ana writes</strong>, <strong>Wait 5 min</strong>. Does Ben get the message without Redis? Does Ana learn of it?</li>
+<li><strong>Ana writes</strong>, <strong>4 months pass</strong>, <strong>Stop</strong> on Object storage, <strong>Ben reads old history</strong>, <strong>Start</strong>, <strong>Ben reads old history</strong>. What is the answer each time?</li>
+</ol>
+<details><summary>What happens</summary><ol>
+<li>After <strong>Go online</strong>. The push could not reach the phone, but the phone compares its position when it connects, gets entry 1, and answers <code>got</code>.</li>
+<li>It has 0 and receives 2: a gap. It asks, and gets 1 and 2 together. The gap repaired the loss.</li>
+<li>After one minute the phone is still empty, because a last entry leaves no gap. The comparison after 5 minutes finds it. With the pushers running it would have taken 5 seconds.</li>
+<li>The number 1 again. Ana sees a clock although Ben has the message. The repeat finds the row, and no second entry is made.</li>
+<li>One minute later the entry is still there, two minutes later it is gone. A push was sent all the same, because the pusher looks at the mark. The phone gets it with its next network.</li>
+<li>Ben gets it by the push. Ana stays at one tick, since the receipt travels over Redis. With the comparison after 5 minutes Ana&#39;s phone gets the receipt, too.</li>
+<li>First 503: the entry is in an archive that does not answer. Nothing is lost. After <strong>Start</strong> it is there.</li>
+</ol>
+</details><h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gateways</td>
+<td>Sockets, pings, batches of marks</td>
+<td>Connections, 2 s of marks</td>
+<td>48, up to 50,000 each</td>
+</tr>
+<tr>
+<td>Chat servers</td>
+<td>Check, store, pass on, answer <code>sync</code></td>
+<td>Nothing</td>
+<td>21</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Registry, heads, channels</td>
+<td>Can all be lost</td>
+<td>3 primaries, a spare each</td>
+</tr>
+<tr>
+<td>PostgreSQL shards</td>
+<td>Give the number, keep the entries</td>
+<td><strong>The truth</strong> of 105 days</td>
+<td>16, with 2 replicas each</td>
+</tr>
+<tr>
+<td>Pushers</td>
+<td>Ask for a push where a mark is too low; keep <code>user_chats</code> right</td>
+<td>Nothing</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Notification service</td>
+<td>The last step to a sleeping phone</td>
+<td>Its own lanes</td>
+<td><a href="../design-notifications/">From 11.4</a></td>
+</tr>
+<tr>
+<td>Archiver</td>
+<td>Old months out, late deletes</td>
+<td>Nothing</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Keeps the old months</td>
+<td><strong>The truth</strong> of all before</td>
+<td>A service</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why 21 chat servers?</strong> 13,900 messages a second at the peak, and 5,000 comparisons. We assume, as in <a href="../design-url-shortener/#stage-2-several-app-servers">the first design</a>, that a server does 1,500 requests a second. That needs 13. Without one zone, 14 of the 21 are left.</p>
+<p><strong>Why 3 primaries for Redis?</strong> 50,000 beats, about 80,000 registry reads for messages, 14,000 heads written and 150,000 heads asked are 294,000 commands a second at the peak, about 98,000 for each. <code>redis-benchmark</code> on the same laptop, with 16 commands in a packet, gave 210,000 <code>HSETEX</code> and 515,000 <code>HGETALL</code> a second. So there is room.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<p>Each zone also has 2 pushers, 1 archiver, and one primary and one spare of Redis. If a zone is lost:</p>
+<ul>
+<li><strong>A third of the phones</strong> lose their connection, about 500,000. They come back to the other 32 gateways. A gateway accepts at most 300 new connections a second, so this takes 52 seconds, and not a flood.</li>
+<li><strong>5 or 6 of the 16 shards</strong> have no primary until a replica takes over, usually a minute or so. Their chats get <code>try_again</code>, and show clocks. The other chats feel nothing.</li>
+<li><strong>14 chat servers</strong> can do 21,000 requests a second, and the peak has 18,900.</li>
+</ul>
+<p>Nothing with a tick is lost, because each commit was in two zones.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="a-message-from-pen-to-ticks">A message, from pen to ticks</h3>
+<ol>
+<li>The phone makes the <code>id</code>, stores the message on its own disk, and shows it with a clock. Then it sends.</li>
+<li>The gateway adds who is speaking, from the login at the handshake. It believes nothing that the frame says about that.</li>
+<li><code>send_entry</code> does six steps in one trip to the database, so the lock on the chat is held for one commit only.</li>
+<li>The chat server writes the head to Redis, looks up the members, and calls their gateways. The answer to Ana does not wait for this.</li>
+<li>The sender&#39;s other devices get the entry too, over the same path.</li>
+</ol>
+<p>Expect 30 to 100 ms on each radio link and under 10 ms between our machines, so Ben has the message well within half a second.</p>
+<p>Stop anybody anywhere:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>It stops after</th>
+<th>What is left</th>
+<th>What happens next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The phone stored it</td>
+<td>A clock</td>
+<td>Sent when the app runs again</td>
+</tr>
+<tr>
+<td>The commit, before <code>sent</code></td>
+<td>Entry and job</td>
+<td>Ana&#39;s phone repeats, or finds its own entry with <code>sync</code>. Same number</td>
+</tr>
+<tr>
+<td><code>sent</code>, before the fast path</td>
+<td>Ben knows nothing</td>
+<td>Push after 5 s, or the comparison</td>
+</tr>
+<tr>
+<td>The frame reached a dead socket</td>
+<td>The same</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>Ben&#39;s phone stored it, before <code>got</code></td>
+<td>A mark that is too low</td>
+<td>One push too many, collapsed on the screen. The next <code>got</code> repairs the mark</td>
+</tr>
+</tbody></table></div>
+<h3 id="a-gateway-dies">A gateway dies</h3>
+<p>A gateway with 50,000 connections restarts without warning. Each phone notices that the connection is gone, waits <strong>a random time between 0 and 10 seconds</strong>, and connects to any other gateway. The 30 chats of a phone lie on about 14 of the 16 shards, and nearly all of them are quiet, so we count no help from the heads in Redis. Then each part receives:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>In one second</th>
+<th>If nobody waits</th>
+<th>With 0 to 10 s</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TLS handshakes, each of 47 gateways</td>
+<td>1,064</td>
+<td>106</td>
+</tr>
+<tr>
+<td>Writes in the registry, lists of chats read</td>
+<td>50,000 of each</td>
+<td>5,000 of each</td>
+</tr>
+<tr>
+<td>Heads looked up</td>
+<td>1.5 million</td>
+<td>150,000</td>
+</tr>
+<tr>
+<td>Questions for each of 32 replicas</td>
+<td>21,400</td>
+<td>2,140</td>
+</tr>
+</tbody></table></div>
+<p><strong>The first ten seconds:</strong></p>
+<ul>
+<li><strong>TLS is not the problem.</strong> 106 handshakes a second for each gateway. A single core of the laptop makes about 15,000 of the signatures that a handshake needs from a server (<code>openssl speed ecdsap256</code>).</li>
+<li><strong>The registry</strong> gets 5,000 writes a second more, on top of 50,000 beats.</li>
+<li><strong>The database is the problem</strong>, and in the left column a deadly one. After a connect comes the comparison. Without the random wait, each replica would get 21,400 questions in one second.</li>
+<li>With the wait it is 2,140 a second, which is as much as the comparisons bring in <strong>every</strong> normal second. The laptop answered about 70,000 such questions a second, all from memory.</li>
+<li><strong>Messages keep flowing.</strong> Those for the 50,000 are stored, and their fast path fails. Phones find them when they connect. Whoever is not back after 5 seconds gets a push as well.</li>
+</ul>
+<p>Whoever is refused waits up to 20 seconds, then up to 40. And comparisons read from the <strong>replicas</strong>, so that a storm of questions does not slow down the primaries. A replica that is some milliseconds behind may miss an entry once. The next comparison, or the push, brings it.</p>
+<p>A planned restart is gentler. The gateway stops accepting, and asks 500 phones a second to move, with close code 1001. In 100 seconds it is empty. For all 48, four at a time, a release takes 20 minutes.</p>
+<h3 id="somebody-is-removed">Somebody is removed</h3>
+<ol>
+<li>The leave is an entry with a number, 813. Everything before it, Ben may still read, for ever. Everything after it, never.</li>
+<li>A message of Ben at the same moment waits for the same lock. It gets 812 or lower, and everybody sees it, or it comes after 813 and gets <code>not_member</code>. A message <strong>for</strong> the group is treated alike: with 814, Ben is not among the receivers.</li>
+<li>The list of Ben&#39;s chats is on another shard, so one transaction cannot change both. The job closes this: it is repeated until it is done. Until then Ben&#39;s list shows a chat that answers 403 for everything new. The truth about access is only in <code>chat_members</code>.</li>
+</ol>
+<p>Can Ben be prevented from reading what is already on the phone? No. Say so, and do not promise &quot;removed from all devices&quot;.</p>
+<h2 id="store-the-data">Store the data</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often at the peak</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Store this message, or tell me its number</td>
+<td>13,900 a second</td>
+<td><code>chats</code>, then two unique keys</td>
+</tr>
+<tr>
+<td>Who is in this chat?</td>
+<td>13,900 a second</td>
+<td>The key of <code>chat_members</code></td>
+</tr>
+<tr>
+<td>Move these marks forward</td>
+<td>384 batches a second</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>What is the head of these chats?</td>
+<td>5,000 questions, 150,000 chats</td>
+<td>Redis, or <code>chats</code> on a replica</td>
+</tr>
+<tr>
+<td>What comes after 812? What came before 700?</td>
+<td>After each gap, each scroll</td>
+<td>The key of <code>entries</code></td>
+</tr>
+<tr>
+<td>Which jobs are due?</td>
+<td>Each pusher, each second</td>
+<td>An index on <code>due_at</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="the-tables">The tables</h3>
+<p><code>tables.sql</code> creates what one shard holds:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE chats (
+  chat_id     bigint PRIMARY KEY,
+  is_group    boolean NOT NULL DEFAULT false,
+  last_seq    bigint NOT NULL DEFAULT 0,
+  last_at     timestamptz NOT NULL DEFAULT now(),
+  archived    bigint NOT NULL DEFAULT 0,   -- up to here in objects
+  oldest_at   timestamptz,                 -- of the rows still here
+  era         int NOT NULL DEFAULT 0,      -- see &quot;restore&quot;
+  era_from    bigint NOT NULL DEFAULT 0
+) WITH (fillfactor = 70);
+CREATE INDEX chats_to_archive ON chats (oldest_at);
+
+CREATE TABLE chat_members (
+  chat_id     bigint NOT NULL REFERENCES chats,
+  user_id     bigint NOT NULL,
+  joined_seq  bigint NOT NULL,
+  left_seq    bigint,                      -- empty: still a member
+  delivered   bigint NOT NULL DEFAULT 0,
+  read        bigint NOT NULL DEFAULT 0,
+  muted       boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (chat_id, user_id, joined_seq)
+) WITH (fillfactor = 70);
+CREATE UNIQUE INDEX one_stay ON chat_members (chat_id, user_id)
+  WHERE left_seq IS NULL;
+
+CREATE TABLE entries (
+  chat_id     bigint NOT NULL,
+  seq         bigint NOT NULL,
+  sender      bigint NOT NULL,
+  id          uuid NOT NULL,               -- made by the device
+  at          timestamptz NOT NULL,
+  kind        smallint NOT NULL DEFAULT 1, -- message, edit, delete,
+  target      bigint,                      -- join, leave
+  body        text,
+  PRIMARY KEY (chat_id, seq),
+  UNIQUE (chat_id, sender, id)
+) PARTITION BY HASH (chat_id);
+
+CREATE TABLE push_jobs (
+  chat_id     bigint NOT NULL,
+  seq         bigint NOT NULL,
+  due_at      timestamptz NOT NULL,
+  PRIMARY KEY (chat_id, seq)
+);
+CREATE INDEX push_due ON push_jobs (due_at);
+
+CREATE TABLE list_jobs (                   -- for user_chats
+  chat_id     bigint NOT NULL,
+  user_id     bigint NOT NULL,
+  is_member   boolean NOT NULL,
+  seq         bigint NOT NULL,
+  due_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (chat_id, user_id, seq)
+);
+CREATE INDEX list_due ON list_jobs (due_at);
+
+CREATE TABLE erase_jobs (                  -- deletes in the archive
+  chat_id     bigint NOT NULL,
+  target      bigint NOT NULL,
+  due_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (chat_id, target)
+);
+CREATE INDEX erase_due ON erase_jobs (due_at);
+
+CREATE TABLE direct_chats (                -- one chat for each pair
+  low_user    bigint NOT NULL,
+  high_user   bigint NOT NULL,
+  chat_id     bigint NOT NULL,
+  PRIMARY KEY (low_user, high_user)
+);
+
+CREATE TABLE user_chats (                  -- on the shard of the user
+  user_id     bigint NOT NULL,
+  chat_id     bigint NOT NULL,
+  is_member   boolean NOT NULL,
+  seq         bigint NOT NULL,             -- of the join or leave
+  PRIMARY KEY (user_id, chat_id)
+);
+
+SELECT format('CREATE TABLE entries_%s PARTITION OF entries
+  FOR VALUES WITH (MODULUS 64, REMAINDER %s)', n, n)
+FROM generate_series(0, 63) AS n \gexec</code></pre></figure>
+<p>Some example rows, after Ana wrote twice and Ben left:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>chats:         7 | group | last_seq 813 | archived 640
+chat_members:  7 | Ana 1 | joined 0 | left -   | got 813 | read 813
+               7 | Ben 2 | joined 0 | left 813 | got 812 | read 790
+entries:       7 | 811 | 1 | 0b9e4c1e... | 10:15:02 | 1 | - | Hello
+               7 | 812 | 1 | 7be2090d... | 10:15:09 | 1 | - | At six?
+               7 | 813 | 2 | c1a7fe22... | 10:15:11 | 5 | 2 | -
+push_jobs:     7 | 812 | due 10:15:14</code></pre></figure>
+<p>Four decisions stand in these lines:</p>
+<ul>
+<li><strong>A stay, not a member.</strong> Who leaves and comes back has two rows, each with its own <code>joined_seq</code> and <code>left_seq</code>. Reading allows exactly these ranges. A new row starts with both marks at <code>joined_seq</code>. With 0, one new member would remove everybody&#39;s ticks.</li>
+<li><strong><code>fillfactor = 70</code></strong> leaves room in each page, so that a change of a mark or a counter can write the new version beside the old one and touch no index. This is a <a href="../storage-engines/">HOT update</a>. In the test below all 2 million changes of marks were of this kind. <code>chats</code> has an index on <code>oldest_at</code>, which changes only when the archiver has worked.</li>
+<li><strong><code>push_jobs</code> and the others are tables</strong>, and the same transaction fills them. A message broker would need a second commit, and a crash between the two would lose a push.</li>
+<li><strong><code>user_chats</code> carries the <code>seq</code></strong> of the join or leave. A late job with an older number changes nothing.</li>
+</ul>
+<p><code>send.sql</code> has the function from the first hard decision:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION send_entry(c bigint, who bigint, msg uuid, txt text,
+                           OUT number bigint, OUT stored timestamptz,
+                           OUT again boolean)
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM chats WHERE chat_id = c FOR UPDATE;      -- 1
+
+  SELECT seq, at, true INTO number, stored, again       -- 2
+  FROM entries WHERE chat_id = c AND sender = who AND id = msg;
+  IF FOUND THEN RETURN; END IF;
+
+  PERFORM FROM chat_members                             -- 3
+  WHERE chat_id = c AND user_id = who AND left_seq IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'not_member'; END IF;
+
+  UPDATE chats SET last_seq = last_seq + 1,             -- 4
+    last_at = greatest(last_at, clock_timestamp()),
+    oldest_at = coalesce(oldest_at, clock_timestamp())
+  WHERE chat_id = c
+  RETURNING last_seq, last_at, false INTO number, stored, again;
+
+  INSERT INTO entries (chat_id, seq, sender, id, at, body)
+  VALUES (c, number, who, msg, stored, txt);            -- 5
+  INSERT INTO push_jobs
+  VALUES (c, number, now() + interval '5 seconds');     -- 6
+END $$;</code></pre></figure>
+<ol>
+<li>The lock. Everything after it sees what the holder before has committed.</li>
+<li>A repeat gets its first answer, even if the sender has left in the meantime. The message <strong>was</strong> stored.</li>
+<li>Only then the question whether this person may write.</li>
+<li>The number. If anything below fails, the transaction ends and the number was never given.</li>
+<li>The entry. The unique key on <code>id</code> is a net under step 2. With the lock it should never catch anything.</li>
+<li>The promise that somebody will look after 5 seconds.</li>
+</ol>
+<h3 id="the-unique-rule-and-the-archive">The unique rule and the archive</h3>
+<p>Here a common design fails, so try it. Tables that lose old rows are usually partitioned by month, because dropping a whole partition is free. But we need <code>id</code> to be unique:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE try (chat_id bigint, sender bigint, id uuid,
+  at timestamptz, UNIQUE (chat_id, sender, id))
+PARTITION BY RANGE (at);</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>ERROR:  unique constraint on partitioned table must include all
+        partitioning columns</code></pre></figure>
+<p>Each partition has an index of its own, and PostgreSQL <a href="https://www.postgresql.org/docs/current/ddl-partitioning.html">cannot look into the others</a> to keep a rule. Adding <code>at</code> to the key makes the error go away, and the rule with it: the repeat has another time, so it counts as new. The primary key has the same trouble.</p>
+<p>So we partition <strong>by the hash of the chat</strong>, into 64 tables. All entries of a chat are in one of them, so both keys are true rules. The price is that old rows must be deleted one by one, 400 million a day over all shards, 290 a second for each. In 64 tables of 12 GB instead of one of 764, <code>VACUUM</code>, the work that makes the space usable again, takes minutes at a time and not hours.</p>
+<p>Both ways share one limit. <strong>The rule lasts only as long as the row.</strong> After the archiver has deleted it, a repeat would be stored as new. This is why phones stop after a day. Anything well below 90 days would do.</p>
+<h3 id="measure-the-tables">Measure the tables</h3>
+<p><code>fill.sql</code> makes 30,000 chats with 100 entries each. The texts are random in length, 100 bytes on average.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SET synchronous_commit = off;
+INSERT INTO chats (chat_id, last_seq)
+SELECT n, 100 FROM generate_series(100001, 130000) AS n;
+INSERT INTO chat_members
+SELECT chat_id, m, 0 FROM chats, generate_series(1, 2) AS m
+WHERE chat_id &gt; 100000;
+INSERT INTO chat_members
+SELECT chat_id, m, 0 FROM chats, generate_series(3, 21) AS m
+WHERE chat_id &gt; 100000 AND chat_id % 10 = 0;
+
+INSERT INTO entries (chat_id, seq, sender, id, at, body)
+SELECT 100000 + c, s, s % 2 + 1, gen_random_uuid(), now(),
+       repeat('x', 20 + (random() * 160)::int)
+FROM generate_series(1, 100) AS s, generate_series(1, 30000) AS c;
+VACUUM ANALYZE;
+
+SELECT 'entries' AS name, 3000000 AS rows,
+  round(sum(pg_table_size(relid)) / 3e6) AS table_bytes,
+  round(sum(pg_indexes_size(relid)) / 3e6) AS index_bytes
+FROM pg_partition_tree('entries') WHERE isleaf
+UNION ALL
+SELECT relname, n_live_tup,
+  round(pg_table_size(relid)::numeric / n_live_tup),
+  round(pg_indexes_size(relid)::numeric / n_live_tup)
+FROM pg_stat_user_tables WHERE relname IN ('chats', 'chat_members');</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --name chat-pg -e POSTGRES_PASSWORD=chat \
+  -p 127.0.0.1:47517:5432 -d postgres:18
+docker cp . chat-pg:/work
+docker exec chat-pg createdb -U postgres chat
+docker exec chat-pg psql -U postgres -q chat -f /work/tables.sql
+docker exec chat-pg psql -U postgres -q chat -f /work/send.sql
+docker exec chat-pg psql -U postgres -q chat -f /work/order.sql
+docker exec chat-pg psql -U postgres -q chat \
+  -c &quot;INSERT INTO chats VALUES (8)&quot; \
+  -c &quot;INSERT INTO chat_members VALUES (8, 1, 0)&quot;
+docker exec chat-pg pgbench -U postgres -n -c 16 -j 4 -T 10 \
+  -f /work/again.sql chat
+docker exec chat-pg psql -U postgres -q chat -f /work/fill.sql</code></pre></figure>
+<p>(In PowerShell, write each command on one line. Give the database a few seconds to start before the third. Remove everything with <code>docker rm -f chat-pg</code>.) The last one took about two minutes. Bytes for each row, which vary a little:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>     name     |  rows   | table_bytes | index_bytes 
+--------------+---------+-------------+-------------
+ entries      | 3000000 |         187 |         104
+ chats        |   30002 |         102 |          30
+ chat_members |  117003 |         110 |         105</code></pre></figure>
+<p><strong>An entry costs 291 bytes</strong> for 100 bytes of text. More than a third is the two indexes, and most of that is the price of the unique rule.</p>
+<p>And is one shard fast enough? Three kinds of work, two or three runs each with <code>pgbench</code> on the laptop, on battery, in a database that fits in memory:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Measured, a second</th>
+<th>Needed for each shard</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>send_entry</code>, many chats, 16 connections</td>
+<td>4,700 to 5,100</td>
+<td>870</td>
+</tr>
+<tr>
+<td>A batch of 210 marks, 4 connections</td>
+<td>310 to 340</td>
+<td>24</td>
+</tr>
+<tr>
+<td>Heads of two chats, 16 connections</td>
+<td>69,000 to 78,000</td>
+<td>4,300, on two replicas</td>
+</tr>
+</tbody></table></div>
+<p>A server in production also waits for its replica and reads old chats from its disk. Even so, the work is not the reason for 16 shards.</p>
+<h3 id="the-statements-that-are-easy-to-get-wrong">The statements that are easy to get wrong</h3>
+<p><strong>Marks.</strong> Two gateways may bring marks of the same person at once, for the phone and the laptop. If two batches lock the same rows in a different order, each waits for the other: a deadlock. So sort first:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH new AS (
+  SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::bigint[],
+                       $4::bigint[]) AS n(chat_id, user_id, got, seen)
+), line AS (
+  SELECT chat_id, user_id, joined_seq, got, seen
+  FROM chat_members m JOIN new USING (chat_id, user_id)
+  WHERE left_seq IS NULL AND (delivered &lt; got OR read &lt; seen)
+  ORDER BY chat_id, user_id FOR UPDATE OF m
+)
+UPDATE chat_members m SET delivered = greatest(delivered, got),
+                          read = greatest(read, seen)
+FROM line l WHERE (m.chat_id, m.user_id, m.joined_seq)
+              = (l.chat_id, l.user_id, l.joined_seq);</code></pre></figure>
+<p><code>greatest</code> is why a mark never moves back, when batches overtake each other. The last line joins by the key and not by <code>ctid</code>, the place of a row, which many examples use. With two batches at once, our <code>ctid</code> version waited for the first and then lost the second mark without an error: the row had moved. Then one query gives the ticks of these chats:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT chat_id, min(delivered), min(read) FROM chat_members
+WHERE chat_id = ANY ($1) AND left_seq IS NULL GROUP BY chat_id;</code></pre></figure>
+<p><strong>Take push jobs</strong>, up to 500 at a time, each for 30 seconds:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE push_jobs SET due_at = now() + interval '30 seconds'
+WHERE (chat_id, seq) IN (
+  SELECT chat_id, seq FROM push_jobs WHERE due_at &lt;= now()
+  ORDER BY due_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+RETURNING chat_id, seq;</code></pre></figure>
+<p><a href="../design-notifications/#can-the-database-be-the-queue"><code>SKIP LOCKED</code></a> lets several pushers take different jobs. Then who needs a push? One for each person and chat, for the newest entry:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT m.user_id, m.chat_id, max(e.seq) AS seq
+FROM entries e JOIN chat_members m USING (chat_id)
+WHERE (e.chat_id, e.seq) IN (SELECT * FROM unnest($1::bigint[],
+                                                  $2::bigint[]))
+  AND e.seq &gt; m.joined_seq AND m.delivered &lt; e.seq
+  AND m.user_id &lt;&gt; e.sender AND m.left_seq IS NULL AND NOT m.muted
+GROUP BY 1, 2;</code></pre></figure>
+<p>When the notification service has accepted them, the jobs are deleted. If the pusher dies before, another one takes them after 30 seconds, and the service recognises the keys.</p>
+<p><strong>Read history</strong>, only what this person may see:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT DISTINCT e.seq, e.sender, e.id, e.at, e.kind, e.target, e.body
+FROM entries e JOIN chat_members m USING (chat_id)
+WHERE e.chat_id = $1 AND m.user_id = $2 AND e.seq &lt; $3
+  AND e.seq &gt; m.joined_seq
+  AND e.seq &lt;= coalesce(m.left_seq, e.seq)
+ORDER BY e.seq DESC LIMIT 100;</code></pre></figure>
+<p><strong>Edit and delete.</strong> One transaction takes the next number, adds an entry of kind <code>edit</code> or <code>delete</code>, and changes the body of the target as well. The entry is for phones that have the old text. The change is for everybody who reads later: a phone that scrolls back should not have to search for corrections that stand 5,000 lines further down. Edits are allowed for a day, deletes always.</p>
+<h3 id="in-redis-and-in-object-storage">In Redis, and in object storage</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Key</th>
+<th>Lives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis</td>
+<td><code>conn:{user}</code>: device → gateway</td>
+<td>90 s for each device, renewed each 30 s</td>
+</tr>
+<tr>
+<td></td>
+<td><code>head:{chat}</code>: the highest <code>seq</code></td>
+<td>60 s, set only if higher</td>
+</tr>
+<tr>
+<td></td>
+<td>Channels <code>user:{id}</code> and <code>chat:{id}</code></td>
+<td>Not stored at all</td>
+</tr>
+<tr>
+<td>Gateway</td>
+<td>Marks that wait</td>
+<td>2 s</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td><code>a/{chat}/{month}/{first}-{last}.gz</code></td>
+<td>Until the chat or account ends</td>
+</tr>
+</tbody></table></div>
+<p>Redis can give each field of a hash its own end with <a href="https://redis.io/docs/latest/commands/hsetex/"><code>HSETEX</code></a>, so one key holds all devices of a person:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>HSETEX conn:2 EX 90 FIELDS 1 phone gw2/8812
+HGETALL conn:2</code></pre></figure>
+<p>The value names the gateway <strong>and the connection</strong>. Ben&#39;s phone changes from gateway 1 to 2, and a second later gateway 1 notices that its old connection is dead and wants to remove the entry. A script removes it only if it still has the old value. Without this check, Ben would be connected and unreachable until the next beat.</p>
+<p>The name of an archive object contains its first and last <code>seq</code>, so the names of a chat are its table of contents. No row in a database has to remember where old entries are.</p>
+<h3 id="the-jobs-in-the-background">The jobs in the background</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Who, how often</th>
+<th>If it dies halfway</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Push jobs, list jobs</td>
+<td>Pushers, each second</td>
+<td>Due again after 30 s. Both can be repeated</td>
+</tr>
+<tr>
+<td>Archive a month of a chat</td>
+<td>Archiver, always</td>
+<td>The object is written again under the same name. No row is gone before</td>
+</tr>
+<tr>
+<td>Deletes in the archive</td>
+<td>Archiver, each hour</td>
+<td>The job stays until the object is right</td>
+</tr>
+<tr>
+<td>Count holes in a sample of chats</td>
+<td>Archiver, each night</td>
+<td>Runs again</td>
+</tr>
+</tbody></table></div>
+<p>One archiver works on a shard at a time, with a lock of the database (<code>pg_try_advisory_lock</code>). It finds its work by the index on <code>oldest_at</code>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT chat_id, archived, oldest_at FROM chats
+WHERE oldest_at &lt; date_trunc('month', now() - interval '90 days')
+ORDER BY oldest_at LIMIT 100;</code></pre></figure>
+<p>It reads the entries of that month, writes the object, reads it back and compares the number of entries and a checksum. Then:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT FROM chats WHERE chat_id = $1 FOR UPDATE;
+DELETE FROM entries WHERE chat_id = $1 AND seq BETWEEN $2 AND $3;
+UPDATE chats SET archived = $3, oldest_at = (
+  SELECT at FROM entries WHERE chat_id = $1 AND seq &gt; $3
+  ORDER BY seq LIMIT 1)
+WHERE chat_id = $1;
+COMMIT;</code></pre></figure>
+<p>A reader who asks for entries up to <code>archived</code> is sent to the objects, and for later ones to the table. Both change in one commit, so nobody finds a hole. The first line keeps one order of locks everywhere: the chat, then its entries. Without it, the archiver and a person who deletes an old message can wait for each other: a deadlock.</p>
+<p><strong>The race.</strong> The archiver has read the rows. Now Ana deletes a message in them. The body in the row is emptied, and then the row is deleted, while the object keeps the text for ever. So a delete of anything <strong>older than 80 days</strong> also adds a row to <code>erase_jobs</code>, in the same transaction. For targets at or below <code>archived</code>, the archiver writes the object again without the text and removes the job. While the job exists, the chat servers leave that body out when they read the object. Ten days of overlap cost nothing.</p>
+<p>And the nightly check for holes, which must always give nothing:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT chat_id FROM entries WHERE chat_id = ANY ($1)
+GROUP BY chat_id HAVING count(*) &lt;&gt; max(seq) - min(seq) + 1;</code></pre></figure>
+<h3 id="should-this-be-a-wide-column-store">Should this be a wide-column store?</h3>
+<p>Many designs put messages into Cassandra or ScyllaDB. The shape fits as if made for it: the chat and a <a href="../specialized-databases/#large-partitions-and-time-bucketing">time bucket</a> as the partition, the message number as the order inside. Discord does it. Compare:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>16 shards of PostgreSQL</th>
+<th>Wide-column cluster</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lock, number, entry and job together</td>
+<td>One transaction</td>
+<td>No. The number must come from elsewhere</td>
+</tr>
+<tr>
+<td>More machines</td>
+<td>Shards are split, by us</td>
+<td>Add a node, the cluster moves the data</td>
+</tr>
+<tr>
+<td>Machines for 12 TB, three copies</td>
+<td>48</td>
+<td>About 10, at 4 TB each</td>
+</tr>
+<tr>
+<td>Old entries</td>
+<td>Deleted by the archiver</td>
+<td>Can stay, disks are cheap there</td>
+</tr>
+<tr>
+<td>Deletes</td>
+<td>A changed row</td>
+<td>A tombstone, <a href="../specialized-databases/#tombstones">which costs reads later</a></td>
+</tr>
+</tbody></table></div>
+<p>The third row is the strongest argument against us, the first the reason why we stay. With several copies that may each accept a write, &quot;the next number&quot; needs a round of agreement for each message, or a single owner for each chat. Discord first saw <a href="https://discord.com/blog/how-discord-stores-billions-of-messages">an edit and a delete of the same message at the same time</a> leave a row without its author, which our lock excludes.</p>
+<p><strong>When would we change?</strong> When the shards are split because of disks again and again. At <strong>five times our traffic</strong> we would need 80 shards, 240 machines, and about $200,000 a month for them. Then we would move only <code>entries</code> to such a cluster, and leave <code>chats</code>, members and jobs in PostgreSQL, on few and small shards. The price: number and entry are now two writes. The entry goes first into a small table beside the counter, and a worker copies it over.</p>
+<h2 id="build-it">Build it</h2>
+<p>The phone is the part that is most often wrong. <code>chat.py</code> is a whole chat in one file, with real sockets and lines of JSON in place of WebSockets. It has two gateways, a store with the unique rule, a fast path that loses three of ten entries, and answers that get lost as often. Five devices of three people write 40 messages each. In the middle, gateway 1 is killed. The five minutes are half a second here.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import asyncio
+import json
+import random
+import sqlite3
+import uuid
+
+LOSS = 0.3                     # of the fast path, and of the answers
+MEMBERS = {&quot;Ana&quot;: 2, &quot;Ben&quot;: 2, &quot;Cem&quot;: 1}                 # and devices
+gateways, registry = {}, {}      # name: Gateway, (user, device): name
+count = dict.fromkeys((&quot;fast path&quot;, &quot;sync&quot;, &quot;repeats&quot;, &quot;connects&quot;), 0)
+
+db = sqlite3.connect(&quot;:memory:&quot;)
+db.executescript(&quot;&quot;&quot;
+CREATE TABLE chats (chat_id INTEGER PRIMARY KEY, last_seq INTEGER);
+CREATE TABLE entries (chat_id, seq, sender, id, body,
+  PRIMARY KEY (chat_id, seq), UNIQUE (chat_id, sender, id));
+INSERT INTO chats VALUES (7, 0);
+&quot;&quot;&quot;)
+
+
+# --- The chat server ----------------------------------------------
+def send(user, id, body):
+    &quot;&quot;&quot;One transaction. A repeat gets its first number.&quot;&quot;&quot;
+    with db:                     # SQLite allows one writer at a time
+        old = db.execute(&quot;SELECT seq FROM entries WHERE sender = ? &quot;
+                         &quot;AND id = ?&quot;, (user, id)).fetchone()
+        if old:
+            count[&quot;repeats&quot;] += 1
+            return old[0]
+        seq, = db.execute(&quot;UPDATE chats SET last_seq = last_seq + 1 &quot;
+                          &quot;RETURNING last_seq&quot;).fetchone()
+        db.execute(&quot;INSERT INTO entries VALUES (7, ?, ?, ?, ?)&quot;,
+                   (seq, user, id, body))
+    entry = {&quot;seq&quot;: seq, &quot;from&quot;: user, &quot;id&quot;: id, &quot;body&quot;: body}
+    for who, name in list(registry.items()):              # fast path
+        if random.random() &gt; LOSS and name in gateways:
+            gateways[name].push(who, {&quot;type&quot;: &quot;entry&quot;,
+                                      &quot;entry&quot;: entry})
+    return seq
+
+
+def after(seq):
+    rows = db.execute(&quot;SELECT seq, sender, id, body FROM entries &quot;
+                      &quot;WHERE seq &gt; ? ORDER BY seq LIMIT 100&quot;, (seq,))
+    return [dict(zip((&quot;seq&quot;, &quot;from&quot;, &quot;id&quot;, &quot;body&quot;), r)) for r in rows]
+
+
+# --- A gateway: sockets, and nothing that would be missed ----------
+class Gateway:
+    async def start(self, name):
+        self.name, self.sockets = name, {}
+        self.server = await asyncio.start_server(
+            self.serve, &quot;127.0.0.1&quot;, 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+        gateways[name] = self
+
+    def push(self, who, frame):
+        if who in self.sockets:
+            line = json.dumps(frame).encode() + b&quot;\n&quot;
+            self.sockets[who].write(line)
+
+    async def serve(self, reader, writer):
+        who = tuple(json.loads(await reader.readline()))
+        self.sockets[who], registry[who] = writer, self.name
+        try:
+            while line := await reader.readline():
+                f = json.loads(line)
+                if f[&quot;type&quot;] == &quot;send&quot;:
+                    seq = send(who[0], f[&quot;id&quot;], f[&quot;body&quot;])
+                    if random.random() &gt; LOSS:
+                        self.push(who, {&quot;type&quot;: &quot;sent&quot;, &quot;id&quot;: f[&quot;id&quot;],
+                                        &quot;seq&quot;: seq})
+                elif f[&quot;type&quot;] == &quot;sync&quot;:
+                    self.push(who, {&quot;type&quot;: &quot;entries&quot;,
+                                    &quot;list&quot;: after(f[&quot;after&quot;])})
+        except ConnectionError:
+            pass
+        finally:
+            if self.sockets.get(who) is writer:
+                del self.sockets[who]
+            writer.close()
+
+    def die(self):
+        del gateways[self.name]
+        self.server.close()
+        for writer in list(self.sockets.values()):
+            writer.transport.abort()
+
+
+# --- A device -----------------------------------------------------
+class Device:
+    def __init__(self, user, number):
+        self.who = (user, number)
+        self.log, self.early, self.waiting = [], {}, {}
+
+    def write(self, body):
+        self.waiting[str(uuid.uuid4())] = body            # a clock
+        self.resend()
+
+    def resend(self):
+        for id, body in self.waiting.items():
+            self.tell({&quot;type&quot;: &quot;send&quot;, &quot;id&quot;: id, &quot;body&quot;: body})
+
+    def tell(self, frame):
+        if self.writer:
+            self.writer.write(json.dumps(frame).encode() + b&quot;\n&quot;)
+
+    def take(self, entry, way):
+        seq = entry[&quot;seq&quot;]
+        if seq &lt;= len(self.log) or seq in self.early:
+            return                                        # known
+        count[way] += 1
+        self.early[seq] = entry
+        while len(self.log) + 1 in self.early:
+            entry = self.early.pop(len(self.log) + 1)
+            self.log.append(entry)
+            self.waiting.pop(entry[&quot;id&quot;], None)        # ours: a tick
+        if self.early:                                    # a gap
+            self.tell({&quot;type&quot;: &quot;sync&quot;, &quot;after&quot;: len(self.log)})
+
+    async def live(self):
+        while True:
+            self.writer = None
+            await asyncio.sleep(random.random() * 0.2)
+            gate = random.choice(list(gateways.values()))
+            try:
+                reader, self.writer = await asyncio.open_connection(
+                    &quot;127.0.0.1&quot;, gate.port)
+                count[&quot;connects&quot;] += 1
+                self.tell(self.who)
+                await self.talk(reader)
+            except OSError:
+                pass
+
+    async def talk(self, reader):
+        while True:                  # first what we missed, then ours
+            self.tell({&quot;type&quot;: &quot;sync&quot;, &quot;after&quot;: len(self.log)})
+            try:
+                async with asyncio.timeout(0.5):      # &quot;5 minutes&quot;
+                    while line := await reader.readline():
+                        f = json.loads(line)
+                        if f[&quot;type&quot;] == &quot;entry&quot;:
+                            self.take(f[&quot;entry&quot;], &quot;fast path&quot;)
+                        elif f[&quot;type&quot;] == &quot;sent&quot;:
+                            self.waiting.pop(f[&quot;id&quot;], None)
+                        else:
+                            for entry in f[&quot;list&quot;]:
+                                self.take(entry, &quot;sync&quot;)
+                            self.resend()
+                return                   # the gateway is gone
+            except TimeoutError:
+                pass
+
+
+async def main():
+    for name in (&quot;gateway 1&quot;, &quot;gateway 2&quot;):
+        await Gateway().start(name)
+    devices = [Device(user, n) for user, many in MEMBERS.items()
+               for n in range(many)]
+    lives = [asyncio.create_task(d.live()) for d in devices]
+    await asyncio.sleep(0.5)
+    for n in range(1, 41):
+        for d in devices:
+            d.write(f&quot;{d.who[0]} {d.who[1]}: {n}&quot;)
+        await asyncio.sleep(0.02)
+        if n == 20:
+            gateways[&quot;gateway 1&quot;].die()
+            print(&quot;gateway 1 is dead&quot;)
+    await asyncio.sleep(2)                                # at rest
+    last, = db.execute(&quot;SELECT last_seq FROM chats&quot;).fetchone()
+    stored, = db.execute(&quot;SELECT count(*) FROM entries&quot;).fetchone()
+    print(f&quot;written {len(devices) * 40}, stored {stored}, &quot;
+          f&quot;last number {last}&quot;)
+    equal = all(d.log == devices[0].log for d in devices)
+    print(&quot;equal logs:&quot;, equal,
+          &quot;| complete:&quot;, len(devices[0].log) == stored,
+          &quot;| still waiting:&quot;, sum(len(d.waiting) for d in devices))
+    print(count)
+    for life in lives:
+        life.cancel()
+
+
+asyncio.run(main())</code></pre></figure>
+<p>One run. The last line varies:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>gateway 1 is dead
+written 200, stored 200, last number 200
+equal logs: True | complete: True | still waiting: 0
+{'fast path': 696, 'sync': 304, 'repeats': 11, 'connects': 6}</code></pre></figure>
+<p>Read <code>Device</code>:</p>
+<ul>
+<li><code>write</code> puts the message into <code>waiting</code> before it sends. A message leaves <code>waiting</code> in two ways: by <code>sent</code>, or by seeing it in the log. The second way is what saves a lost answer.</li>
+<li><code>take</code> accepts an entry from anywhere: fast path or sync, early, late or twice. There is one place where the log grows, and it grows only by the next number.</li>
+<li><code>talk</code> asks before it sends again. It does this every half second, and not only after a new connection. That one <code>timeout</code> is what finds the lost last entry.</li>
+<li>The <code>registry</code> still names the dead gateway for a while. The program does not care, and this is the point.</li>
+</ul>
+<p>200 messages were written and 200 stored, although some were sent more than once. About 300 of 1,000 entries came by <code>sync</code>, as they should, when three in ten are lost.</p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of Amazon in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>, read on 27 December 2026: load balancer as published on 10 December, storage on 14 December, traffic on 16 December, databases on 18 December, machines and Redis on 24 December. A <a href="https://aws.amazon.com/elasticloadbalancing/pricing/">unit of the load balancer</a> carries 100,000 open TCP connections. Our own assumptions: a frame of 400 bytes, 1.3 connected devices for each receiver, 100 bytes for a beat, 120 bytes for an archived entry after compression, and 120 million active chats a month.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS, G = 730, 2**30                    # a month; Amazon's &quot;GB&quot;
+SENT, MONTH = 400e6 / 86_400, 730 * 3600
+MESSAGES = SENT * MONTH
+
+
+def tiers(amount, steps):
+    total, start = 0, 0
+    for end, price in steps:
+        total += max(0, min(amount, end) - start) * price
+        start = end
+    return total
+
+
+OUT = [(10_240, .09), (51_200, .085), (153_600, .07),
+       (float(&quot;inf&quot;), .05)]
+copies = SENT * 5.8 * 1.3 * 400 * MONTH / G      # to 1.3 devices each
+beats = 50_000 * 100 * MONTH / G
+archive = MESSAGES * 120 / G                     # new in each month
+parts = {
+    &quot;48 databases, 8 cores, 64 GB&quot;: 48 * .956 * HOURS,
+    &quot;  their disks, 1,200 GB each&quot;: 48 * 1200 * .115,
+    &quot;48 gateways&quot;: 48 * .145 * HOURS,
+    &quot;21 chat servers, 6 pushers, 3 archivers&quot;:
+        30 * .0725 * HOURS,
+    &quot;6 Redis servers, 13 GB&quot;: 6 * .219 * HOURS,
+    &quot;network load balancer&quot;: (.0225 + 15 * .006) * HOURS,
+    f&quot;bytes to phones, {(copies + beats) / 1024:.0f} TB&quot;:
+        tiers(copies + beats, OUT),
+    &quot;archive: 120 million new objects&quot;: 120e6 * 5e-6,
+    &quot;archive: storage after a year&quot;: archive * 12 * .023,
+}
+total = sum(parts.values())
+for name, dollars in parts.items():
+    print(f&quot;{name:42}{dollars:8,.0f}&quot;)
+print(f&quot;{'together, dollars a month':42}{total:8,.0f}&quot;)
+print(f&quot;{'for a million messages':42}&quot;
+      f&quot;{total / MESSAGES * 1e6:8.2f}\n&quot;)
+
+five = 400e6 * 365 * 5 * 291 / G
+print(f&quot;entries of five years: {five / 1024:,.0f} TB&quot;)
+print(f&quot;  in the databases, three copies, disks alone: &quot;
+      f&quot;{five * 3 * .115:8,.0f}&quot;)
+print(f&quot;  in object storage:                           &quot;
+      f&quot;{tiers(archive * 60, [(51_200, .023), (2e6, .022)]):8,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>48 databases, 8 cores, 64 GB                33,498
+  their disks, 1,200 GB each                 6,624
+48 gateways                                  5,081
+21 chat servers, 6 pushers, 3 archivers      1,588
+6 Redis servers, 13 GB                         959
+network load balancer                           82
+bytes to phones, 45 TB                       3,996
+archive: 120 million new objects               600
+archive: storage after a year                  375
+together, dollars a month                   52,804
+for a million messages                        4.34
+
+entries of five years: 193 TB
+  in the databases, three copies, disks alone:   68,255
+  in object storage:                              1,846</code></pre></figure>
+<p>Not included: people, support, logs, backups, traffic between zones, pushes, tax and discounts.</p>
+<ul>
+<li><strong>Three quarters of the bill are the databases</strong>, and their number comes from the size of the entries. This is the line to work on. A smaller window than 90 days, or <code>id</code> stored in 8 bytes less, is worth more than any faster chat server.</li>
+<li><strong>A million messages cost $4.34.</strong> One person costs half a cent a month. For a free service, that is what a user must bring in.</li>
+<li><strong>Without the archiver</strong> the disks alone would cost $68,000 a month after five years, more than everything together today, and each shard would have 12 TB. In object storage it is $1,800.</li>
+</ul>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to some 10,000 people</td>
+<td>One or two servers with sockets and logic together, one managed PostgreSQL with a standby, pushes through the provider directly</td>
+<td>Redis, gateways, shards, archive</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, towards a million</td>
+<td>Gateways apart, the registry, pushers, batches of marks</td>
+<td>Shards, until the entries pass about a terabyte</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, our brief</td>
+<td>All of it</td>
+<td>A wide-column store</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day, because it is hard to change later: the number from the row of the chat, the <code>id</code> from the phone, positions and <code>sync</code>, edits and deletes as entries, <code>chat_id</code> in every key, and presence only for open chats.</p>
+<p>If you do not want to build it at all, several companies sell chat as a service, and <a href="https://spec.matrix.org/latest/">Matrix</a> is an open protocol with finished servers.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>The first limit is not ours.</strong> Suppose half of the copies find nobody connected. Then 33,000 pushes a second leave at the peak, and half of them go to Android. FCM allows <a href="https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas">600,000 a minute for a project</a> by default, which is 10,000 a second. Ask for more before you start. The next step is one push for each person and chat in a minute, with a count in place of the text.</p>
+<p>That page has a second trap. Android messages with a collapse key are limited to a burst of 20 for each app and device, and then one every 3 minutes. A lively group reaches that at once. So there we send them without a key, and the app itself replaces the notification of the same chat. On iPhones the collapse name is the chat.</p>
+<p><strong>The second is the space.</strong> At twice the traffic, 32 shards. A shard is split by using its replicas: one becomes the primary of the second half, the map says so, and each side deletes what is not its own, table by table, since each of the 64 holds a fixed set of chats. For this the map knows 1,024 small parts, and a machine holds 64 of them, <a href="../partitioning-sharding/">as always with logical shards</a>.</p>
+<p><strong>The third is a chat that everybody writes in.</strong> One lock takes about 400 entries a second here. 200 people cannot type that. A group of 100,000 with a robot can. See <a href="../design-messaging/#what-if-a-group-is-very-large">Extend the design</a>.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Phone, no network</td>
+<td>Clocks beside their own messages, old chats readable</td>
+<td>After a day &quot;not sent&quot;. On connect: first <code>sync</code>, then what waits</td>
+</tr>
+<tr>
+<td>Phone lost or broken</td>
+<td>Nothing is lost for the others</td>
+<td>A new one reads the history. Close the old login, delete its token</td>
+</tr>
+<tr>
+<td>One gateway</td>
+<td>Up to 50,000 are offline for some seconds. &quot;Online&quot; is wrong for up to 90 s</td>
+<td>Random wait, other gateways. Up to 2 s of marks come again</td>
+</tr>
+<tr>
+<td>Chat servers, one</td>
+<td>Nothing, or one <code>try_again</code></td>
+<td>The gateway asks another</td>
+</tr>
+<tr>
+<td>Chat servers, all</td>
+<td>Clocks. No history</td>
+<td><code>try_again</code>, 503. Nothing with a tick is touched</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Messages come 5 s late, by push. No &quot;online&quot;, no &quot;typing&quot;, ticks are late</td>
+<td>No fast path. Push, then comparison. Heads come from the replicas</td>
+</tr>
+<tr>
+<td>Pushers</td>
+<td>People who are away hear nothing</td>
+<td>Jobs wait in the shard. Phones that connect find everything</td>
+</tr>
+<tr>
+<td>Notification service</td>
+<td>The same</td>
+<td>Jobs come back every 30 s</td>
+</tr>
+<tr>
+<td>Primary of a shard</td>
+<td>A sixteenth of the chats show clocks for a minute or so</td>
+<td>A replica takes over. Reading goes on</td>
+</tr>
+<tr>
+<td>A whole shard</td>
+<td>These chats: <code>try_again</code> and 503</td>
+<td>All others work. The other tables of a person are on other shards</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>503 for months that are archived</td>
+<td>Archiver waits, nothing is deleted. Newer history works</td>
+</tr>
+<tr>
+<td>Archiver</td>
+<td>Nothing, for weeks</td>
+<td>The rows stay, but disks grow by 7 GB a day for each shard</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>See <a href="../design-messaging/#where-the-parts-stand">where the parts stand</a></td>
+<td></td>
+</tr>
+<tr>
+<td>A bad release of the phone app</td>
+<td>Wrong marks, strange repeats</td>
+<td>The unique rule and <code>greatest</code> hold. A limit for each device stops a loop</td>
+</tr>
+</tbody></table></div>
+<p><strong>Redis away</strong> deserves a second look. All fast paths fail at once, so for each message a push goes out, also to people who are connected: twice as many as usual. And all comparisons go to the replicas. Try it one night.</p>
+<p><strong>So does a bad app.</strong> You can take back a server in a minute. An app stays on phones for years. So the server must be able to say &quot;stop&quot;: a limit for each device, a longer pause in the answer to <code>sync</code>, and a smallest version that may connect.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p>The general part is in <a href="../design-url-shortener/#run-it-every-day">the first design</a>. This is special here:</p>
+<p><strong>Old apps live for years.</strong> An app that receives a <code>kind</code> it does not know must count it, keep it, and show &quot;please update&quot;. If it drops the entry, its log has a hole for ever, and it will ask for that number again and again.</p>
+<p><strong>A failover</strong> of a shard loses nothing with a tick, if the new primary is a replica that has confirmed everything. With <code>ANY 1</code> of two, that may be either one. Whatever does the switch must compare how far both are, and take the one that is ahead. Otherwise phones have seen entries that the server no longer knows.</p>
+<p><strong>Restore a shard to an earlier time.</strong> This is the dangerous case, for a reason that few plans mention. You go back from 10:05 to 9:55. Chat 7 had 820 entries, and now it has 800. <strong>The phones have 820.</strong> The next message gets number 801, and the phones ignore it, because they have an 801 already. The steps:</p>
+<ol>
+<li>Stop the chat servers for this shard. People see clocks.</li>
+<li>Restore to a new machine. Delete all heads in Redis.</li>
+<li>For every chat: <code>UPDATE chats SET era = era + 1, era_from = last_seq</code>. The <strong>era</strong> says &quot;after a restore, count again from here&quot;. It is part of every <code>sync</code> and <code>entries</code> frame.</li>
+<li>A phone that has a lower era keeps its log up to <code>era_from</code>, and takes everything above out of it. Its own messages among them wait again, with the same <code>id</code>. Those of others it shows as &quot;only on this phone&quot;.</li>
+<li><code>user_chats</code> on other shards may be ahead. Make list jobs for all stays that began or ended since 9:55, in the backup and in the log of the chat servers.</li>
+</ol>
+<p>The era costs two columns, and it cannot be added to phones afterwards.</p>
+<p><strong>Rights.</strong> Chat servers may insert entries and change <code>chats</code>, marks and bodies, and may not delete rows. Only the archiver may delete entries and write to the archive. The pusher reads members and changes jobs. No program may list all chats of all people.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>send</code> answered with <code>sent</code> or a refusal that is right</td>
+<td>Over 99.95%</td>
+<td>Below 99.5% for 5 minutes</td>
+</tr>
+<tr>
+<td><strong>Test pair</strong>: two devices on two gateways write to each other each 10 s</td>
+<td>Under 0.5 s</td>
+<td>Over 5 s for 3 minutes</td>
+</tr>
+<tr>
+<td><strong>Test phone without a fast path</strong></td>
+<td>Has every entry within 5 minutes</td>
+<td><strong>At the first one missing</strong></td>
+</tr>
+<tr>
+<td>Oldest push job that is due</td>
+<td>Under a second</td>
+<td>Over 60 s</td>
+</tr>
+<tr>
+<td>Holes in the nightly sample</td>
+<td><strong>0</strong></td>
+<td>At the first one</td>
+</tr>
+<tr>
+<td>Connections lost, a second</td>
+<td>Hundreds</td>
+<td>Over 5,000 for 10 s, without a release</td>
+</tr>
+</tbody></table></div>
+<p><strong>The third line is the one that nobody has.</strong> When the fast path works, a broken <code>sync</code> is invisible. So one test phone has its fast path switched off, always, and must still end with the full log.</p>
+<p><strong>What does 99.95% allow?</strong> 22 minutes in a month, or 6 million of 12 billion messages with a clock that lasts.</p>
+<p>Look at these in working hours:</p>
+<ul>
+<li><strong>Share of entries that arrive by <code>sync</code></strong> on connected phones. Near zero. If it rises, the fast path is losing, and people feel it only as slowness.</li>
+<li><strong>Age of the oldest row</strong> in each shard. Over 125 days means that the archiver stands still.</li>
+</ul>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p><strong>Ask for the member each time.</strong> Who may read a chat is not decided at login. <code>sync</code>, history, <code>open</code>, and each <code>typing</code> look at <code>chat_members</code>. The classic hole is <code>GET /v1/chats/8/entries</code> with somebody else&#39;s number.</p>
+<p><strong>A connection lives longer than a login.</strong> When a person signs out a lost phone, the registry says where it is connected. Tell that gateway to close, delete the push token, and refuse the login. All three.</p>
+<p><strong>Other sites can open a socket to you.</strong> Check the <code>Origin</code> in the handshake, <a href="../realtime/#authentication-and-security">as explained before</a>.</p>
+<p><strong>Presence is a tool for stalkers.</strong> A script that opens a chat with a stranger learns when that person sleeps. So <code>open</code> answers only for people who have both written in the chat, and each person can switch it off, which also hides the others from them.</p>
+<p><strong>Strangers and spam.</strong> The first message to somebody who has never answered lands apart, without a push and without a preview of links. Limit new chats for each account: 20 a day are plenty for a person. If Ben blocks Ana, Ana&#39;s messages are stored, but Ben gets no push, and Ben&#39;s phones hide them and send no <code>got</code>. In a chat of two, Ana keeps seeing one tick.</p>
+<h2 id="worked-example-midnight-on-new-year-s-eve">Worked example: midnight on New Year&#39;s Eve</h2>
+<p>At 23:59 traffic is at its usual peak. At 00:00 everybody writes at once: five times the peak, <strong>69,000 messages a second</strong>, for ten minutes. At 00:02 gateway 12 dies. What happens?</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Needs at midnight</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gateways</td>
+<td>1.5 million sockets, 330,000 copies a second, 6,900 each</td>
+<td>Fine</td>
+</tr>
+<tr>
+<td>Chat servers</td>
+<td>69,000 and 5,000 comparisons a second: 50 servers</td>
+<td>21</td>
+</tr>
+<tr>
+<td>Shards</td>
+<td>4,340 sends a second each</td>
+<td>About 5,000 on the laptop</td>
+</tr>
+<tr>
+<td>Marks</td>
+<td>24 batches a second as before, with up to 1,050 rows</td>
+<td>Five times the rows</td>
+</tr>
+<tr>
+<td>Pushes</td>
+<td>Up to 167,000 a second</td>
+<td>Far above any quota</td>
+</tr>
+</tbody></table></div>
+<p><strong>The chat servers break first.</strong> 21 servers do 31,500 a second. The others get <code>try_again</code>, and phones repeat after 1, 2, 4 seconds. Without the random wait that doubles, each refused message would come back at once, and the servers would only refuse. But they hold nothing, and we know the date. Start 60 servers in the afternoon.</p>
+<p><strong>The shards cannot be doubled in an afternoon.</strong> 4,340 a second is close to what the test could do. So take away what is not a message. On that evening, by a switch that was tried before:</p>
+<ol>
+<li>&quot;Typing&quot; and &quot;online&quot; are off from 23:55.</li>
+<li>Marks are collected for 10 seconds in place of 2. The ticks come late, and a row changes once and not five times.</li>
+<li>Phones compare positions every 15 minutes. The answer to <code>sync</code> says so.</li>
+<li>Push jobs are due after 30 seconds, and one push for each person says &quot;12 new messages&quot;.</li>
+<li>Archiver and nightly checks are off until the 2nd of January.</li>
+</ol>
+<p><strong>Gateway 12 dies at 00:02.</strong> Its 50,000 phones come back within ten seconds, about 5,000 in each. Their questions go to the replicas. What was written meanwhile is found by <code>sync</code>.</p>
+<p><strong>What would have broken it?</strong> A design that tells all contacts who is online: at midnight 10 million people open the app. Or ticks one by one: 805,000 commits a second.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-we-must-not-be-able-to-read-the-messages">What if we must not be able to read the messages?</h3>
+<p><strong>End-to-end encryption</strong> means: only the devices of the people in a chat have the keys. The server carries closed envelopes. A <a href="../design-pastebin/">paste</a> could put its key into the link. Here the keys belong to people, and each person has several devices.</p>
+<p><strong>Do not invent the cryptography.</strong> Not the algorithms, not the order of the steps, not &quot;a small simplification&quot;. The protocols below were examined for years. Use a library that others also examine, such as <a href="https://github.com/signalapp/libsignal">Signal&#39;s own</a>, and design only what is around it.</p>
+<p><strong>Keys.</strong> Each device makes an <strong>identity key</strong>, a pair of a private and a public half. The private half never leaves it. The server keeps a directory with the public half of each device, and a stock of <strong>one-time prekeys</strong>: public keys, each for the start of one conversation. They are there so that Ana can begin while Ben&#39;s phone is off. PQXDH, the Signal protocol for this step, is <a href="https://signal.org/docs/specifications/pqxdh/">designed for asynchronous settings</a> of exactly this kind. The server gives each one-time key away once:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DELETE FROM one_time_keys
+WHERE (user_id, device_id, key_id) IN (
+  SELECT user_id, device_id, key_id FROM one_time_keys
+  WHERE user_id = $1 AND device_id = $2
+  LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING key_id, key;</code></pre></figure>
+<p>Phones fill up their stock when it gets low. If it is empty, a conversation still starts with a reusable signed key, and is a little less protected at its first message. So limit how many bundles one account may take, or a stranger empties the stock.</p>
+<p><strong>Messages between two people.</strong> From the shared secret, the <a href="https://signal.org/docs/specifications/doubleratchet/">Double Ratchet</a> makes a new key for each message, and both sides delete it after use. <strong>Forward secrecy</strong> means: who steals the keys of today cannot open the envelopes of yesterday, because those keys no longer exist. (The texts on the stolen phone are open, of course.) The ratchet also mixes in new secrets with each answer, so that a thief who only copied the keys is locked out again after a while. It copes with lost and late messages, which suits us.</p>
+<p><strong>Several devices.</strong> An envelope fits one device. Ana writes to Ben, who has a phone and a laptop, and Ana has a laptop too: <strong>three envelopes for one message</strong>. <a href="https://signal.org/docs/specifications/sesame/">Sesame</a>, Signal&#39;s rules for this, keeps a mailbox for each device. If Ana&#39;s list of Ben&#39;s devices is old, the server refuses, says what has changed, and the phone encrypts again. In our API this is one more error, <code>devices_changed</code>, repeated with the same <code>id</code>.</p>
+<p><strong>Groups.</strong> A group of 200 with 1.3 devices each has about 260 devices. 260 envelopes for each &quot;ok&quot; would be too much for a phone. With <strong>sender keys</strong>, each device makes one key for its own messages in this group and sends it once to every other device, in single envelopes. After that, one ciphertext serves all, and the server makes the copies, as before.</p>
+<p>The price comes when somebody leaves. Everybody must throw away their sender key, because the one who left knows it, <a href="https://www.whatsapp.com/security/WhatsApp-Security-Whitepaper.pdf">as WhatsApp&#39;s white paper describes</a>. If all 199 others write again, that is 199 × 259 = 51,500 envelopes for one leave. The newer standard <strong>MLS</strong>, <a href="https://www.rfc-editor.org/rfc/rfc9420.html">RFC 9420</a>, arranges the keys of a group in a tree, &quot;with costs that scale as the log of the group size&quot;. For groups of thousands that is the way.</p>
+<p>Our order helps here. The leave has a number, and a phone that sees entry 813, &quot;Ben left&quot;, makes new keys before it writes again.</p>
+<p><strong>A new device</strong> has no old keys. For it the server&#39;s history is a pile of envelopes that were closed for others. So the old phone packs the recent chats, encrypts them for the new device, and sends the package through object storage. Older messages stay on the old phone, or in a backup whose key only the person has. If that key and the phone are lost, <strong>the history is gone, and nobody can help</strong>. This contradicts the brief: &quot;history is kept for as long as the account exists&quot;. You cannot have both without such a backup. Say so before you promise either.</p>
+<p><strong>A swapped key.</strong> The server hands out the public keys. A dishonest or hacked server could give Ana a key of its own in place of Ben&#39;s, and read along. The protocol cannot see this alone: without a check, the parties <a href="https://signal.org/docs/specifications/pqxdh/">receive no cryptographic guarantee as to who they are communicating with</a>. So the app shows a number or a QR code made from the identity keys of both, which the two compare when they meet, and it writes a line into the chat when a key changes. Few people compare, so WhatsApp added <strong>key transparency</strong>: a public record of all key changes that <a href="https://engineering.fb.com/2023/04/13/security/whatsapp-key-transparency/">clients check automatically</a>, and in which a server cannot quietly show two people different keys.</p>
+<p><strong>What the server still sees:</strong> who writes to whom, when, how often, how long the text is, from which address, who is in which group, and how many devices everybody has. Signal hides the sender of a message <a href="https://signal.org/blog/sealed-sender/">even from its own server</a>, but not the receiver.</p>
+<p><strong>What changes in our design:</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>With end-to-end encryption</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>entries</code></td>
+<td>Keep number, author, time. No <code>body</code></td>
+</tr>
+<tr>
+<td>New: <code>mailbox</code>, one row for each device and entry</td>
+<td>The envelope. Deleted after <code>got</code> from that device</td>
+</tr>
+<tr>
+<td>Archive and server history</td>
+<td>Gone. A backup that the person encrypts</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>On the phone, over what the phone has</td>
+</tr>
+<tr>
+<td>Previews of links</td>
+<td>Made by the sender, inside the envelope</td>
+</tr>
+<tr>
+<td>Push text</td>
+<td>&quot;New message&quot;. On iPhones a small part of the app may <a href="https://developer.apple.com/documentation/usernotifications/modifying-content-in-newly-delivered-notifications">decrypt it before it is shown</a>, in about 30 seconds</td>
+</tr>
+<tr>
+<td>Delete for all</td>
+<td>A request to the other phones. We cannot check it</td>
+</tr>
+<tr>
+<td>Spam and crime</td>
+<td>We see patterns, not texts. Reports come from a receiver, who sends the open text along</td>
+</tr>
+<tr>
+<td>A browser tab</td>
+<td>A device with keys of its own</td>
+</tr>
+</tbody></table></div>
+<p>What does not change is nearly everything else: gateways, registry, <code>seq</code>, <code>sync</code>, marks, pushers, the lock. Order and delivery never needed the text.</p>
+<h3 id="what-if-we-become-as-large-as-whatsapp">What if we become as large as WhatsApp?</h3>
+<p>In 2020 WhatsApp delivered <a href="https://techcrunch.com/2020/10/29/whatsapp-is-now-delivering-roughly-100-billion-messages-a-day">roughly 100 billion messages a day</a>, and in 2025 it had <a href="https://techcrunch.com/2025/05/01/whatsapp-now-has-more-than-3-billion-users/">more than 3 billion people using it every month</a>. That is <strong>250 times our messages</strong>. Let our own numbers grow with it, and see which part gives up:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Our brief</th>
+<th>50 times</th>
+<th>250 times</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Messages a day</td>
+<td>0.4 billion</td>
+<td>20 billion</td>
+<td>100 billion</td>
+</tr>
+<tr>
+<td>A second, peak</td>
+<td>13,900</td>
+<td>694,000</td>
+<td>3.5 million</td>
+</tr>
+<tr>
+<td>Connected at once</td>
+<td>1.5 million</td>
+<td>75 million</td>
+<td>375 million</td>
+</tr>
+<tr>
+<td>Gateways of 50,000</td>
+<td>30, and 18 spare</td>
+<td>1,500</td>
+<td>7,500</td>
+</tr>
+<tr>
+<td>Shards, if we keep 105 days</td>
+<td>16</td>
+<td>800</td>
+<td>4,000</td>
+</tr>
+<tr>
+<td>Entries in them, one copy</td>
+<td>12 TB</td>
+<td>0.6 PB</td>
+<td>3 PB</td>
+</tr>
+</tbody></table></div>
+<p>(Connected people and gateways in the last two columns are our numbers multiplied, not published ones.)</p>
+<p><strong>Gateways only get larger.</strong> With 2 million connections each, as in WhatsApp&#39;s report of 2012, 375 million need 188 machines and not 7,500. But then a restart sends 2 million phones away, and a careful drain takes an hour. Somewhere between, perhaps at 500,000, is a good size.</p>
+<p><strong>12,000 database machines are the wrong answer.</strong> WhatsApp gives another one. Its servers are not the archive. A message is <a href="https://www.whatsapp.com/legal/privacy-policy">deleted from the servers once it is delivered</a>, and undelivered ones after 30 days. With end-to-end encryption this costs nothing, since the server&#39;s copy is useless to anybody else. Work it out with an example: 100 billion messages with 4.8 receivers and 1.3 devices are 624 billion envelopes a day. If one waits an hour on average, and has 500 bytes, then <strong>13 TB</strong> are waiting at any moment, for the whole world. That is about what our small system has on its shards. <strong>What you keep decides the size of a chat system, much more than what you carry.</strong></p>
+<p><strong>Then cut it into cells.</strong> A <a href="../multi-region/#cells">cell</a> is a complete copy of our design, with gateways, chat servers, Redis and shards, for a fixed group of people:</p>
+<ol>
+<li>The phone asks a small directory once, &quot;which cell is mine?&quot;, and keeps the answer.</li>
+<li><strong>A chat lives in one cell</strong>, where it was made. That cell gives the numbers, so order needs no agreement between cells.</li>
+<li>If Ben lives in another cell, the two chat servers talk. The fast path has one more hop. Ben&#39;s phone sends its positions to its own cell, which asks the others for foreign chats.</li>
+<li>A cell of 20 million people a day, twice our brief, means 125 cells for 100 billion messages.</li>
+</ol>
+<p>Why not one enormous system? A bad release, a full disk or a wrong setting then takes 1 of 125 people, and not everybody. And each cell stays at a size that somebody has tested. The price is the traffic between cells and moving people between them, for which <a href="../multi-region/">the chapter on regions</a> has the steps. If most chats stay in one country, choose cells by country, and few entries travel.</p>
+<h3 id="what-if-a-group-is-very-large">What if a group is very large?</h3>
+<p>With 100,000 people, it is another product with the same screen. One message would be 100,000 lookups and copies, and the ticks would need the lowest of 100,000 marks. So: no ticks, no presence, no push for each entry. The chat keeps its log and its numbers. Members who look at it subscribe to the channel of the chat. The others see &quot;812 new&quot; when they open the app, because the head minus their mark says so. <strong>The work moves from the writer to the readers.</strong> When that is right and when it is not is the main question of <a href="../design-social-feed/">the next design</a>.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>Every gateway hears every message.</strong> A single channel, and each gateway keeps what is for its people. Right for two or five servers. With 48 servers, a message for one person is thrown away by 47, and adding a gateway makes all others busier.</p>
+<p><strong>A queue for each person.</strong> Each entry is copied into the inbox of every member, and a phone reads one line of numbers, not thirty. Comparing positions becomes one question in place of 30, and Messenger was built like this. The price is 4.8 writes for each message, 200 in a large group. It fits very well if messages are deleted after delivery, so it returns in our encrypted variant.</p>
+<p><strong>Kafka in the middle.</strong> The sender&#39;s message goes into a log that is partitioned by chat, and workers store and deliver it. The partition gives the order. Good when ten other systems want every message. For us &quot;one tick&quot; would then mean &quot;in Kafka&quot;, members would have to be checked before, and a phone that asks &quot;what is number 812?&quot; needs the database anyway.</p>
+<p><strong>Snowflake numbers in place of <code>seq</code>.</strong> <a href="../design-url-shortener/">Numbers from time and machine</a> need no lock, and sort nearly right. A gap is then invisible: after 1,000 comes 5,000, and nobody can say if something is missing.</p>
+<p><strong>Polling.</strong> The phone asks every few seconds. No sockets, no gateways, no registry. With 1.5 million phones and 3 seconds it is 500,000 questions a second. With 2,000 phones it is 700.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<details><summary>Why no exactly-once delivery?</summary><p>Because nobody can build it over a network that loses answers. We have something that looks the same: phones repeat until they get an answer, and <code>id</code> and <code>seq</code> make each repeat harmless, once at the store and once at the receiver. The effect happens once. The frames do not.</p>
+</details><details><summary>The row lock is a bottleneck. Why not a faster counter in Redis?</summary><p>It is a bottleneck of 400 entries a second for one chat of at most 200 people. A counter in Redis gives a number, and then the insert may fail or come late: we are back at part A, with holes that phones will search for. If Redis loses its last second in a failover, two entries get the same number. The lock costs us nothing that we need.</p>
+</details><details><summary>Ben's laptop is open at the office and Ben is at home. The laptop answers "got". Does the phone stay silent?</summary><p>With our rule, yes, and that is a real weakness. The mark belongs to the person. To repair it, a device says in <code>sync</code> and <code>got</code> whether somebody has touched it in the last two minutes. An idle device moves the ticks, but the pusher sees that no active device has the entry, and sends the push anyway. The price is one column more, and now and then a push for something that was already seen.</p>
+</details><details><summary>A phone was without a network for a week. What happens?</summary><p>It connects and sends its positions. A person receives some 190 entries a day here, so about 1,300 are waiting, 400 KB. They come in pages of 100 for each chat, and the last page is on the screen first. Its own messages from that week were never sent. Those older than a day say &quot;not sent&quot;. Pushes from the week are not all there: Apple keeps one for each app. That is harmless, since a push is only a bell. After a year the same thing would take much longer, so a phone that was away for over 30 days starts like a new device: the last 100 of each chat, the rest when somebody scrolls.</p>
+</details><details><summary>The clock of a phone is wrong by two days. What breaks?</summary><p>The order does not, since <code>seq</code> and <code>at</code> come from us. &quot;Online for 71 seconds&quot; and &quot;typing for 6&quot; are counted, not compared. One thing breaks that we cannot repair: if the clock is off by months, the certificate of the server looks expired or not yet valid, and the phone cannot connect at all. The app should say &quot;check your clock&quot;, and not &quot;no network&quot;.</p>
+</details><details><summary>Do phones really need numbers without gaps?</summary><p>Gaps can be allowed if each entry also names the one before it. Then the phone sees that the link is broken. That works, costs a few bytes, and is the usual choice when no single place gives the numbers. We have a single place for each chat, so counting is the simplest link there is. It also makes &quot;812 minus 790 unread&quot; a subtraction.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>seq</code> from the row of the chat</td>
+<td>Clocks, sequences, Snowflake</td>
+<td>One order, and a gap means something</td>
+<td>One chat needs over 100 entries a second</td>
+</tr>
+<tr>
+<td>The fast path may lose</td>
+<td>Durable queues for each device</td>
+<td>Database and position repair all losses</td>
+<td>Never. Only the interval changes</td>
+</tr>
+<tr>
+<td>Compare every 5 minutes</td>
+<td>Every minute</td>
+<td>The last lost entry is rare, the questions are not</td>
+<td>Many people use browser tabs without push</td>
+</tr>
+<tr>
+<td>Push by the mark, after 5 s</td>
+<td>Push by &quot;is online&quot;</td>
+<td>Right also when the registry is wrong</td>
+<td>5 seconds are too late for your product</td>
+</tr>
+<tr>
+<td>Shards by chat</td>
+<td>By person</td>
+<td>One transaction for each message</td>
+<td>Messages are kept only until delivery</td>
+</tr>
+<tr>
+<td>Presence for open chats</td>
+<td>For all contacts</td>
+<td>17,000 reads, not 463,000</td>
+<td>The home screen must show who is there</td>
+</tr>
+<tr>
+<td>90 days in PostgreSQL</td>
+<td>All, or a wide-column store</td>
+<td>The databases stop growing</td>
+<td>About five times the traffic</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? A help desk inside a shop with 500 open chats needs one server, one table, <code>send_entry</code> and polling every 3 seconds. For a team tool, look at a finished product first. Build a chat only if the chat is your product, or if the messages must stay in your house.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>WhatsApp</strong> moved from one key for each person to one for each device in 2021, so that laptops work while the phone is off. The sender&#39;s device <a href="https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/">encrypts for every device by itself</a>, groups use sender keys, and the main device packs recent chats for a newly linked one. Its servers keep a message <a href="https://www.whatsapp.com/legal/privacy-policy">only until it is delivered</a>.</p>
+<p><strong>Discord</strong> keeps everything. It moved from Cassandra to ScyllaDB, from <a href="https://discord.com/blog/how-discord-stores-trillions-of-messages">177 nodes to 72</a>, with trillions of messages. Messages are partitioned by channel and a time bucket. The trouble was not the number of messages but <strong>hot partitions</strong>: a large announcement makes everybody read the same bucket. So a service in front of the database joins equal requests into one query.</p>
+<p><strong>Slack</strong> has <a href="https://slack.engineering/real-time-messaging/">servers that each hold a set of channels</a>, chosen by consistent hashing, and separate gateways that hold the sockets. Its presence follows our rule: a client gets notices only for people &quot;visible in the app screen at any moment&quot;. For storage it moved from MySQL shards by workspace to Vitess, so that a table can be sharded <a href="https://slack.engineering/scaling-datastores-at-slack-with-vitess/">by channel and not only by customer</a>.</p>
+<p><strong>Facebook Messenger</strong> built Iris in 2014, <a href="https://engineering.fb.com/2014/10/09/production-engineering/building-mobile-first-infrastructure-for-messenger/">a totally ordered queue of messaging updates</a> for each person, with separate pointers for what the app has received and what is on disk. The app first loads a snapshot and then only what comes after its pointer.</p>
+<p><strong>LinkedIn</strong> treats a member as online while heartbeats arrive, and <a href="https://www.linkedin.com/blog/engineering/product-design/now-you-see-me-now-you-dont-linkedins-real-time-presence-platf">publishes an offline event</a> when none came for some time. Without that wait, people on trains would flicker between online and offline.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>&quot;The socket accepted it, so it arrived.&quot;</strong> The bytes were taken by the operating system. Only the <code>got</code> of the phone counts.</p>
+<p><strong>Sorting by the phone&#39;s time.</strong> Somebody sets the clock by hand, and all their messages stand at the end of every chat until tomorrow.</p>
+<p><strong>A sequence for <code>seq</code>.</strong> It fails under load only, on one phone only, and leaves nothing in any log.</p>
+<p><strong>No comparison of positions.</strong> The test with a gap is green. The message that gets lost is the last one of the evening, which is the one that somebody waits for.</p>
+<p><strong>A new <code>id</code> for each attempt.</strong> The unique rule is there, and useless. Make the <code>id</code> when the person presses &quot;send&quot;, and store it before sending.</p>
+<p><strong>Checking the member before the lock.</strong> Somebody was removed from the group, and their last sentence appears below &quot;was removed&quot;.</p>
+<p><strong>Presence for everybody.</strong> It is cheap with 100 people in the office. The cost grows with people × contacts, and the use does not.</p>
+<p><strong>A unique key with the time in it.</strong> The error message goes away, and the duplicates come back.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-a-perfect-fast-path">1. A perfect fast path</h3>
+<p>In <code>paths.py</code>, set <code>LOSS</code> to 0. Predict how many phones end wrong under each rule, then run it.</p>
+<details><summary>Solution</summary><p>8,937, 4,913 and 0 of 10,000. Without any loss, most phones still miss something, because they were offline when it was written. Even with the question at a gap, half are wrong: those that were offline at the end, or came back when nothing more was written. So a more reliable broker between the servers would not have helped.</p>
+</details><h3 id="2-take-the-rule-away">2. Take the rule away</h3>
+<p>In <code>chat.py</code>, remove the lines from <code>if old:</code> to <code>return old[0]</code>, and the <code>UNIQUE</code> rule in the table. What do you expect? Run it, and be ready to press Ctrl+C.</p>
+<details><summary>Solution</summary><p>One might expect a few duplicates. In fact the program does not come to an end. A message whose answer is lost is stored a second time, with a new number. That new entry can be lost by the fast path, which makes a gap, the gap makes a <code>sync</code>, and each answer to a <code>sync</code> sends all waiting messages again. So each loss creates new entries, and those create new losses. A duplicate <strong>inside a loop of repair</strong> is an outage. This is why a real server also has the limit for each device.</p>
+</details><h3 id="3-a-birthday-in-the-group">3. A birthday in the group</h3>
+<p>A group of 200 has a birthday. All 199 others write one line within a minute, and all phones are connected with the chat open. Count copies, marks one by one, and marks in batches. What does the row lock have to do?</p>
+<details><summary>Solution</summary><p>199 entries in 60 seconds, 3.3 a second: the lock can do 400. Copies: 199 × 199 = 39,601. Marks one by one: each entry is received and read by all 200 people, 199 × 200 × 2 = 79,600 commits. In batches: each person has one row in this chat, changed at most once in 2 seconds, so at most 200 × 30 = <strong>6,000</strong> row changes, inside batches that go anyway.</p>
+</details><h3 id="4-messages-that-disappear">4. Messages that disappear</h3>
+<p>People want messages that disappear 24 hours after they were written, for everybody. What do you change in the tables, the jobs and the phones? What can you not promise?</p>
+<details><summary>Solution</summary><p>A column <code>ends_at</code> on the entry, set by the server from its own clock and the setting of the chat. Every read leaves the body out when <code>ends_at</code> has passed, so it is exact even if the cleaner is late. The cleaner empties bodies by a partial index on <code>ends_at</code>, and <strong>keeps the row</strong>: deleting it would make a hole in the numbers, and phones would search for it. Phones receive the seconds that remain, not a time. They remove the text themselves, also without a network. A push must not contain the text, since a locked screen does not obey. The archiver never sees a body, as 24 hours are less than 90 days. What cannot be promised: a photo of the screen, a phone with a changed app, and our backups until they end, unless each day&#39;s bodies are encrypted with a key that is destroyed.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Order is a decision, for one chat.</strong> The row of the chat gives the next <code>seq</code>, and its lock lasts until the commit. So numbers have no gaps, and nothing becomes visible out of turn.</li>
+<li><strong>The phone makes the <code>id</code>.</strong> Repeats find the first number and use no new one. The rule lives as long as the row, so phones stop after a day.</li>
+<li><strong>The fast path is for speed, the position is for truth.</strong> A gap shows a lost entry in the middle. Only a <strong>comparison of positions</strong>, on connect, on push and every 5 minutes, finds the lost last one.</li>
+<li><strong>The pusher looks at the delivered mark</strong>, 5 seconds later, and not at &quot;online&quot;. One rule covers people who are away, dead gateways and lost frames.</li>
+<li><strong>What surrounds the messages is larger than the messages.</strong> Marks are collected for 2 seconds, and <strong>presence</strong> goes only to those who have the chat open.</li>
+<li><strong>What you keep decides the size.</strong> 105 days fill 16 shards. The archive takes the rest. WhatsApp keeps messages only until they are delivered.</li>
+<li><strong>End-to-end encryption</strong> needs an identity key and prekeys for each device and sender keys for groups. It takes history, search and push texts from the server, and leaves order and delivery as they are. Who writes to whom stays visible.</li>
+</ul>
+<p>In a group of 200 we copied each message to everybody at the moment it was written. Now let one person have 50 million readers, and let each reader follow 500 people. Should a post be copied 50 million times, or should each reader collect 500 lists, every time the app opens? That is the <a href="../design-social-feed/">social feed</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain three meanings of &quot;in order&quot;, and why a phone's clock and arrival both fail</li><li>I can write a transaction that numbers entries without gaps, handles repeats, and refuses a member who has just left</li><li>I can say which losses a gap reveals, which it does not, and what closes the rest</li><li>I can list what each part receives in the ten seconds after a gateway with 50,000 connections dies</li><li>I can price ticks and presence, before and after the rules that make them affordable</li><li>I can choose partitions for a table that has a unique rule and loses old rows, and say how long the rule holds</li><li>I can compare sharded PostgreSQL with a wide-column store for this data, and name the size at which I would switch</li><li>I can describe identity keys, prekeys, sender keys and forward secrecy, and what the server still sees</li><li>I can say what changes at 250 times the traffic, and why cells limit a failure</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-image-hosting/" class="prev"><span class="aside">Previous</span><span>11.6 Design: Image Hosting Platform</span></a><a href="../design-social-feed/" class="next"><span class="aside">Next</span><span>11.8 Design: Social Feed, Then Twitter/X Scale</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-shared-notebook">Start with a shared notebook</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#hard-decision-1-who-decides-the-order">Hard decision 1: who decides the order?</a></li><li><a href="#hard-decision-2-how-does-a-message-cross">Hard decision 2: how does a message cross?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-midnight-on-new-year-s-eve">Worked example: midnight on New Year's Eve</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

@@ -1,6 +1,6 @@
 # System Design Academy
 
-> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 91 of 113 chapters are written.
+> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 92 of 113 chapters are written.
 
 Every link below leads to plain Markdown. For the page a person should open, remove `index.md` from the address. Prefer that address when you cite a chapter.
 
@@ -131,6 +131,7 @@ Every link below leads to plain Markdown. For the page a person should open, rem
 - [Design: Notification Service](https://sanoy24.github.io/system-design-academy-site/design-notifications/index.md): A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.
 - [Design: File Storage and Sync](https://sanoy24.github.io/system-design-academy-site/design-file-storage/index.md): A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.
 - [Design: Image Hosting Platform](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md): Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.
+- [Design: Chat, Then WhatsApp Scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/index.md): Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.
 
 ## Labs
 
