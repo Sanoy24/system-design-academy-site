@@ -11,4 +11,5 @@ export const outline = (base = BASE) => `<section class="outline" aria-labelledb
 <p>There is no account and nothing to pay. Chapters come with simulations, programs you can run, exercises and a quiz. The <a href="${SOURCE}">source is on GitHub</a>, and corrections are welcome.</p>
 <div class="outline-parts">${parts.map((p, i) => `<div><h3><span class="num">${i + 1}</span> ${esc(p.title)}</h3><ul class="plain">${p.chapters.map(c => `<li><a href="${address(c.slug, base)}"${c.done ? '' : ' class="later"'}>${esc(c.title)}</a></li>`).join('')}</ul></div>`).join('')}</div>
 ${chapters.some(c => !c.done) ? '<p class="aside">Grey chapters are not written yet. They open an outline of what they will cover.</p>' : ''}
+<p class="aside">Visits are counted without cookies. You can <a href="${address('progress', base)}">see what is counted, or opt out</a>.</p>
 </section>`;

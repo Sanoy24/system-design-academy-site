@@ -280,7 +280,9 @@ Then open http://localhost:8000. Opening `index.html` as a file does not work, b
 
 ## Privacy
 
-Your progress stays in your own browser and is not sent anywhere. You can export it to a file and import it in another browser.
+Your progress, answers and designs stay in your own browser and are not sent anywhere. You can export them to a file and import them in another browser.
+
+The site counts visits with [GoatCounter](https://www.goatcounter.com/), without cookies: which page was opened, the site a visitor came from, the browser, screen width and country, and how often a chapter or quiz is finished or a lab downloaded. [`app/stats.js`](app/stats.js) holds everything that is sent. To opt out, untick "Count my visits" on the [Progress page](https://sanoy24.github.io/system-design-academy-site/progress/).
 
 ## Contributing
 

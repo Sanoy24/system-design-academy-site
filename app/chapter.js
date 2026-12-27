@@ -5,6 +5,7 @@ import { BASE, address } from './routes.js';
 import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
 import { parseQuiz, quizBlock } from './quiz.js';
+import { countEvent } from './stats.js';
 
 let markedReady, hljsReady;
 export const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
@@ -127,7 +128,7 @@ function finishBar(c) {
     box.replaceChildren(done ? h('p', {}, icon('check'), 'You finished this chapter.') : h('p', {}, 'Finished reading and practising?'),
       h('p', { class: 'actions' },
         !!done && next?.done && h('a', { class: 'btn primary', href: href(next.slug) }, `Go to ${next.number}`),
-        h('button', { type: 'button', class: done ? 'btn quiet' : 'btn primary', onclick: () => { updateChapter(c.slug, p => { p.done = done ? 0 : Date.now(); }); box.querySelector('.btn')?.focus(); } }, done ? 'Mark as unfinished' : 'Mark as finished')));
+        h('button', { type: 'button', class: done ? 'btn quiet' : 'btn primary', onclick: () => { updateChapter(c.slug, p => { p.done = done ? 0 : Date.now(); }); if (!done) countEvent('chapter-finished', c.slug); box.querySelector('.btn')?.focus(); } }, done ? 'Mark as unfinished' : 'Mark as finished')));
   };
   fill();
   return { box, fill };

@@ -2,6 +2,7 @@
 // parseQuiz() and tally() are pure, so Node can test them; quizBlock() draws and saves.
 import { h, icon } from './dom.js';
 import { getState, updateChapter, persistent, WEAK } from './progress.js';
+import { countEvent } from './stats.js';
 
 /** Turns the text of a `quiz` block into questions. Throws with a line number or question number. */
 export function parseQuiz(text) {
@@ -170,6 +171,7 @@ export function quizBlock(questions, slug, rich) {
       if (++answered < total) { progress.textContent = `${answered} of ${total} answered. Your score is saved when you have answered all of them.`; return; }
       const attempt = tally(questions, results);
       updateChapter(slug, p => { p.quiz = { at: Date.now(), ...attempt }; });
+      countEvent('quiz-finished', slug);
       const weak = Object.entries(attempt.tags).filter(([, [r, n]]) => r / n < WEAK).map(([t]) => t);
       summary.replaceChildren(
         h('p', { class: 'q-score', role: 'status' }, `${attempt.right} of ${total} right first time`),

@@ -3,6 +3,7 @@ import { h, href, plural, toast } from './dom.js';
 import { getState, insights, statusOf, exportText, importText, reset, persistent } from './progress.js';
 import { buildTour } from './home.js';
 import { outline } from './outline.js';
+import { optedOut, setOptOut } from './stats.js';
 
 const percent = (a, b) => Math.round((a / b) * 100);
 const link = (c, at) => h('a', { href: href(c.slug, at) }, c.title);
@@ -76,6 +77,17 @@ function dataTools() {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (confirm('Erase all progress and designs in this browser? This cannot be undone.')) { reset(); toast('Progress erased.'); } } }, 'Erase progress')));
 }
 
+function visits() {
+  const box = h('input', { type: 'checkbox', onchange: () => {
+    const saved = setOptOut(!box.checked);
+    toast(!saved ? 'This browser blocks storage, so the choice lasts until you close the page.' : box.checked ? 'Your visits are counted again.' : 'Your visits are no longer counted.');
+  } });
+  box.checked = !optedOut();
+  return h('section', { 'aria-labelledby': 'visits-title' }, h('h2', { id: 'visits-title' }, 'Visitor counts'),
+    h('p', {}, 'We count which pages are opened, and how often chapters and quizzes are finished and labs downloaded, to see what is useful. ', h('a', { href: 'https://www.goatcounter.com/' }, 'GoatCounter'), ' does the counting, without cookies. Your answers, scores and designs are never sent.'),
+    h('p', {}, h('label', { class: 'choice' }, box, h('span', {}, 'Count my visits'))));
+}
+
 const blocked = () => (persistent ? [] : [h('p', { class: 'notice' }, 'This browser is blocking storage, so progress will be lost when you close the page. Export it from the Progress page before you leave.')]);
 
 /** The home page: the same for everyone, except that its first button leads back to where you were. */
@@ -100,5 +112,5 @@ export function renderProgress({ main, view }) {
     mid.replaceChildren(report(i), designs(s));
   };
   view.refresh();
-  main.replaceChildren(h('div', { class: 'dash' }, warn, top, mid, dataTools()));
+  main.replaceChildren(h('div', { class: 'dash' }, warn, top, mid, dataTools(), visits()));
 }
