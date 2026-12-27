@@ -1,0 +1,7 @@
+{
+  "title": "Build a Notification Service",
+  "summary": "Accept each request once, keep login codes ahead of campaigns, retry without going past the end time, contain a slow provider, and survive crashes and lost answers, with fake push, email and SMS companies.",
+  "minutes": 180,
+  "chapter": "design-notifications",
+  "files": ["README.md", "base.py", "client.py", "providers.py", "service.py", "test_service.py", "solution/service.py"]
+}

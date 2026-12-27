@@ -90,4 +90,5 @@ export const seo = {
 'design-url-shortener': ['Design a URL Shortener: System Design Interview', 'A complete URL shortener design, grown from one server: requirements, estimates, short codes and collisions, caching, analytics and failures.'],
 'design-pastebin': ['Design Pastebin: System Design Interview', 'A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.'],
 'design-rate-limiter': ['Design a Distributed Rate Limiter: Interview Guide', 'A complete rate limiter service design: library, gateway or service, atomic counting in Redis, leases for huge customers, and what a failover does.'],
+'design-notifications': ['Design a Notification Service: System Design Interview', 'A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.'],
 };
