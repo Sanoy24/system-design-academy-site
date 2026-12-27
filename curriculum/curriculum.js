@@ -118,7 +118,7 @@ part('Real-World System Design', [
   ch('design-rate-limiter', 'Design: Rate Limiter Service', ['rate-limiting', 'containing-failure', 'design-url-shortener'], 'Rate limiter', { viz: ['tour-rate-limiter'], done: true }),
   ch('design-notifications', 'Design: Notification Service', ['outbox-sagas', 'containing-failure', 'design-rate-limiter'], 'Notification service', { viz: ['tour-notifications'], lab: 'notification-service', done: true }),
   ch('design-file-storage', 'Design: File Storage and Sync', ['object-storage', 'conflicts-crdts', 'design-pastebin'], 'File storage service; chunking and deduplication', { viz: ['tour-file-storage'], done: true }),
-  ch('design-image-hosting', 'Design: Image Hosting Platform', ['design-file-storage', 'async-overload'], 'Image hosting platform'),
+  ch('design-image-hosting', 'Design: Image Hosting Platform', ['design-file-storage', 'async-overload'], 'Image hosting platform', { viz: ['tour-image-hosting'], done: true }),
   ch('design-messaging', 'Design: Chat, Then WhatsApp Scale', ['realtime', 'design-notifications', 'specialized-databases', 'auth'], 'Chat application; WhatsApp-like messaging system; presence; end-to-end encryption'),
   ch('design-social-feed', 'Design: Social Feed, Then Twitter/X Scale', ['hot-spots', 'design-image-hosting', 'search'], 'Social media feed; Twitter/X-like platform; fan-out on write and read'),
   ch('design-video', 'Design: Video Streaming, Then YouTube Scale', ['design-image-hosting', 'schedulers-workflows'], 'Video streaming platform; YouTube-like architecture; transcoding and adaptive bitrate'),

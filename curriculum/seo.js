@@ -92,4 +92,5 @@ export const seo = {
 'design-rate-limiter': ['Design a Distributed Rate Limiter: Interview Guide', 'A complete rate limiter service design: library, gateway or service, atomic counting in Redis, leases for huge customers, and what a failover does.'],
 'design-notifications': ['Design a Notification Service: System Design Interview', 'A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.'],
 'design-file-storage': ['Design Dropbox: File Storage and Sync Interview Guide', 'A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.'],
+'design-image-hosting': ['Design an Image Hosting Platform: Sizes, CDN, Deletion', 'Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.'],
 };

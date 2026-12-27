@@ -91,4 +91,12 @@ export const answers = {
     ['Mark first, check at the commit, and use a new key for a block that comes back', 'Without any one of the three, a cleaner can destroy a block that a new version needs. Waiting a day only makes that rare.'],
     ['12 PostgreSQL shards, divided by folder', 'The load would fit on one machine. But restoring 4.1 TB takes 5.7 hours, and a shard takes 28 minutes.'],
   ],
+  'image-hosting': [
+    ['The browser sends the photo straight to object storage', 'At the peak, 1.7 Gbit/s stay away from our servers. The address signs the length and the checksum, and a maker opens the file before anybody sees it.'],
+    ['Two small sizes after the upload, the others at the first request', 'Making all eight costs six times as much, and in our example 28% of the photos are never opened.'],
+    ['Variants made on demand end after 90 days', 'By then, keeping one has cost about as much as making it again.'],
+    ['Copies live for 30 minutes, and 20 more if our servers fail', 'With all delays that is 51.5 minutes at the worst, even if every purge is lost.'],
+    ['The image server asks the row before each answer', 'A late maker can put a file back. The row still says "deleted", and a second pass destroys the file.'],
+    ['Originals stay private and move to a colder class after 90 days', 'They can hold the place where the photo was taken, and from month 11 they would be the largest cost.'],
+  ],
 };
