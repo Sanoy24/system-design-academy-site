@@ -114,8 +114,8 @@ part('Advanced Distributed Systems', [
 ]),
 part('Real-World System Design', [
   ch('design-url-shortener', 'Design: URL Shortener', ['estimation', 'rest-apis', 'cdn-multilayer', 'database-scaling'], 'URL shortener; unique ID generation', { viz: ['tour-url-shortener'], lab: 'url-shortener', done: true }),
-  ch('design-pastebin', 'Design: Pastebin', ['design-url-shortener', 'object-storage'], 'Pastebin'),
-  ch('design-rate-limiter', 'Design: Rate Limiter Service', ['rate-limiting', 'containing-failure', 'design-url-shortener'], 'Rate limiter'),
+  ch('design-pastebin', 'Design: Pastebin', ['design-url-shortener', 'object-storage'], 'Pastebin', { viz: ['tour-pastebin'], done: true }),
+  ch('design-rate-limiter', 'Design: Rate Limiter Service', ['rate-limiting', 'containing-failure', 'design-url-shortener'], 'Rate limiter', { viz: ['tour-rate-limiter'], done: true }),
   ch('design-notifications', 'Design: Notification Service', ['outbox-sagas', 'containing-failure', 'design-rate-limiter'], 'Notification service', { lab: 'notification-service' }),
   ch('design-file-storage', 'Design: File Storage and Sync', ['object-storage', 'conflicts-crdts', 'design-pastebin'], 'File storage service; chunking and deduplication'),
   ch('design-image-hosting', 'Design: Image Hosting Platform', ['design-file-storage', 'async-overload'], 'Image hosting platform'),

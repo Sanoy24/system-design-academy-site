@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Microservices and When Not to Use Them · System Design Academy</title>
-<meta name="description" content="Microservices, When NOT to use microservices, Conway's law. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Microservices and When Not to Use Them">
-<meta property="og:description" content="Microservices, When NOT to use microservices, Conway's law. A free chapter with examples, exercises and a quiz.">
+<title>Microservices: When to Use Them and When Not To · System Design Academy</title>
+<meta name="description" content="Test whether a service is really independent, use Conway’s law, count the cost of each extra service, and recognise a distributed monolith.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Microservices: When to Use Them and When Not To">
+<meta property="og:description" content="Test whether a service is really independent, use Conway’s law, count the cost of each extra service, and recognise a distributed monolith.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/microservices/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/microservices/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Microservices and When Not to Use Them","learningResourceType":"Chapter","teaches":["Microservices","When NOT to use microservices","Conway's law"],"url":"https://sanoy24.github.io/system-design-academy-site/microservices/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/microservices/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:modified_time" content="2026-12-25">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/microservices/#article","url":"https://sanoy24.github.io/system-design-academy-site/microservices/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/microservices/","name":"Microservices and When Not to Use Them","headline":"Microservices: When to Use Them and When Not To","description":"Test whether a service is really independent, use Conway’s law, count the cost of each extra service, and recognise a distributed monolith.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Microservices","When NOT to use microservices","Conway's law"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Microservices and When Not to Use Them","item":"https://sanoy24.github.io/system-design-academy-site/microservices/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -586,7 +614,7 @@ catalogue, waits 5 h         40    12   28  pays back in 9 weeks</code></pre></f
 <p>The shop has decided to run its catalogue as a separate service, in several copies that come and go as machines are replaced. So a new question appears that a monolith never had to ask: how does Orders find out where Catalogue is right now? <a href="../service-communication/">Service discovery and communication</a> answers it.</p>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <ul><li>I can test a proposed service for independent deployment, data ownership and a single owner.</li><li>I can explain Conway's law and what the inverse manoeuvre can and cannot do.</li><li>I can plan an incompatible interface change as separate releases, and say what each can roll back.</li><li>I can explain why reading a missing field as zero is dangerous.</li><li>I can list the running costs of one more service without looking.</li><li>I can find signs of a distributed monolith in a release history and a design.</li><li>I can estimate the payback of a split and name what would prove the estimate wrong.</li><li>I can give a situation where merging two services is the right choice.</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../ddd/" class="prev"><span class="aside">Previous</span><span>7.3 Domain-Driven Design and Boundaries</span></a><a href="../service-communication/" class="next"><span class="aside">Next</span><span>7.5 Service Discovery and Communication</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-food-hall-and-a-restaurant">A food hall and a restaurant</a></li><li><a href="#what-makes-a-service-a-microservice">What makes a service a microservice</a></li><li><a href="#conway-s-law">Conway's law</a></li><li><a href="#independent-deployability">Independent deployability</a></li><li><a href="#what-every-extra-service-costs">What every extra service costs</a></li><li><a href="#the-distributed-monolith-and-its-signs">The distributed monolith, and its signs</a></li><li><a href="#deciding-with-numbers">Deciding with numbers</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

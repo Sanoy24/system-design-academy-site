@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Why Caching Works · System Design Academy</title>
-<meta name="description" content="Why caching exists, Cache hit and miss, Cache locality, In-memory caching, hit ratio math. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Why Caching Works">
-<meta property="og:description" content="Why caching exists, Cache hit and miss, Cache locality, In-memory caching, hit ratio math. A free chapter with examples, exercises and a quiz.">
+<title>What Is Caching? Hit Ratio, Locality, Working Set · System Design Academy</title>
+<meta name="description" content="What a cache saves and what it costs: hits and misses, average latency, why the load on the origin follows the miss ratio, and what a cache cannot help.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="What Is Caching? Hit Ratio, Locality, Working Set">
+<meta property="og:description" content="What a cache saves and what it costs: hits and misses, average latency, why the load on the origin follows the miss ratio, and what a cache cannot help.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/caching-basics/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/caching-basics/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Why Caching Works","learningResourceType":"Chapter","teaches":["Why caching exists","Cache hit and miss","Cache locality","In-memory caching","hit ratio math"],"url":"https://sanoy24.github.io/system-design-academy-site/caching-basics/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/caching-basics/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:modified_time" content="2026-12-25">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/caching-basics/#article","url":"https://sanoy24.github.io/system-design-academy-site/caching-basics/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/caching-basics/","name":"Why Caching Works","headline":"What Is Caching? Hit Ratio, Locality, Working Set","description":"What a cache saves and what it costs: hits and misses, average latency, why the load on the origin follows the miss ratio, and what a cache cannot help.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Why caching exists","Cache hit and miss","Cache locality","In-memory caching","hit ratio math"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Why Caching Works","item":"https://sanoy24.github.io/system-design-academy-site/caching-basics/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -424,7 +452,7 @@ else:
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <p>Tick an item when you can do it without looking back.</p>
 <ul><li>I can explain what a hit and a miss are, and why a miss costs more than no cache</li><li>I can compute average latency and origin load from a hit ratio</li><li>I can explain why the miss ratio decides the load on the origin</li><li>I can describe temporal and spatial locality and why skew makes small caches useful</li><li>I can estimate the cache size needed from a working set</li><li>I can list what an in-process cache loses and where its copies disagree</li><li>I can say what happens to my system when the cache is empty</li><li>I ran both programs and can explain their output</li><li>I can give three cases where caching is the wrong choice</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../choosing-a-database/" class="prev"><span class="aside">Previous</span><span>3.12 Choosing the Right Database</span></a><a href="../eviction/" class="next"><span class="aside">Next</span><span>4.2 Expiration and Eviction</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-desk">Start with a desk</a></li><li><a href="#where-the-time-goes">Where the time goes</a></li><li><a href="#hits-and-misses">Hits and misses</a></li><li><a href="#try-it">Try it</a></li><li><a href="#the-arithmetic">The arithmetic</a></li><li><a href="#why-caching-works-at-all">Why caching works at all</a></li><li><a href="#in-memory-caching-inside-your-program">In-memory caching inside your program</a></li><li><a href="#cold-and-warm-caches">Cold and warm caches</a></li><li><a href="#worked-example-a-product-page">Worked example: a product page</a></li><li><a href="#when-not-to-cache">When not to cache</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

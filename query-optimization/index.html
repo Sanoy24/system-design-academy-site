@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Query Execution and Optimization · System Design Academy</title>
-<meta name="description" content="Query execution and optimization, reading query plans, N+1 queries. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Query Execution and Optimization">
-<meta property="og:description" content="Query execution and optimization, reading query plans, N+1 queries. A free chapter with examples, exercises and a quiz.">
+<title>How to Read EXPLAIN ANALYZE and Optimize Queries · System Design Academy</title>
+<meta name="description" content="Follow a query through parser, planner and executor, read a query plan, compare scans and joins, and find the step that costs the time.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="How to Read EXPLAIN ANALYZE and Optimize Queries">
+<meta property="og:description" content="Follow a query through parser, planner and executor, read a query plan, compare scans and joins, and find the step that costs the time.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/query-optimization/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/query-optimization/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Query Execution and Optimization","learningResourceType":"Chapter","teaches":["Query execution and optimization","reading query plans","N+1 queries"],"url":"https://sanoy24.github.io/system-design-academy-site/query-optimization/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/query-optimization/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:modified_time" content="2026-12-25">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/query-optimization/#article","url":"https://sanoy24.github.io/system-design-academy-site/query-optimization/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/query-optimization/","name":"Query Execution and Optimization","headline":"How to Read EXPLAIN ANALYZE and Optimize Queries","description":"Follow a query through parser, planner and executor, read a query plan, compare scans and joins, and find the step that costs the time.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Query execution and optimization","reading query plans","N+1 queries"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Query Execution and Optimization","item":"https://sanoy24.github.io/system-design-academy-site/query-optimization/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -595,7 +623,7 @@ WHERE status = 'open';</code></pre></figure>
 <p>So far every query has run alone, and every change has succeeded. Real systems have neither luxury. A payment takes money from one row and adds it to another, and the server can lose power between the two. The next chapter is about <a href="../transactions/">transactions</a>: how a database makes several changes happen together or not at all, even through a crash.</p>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <ul><li>I can read a plan from the bottom up and say what each node does</li><li>I can find the node where estimated and actual rows part ways</li><li>I can compute the cost of a sequential scan from pages and rows</li><li>I can say why an ignored index is sometimes the right choice</li><li>I can choose between nested loop, hash and merge join for given sizes and indexes</li><li>I can recognise spilling in a plan and say the risk of raising work_mem</li><li>I can find an N+1 pattern and fix it by joining or batching</li><li>I loaded the sample data and reproduced the plans</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../indexing/" class="prev"><span class="aside">Previous</span><span>3.3 Database Indexing</span></a><a href="../transactions/" class="next"><span class="aside">Next</span><span>3.5 Transactions and ACID</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-delivery-round">Start with a delivery round</a></li><li><a href="#what-happens-to-a-query">What happens to a query</a></li><li><a href="#build-it-a-database-you-can-question">Build it: a database you can question</a></li><li><a href="#reading-a-plan">Reading a plan</a></li><li><a href="#how-a-plan-is-priced">How a plan is priced</a></li><li><a href="#statistics-and-row-estimates">Statistics and row estimates</a></li><li><a href="#ways-to-read-one-table">Ways to read one table</a></li><li><a href="#ways-to-join-two-tables">Ways to join two tables</a></li><li><a href="#sorting-hashing-and-spilling-to-disk">Sorting, hashing and spilling to disk</a></li><li><a href="#parameters-and-cached-plans">Parameters and cached plans</a></li><li><a href="#the-n-1-problem">The N+1 problem</a></li><li><a href="#worked-example-the-newest-open-orders">Worked example: the newest open orders</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

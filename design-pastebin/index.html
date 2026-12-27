@@ -3,19 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Pastebin · System Design Academy</title>
-<meta name="description" content="Pastebin. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Design: Pastebin">
-<meta property="og:description" content="Pastebin. A free chapter with examples, exercises and a quiz.">
+<title>Design Pastebin: System Design Interview · System Design Academy</title>
+<meta name="description" content="A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Design Pastebin: System Design Interview">
+<meta property="og:description" content="A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-pastebin/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<meta name="robots" content="noindex">
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-pastebin/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-pastebin/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-pastebin/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-pastebin/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-pastebin/","name":"Design: Pastebin","headline":"Design Pastebin: System Design Interview","description":"A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Pastebin"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Pastebin","item":"https://sanoy24.github.io/system-design-academy-site/design-pastebin/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -33,8 +62,1778 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-pastebin"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.2</span> Design: Pastebin</h1><p class="ch-meta"><span>Builds on <a href="../design-url-shortener/">Design: URL Shortener</a>, <a href="../object-storage/">Object Storage and Large-Scale Storage</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Pastebin</li></ul></div></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>A build fails at noon. A developer copies the log, all ten megabytes of it, pastes it into a web page, and sends a colleague the link. &quot;Gone in ten minutes&quot;, she thinks, because that is what she chose, and because somewhere in the log is the password of a test database.</p>
+<p>At 12:10 nobody can open the link any more. But is the log gone? It was in a database, in its standby, perhaps in a storage service, in a content network with hundreds of locations, in the browser of the colleague and in last night&#39;s backup. And one server crashed at 12:01 while it was saving another paste, and left half of it somewhere.</p>
+<p><a href="../design-url-shortener/">The URL shortener</a> had a code and a small row. A pastebin has the same code. What changes is that the thing behind it is large, was written by a stranger, and has to disappear on time.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Decide which texts belong in a database row and which in object storage, with measured sizes, prices and restore times.</li>
+<li>Save something in two systems that share no transaction, and show what is left after a crash between any two writes.</li>
+<li>Make a paste end on time: refuse it at once, destroy it later, and give no copy a longer life than the original.</li>
+<li>Work out how long a code must be when the link is the only lock.</li>
+<li>Show a stranger&#39;s text to other people without running it, and take it down when you must.</li>
+<li>Follow each request through the finished system, stop any part, and say what still works.</li>
+<li>Say what the design costs, how it is run and restored, and what would make you change it.</li>
+</ul>
+<p>You need <a href="../design-url-shortener/">the URL shortener</a> and <a href="../object-storage/">object storage</a>. What they explained in full is said here in one sentence, with a link.</p>
+<h2 id="start-with-a-left-luggage-office">Start with a left-luggage office</h2>
+<p>A station has a counter for luggage. Small things, a scarf or an umbrella, go on the shelf behind the counter. A wardrobe does not. It goes to a warehouse across the road, and the counter keeps a card: &quot;row 14, place 3&quot;.</p>
+<p>That split is the first idea of this chapter, and it brings its own problem. The clerk writes the card and a porter carries the wardrobe. If one of them stops halfway, there is a card without a wardrobe, or a wardrobe that no card mentions. The first disappoints a customer. The second fills the warehouse, and nobody ever notices.</p>
+<p>The office also has a rule on the wall: &quot;after ten days we no longer hand it out&quot;. It takes effect at the counter, on the minute. The van that clears the warehouse comes some time later. <strong>Refusing and destroying are two different jobs.</strong></p>
+<p>The comparison breaks in one place. A wardrobe exists once. A text is copied each time somebody reads it, so its end has to reach the copies too.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem below before you read on. The third question in it is harder than it looks.</p>
+<p><design-pastebin></design-pastebin></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People paste a text, a log or a piece of code, and get a link to share it. The author says when it disappears.&quot; The brief gives the numbers: 10 million new pastes a month, 10 KB on average and up to 10 MB, 20 views for each, most on the first day. A paste lives ten minutes, a day, a month or for ever.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Can a text be changed later?</td>
+<td>No. Paste again</td>
+<td>Every copy of a text stays correct until its end</td>
+</tr>
+<tr>
+<td>Who may paste?</td>
+<td>Signed-in users, also from a script</td>
+<td>Limits, a list of my pastes, and whom to block</td>
+</tr>
+<tr>
+<td>Who may read?</td>
+<td>Anyone with the link. The author can choose &quot;private&quot;</td>
+<td>The length of the code, and what caches may keep</td>
+</tr>
+<tr>
+<td>&quot;Disappears&quot;: for readers, or from the disks?</td>
+<td>At once for readers. From our disks soon, from backups within 14 days</td>
+<td>Two jobs in place of one, and a sentence in the privacy policy</td>
+</tr>
+<tr>
+<td>Is there a public list, or a search?</td>
+<td>No</td>
+<td>Leaves out a search index, and a feast for robots</td>
+</tr>
+</tbody></table></div>
+<p>The fourth question is the important one. If you do not ask it, you will promise the harder meaning and build the easier one.</p>
+<p><strong>Functional requirements:</strong> save a text, show it as a page and as plain text, end it at the chosen time, let the author list and delete pastes, let us remove one.</p>
+<p><strong>Non-functional requirements:</strong></p>
+<ul>
+<li><strong>Reading works 99.9% of the time, saving 99.5%.</strong> That is lower than the shortener, on purpose. No poster depends on a paste. It allows 43 minutes a month without reading, and we will use that number.</li>
+<li><strong>A paste is shown within 200 ms in our servers at the 99th percentile.</strong></li>
+<li><strong>A paste we confirmed survives the loss of any one machine.</strong></li>
+<li><strong>After its end a paste is never shown.</strong> Not a few seconds later either: the author chose the time.</li>
+<li><strong>A deleted or removed paste stops within a minute.</strong></li>
+</ul>
+<p>The last two differ. An end is known in advance, so every copy can carry it. A deletion is a surprise, so copies that are already out need a moment.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>An average of 10 KB with a limit of 10 MB says that the sizes are very uneven. An average alone would mislead you, so assume a mix. Save this as <code>capacity.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>MONTH = 30 * 86_400                # seconds
+NEW = 10_000_000                   # pastes a month
+VIEWS = 20                         # for each paste
+PEAK = 3                           # assumed: peak over average
+
+# Assumed mix: share of pastes, size of the text in bytes
+SIZES = [(0.70, 1_000), (0.24, 6_000),
+         (0.05, 60_000), (0.01, 486_000)]
+# Assumed: share of pastes, days they live (None: for ever)
+LIVES = [(0.10, 1 / 144), (0.30, 1), (0.40, 30), (0.20, None)]
+
+mean = sum(share * size for share, size in SIZES)
+print(f&quot;average text: {mean:,.0f} bytes&quot;)
+for name, count in (&quot;creates&quot;, NEW), (&quot;views&quot;, NEW * VIEWS):
+    rate = count / MONTH
+    print(f&quot;{name:8}{rate:6.0f}/s average {rate * PEAK:6.0f}/s peak &quot;
+          f&quot;{rate * PEAK * mean / 1e6:6.2f} MB/s at the peak&quot;)
+
+print(&quot;\n   size   of pastes   of bytes&quot;)
+for share, size in SIZES:
+    print(f&quot;{size:7,}{share:11.0%}{share * size / mean:11.0%}&quot;)
+
+short = sum(NEW / 30 * share * days for share, days in LIVES if days)
+ever = NEW * LIVES[-1][0] * 60
+live = short + ever
+print(f&quot;\nalive after five years: {live / 1e6:.0f} million, &quot;
+      f&quot;{ever / 1e6:.0f} million of them for ever&quot;)
+print(f&quot;their texts: {live * mean / 1e12:.2f} TB&quot;)
+print(f&quot;if nothing ever ended: {NEW * 60 * mean / 1e12:.1f} TB&quot;)
+gone = NEW / 30 * (1 - LIVES[-1][0])
+print(f&quot;to destroy: {gone:,.0f} a day, {gone / 86400:.1f} a second&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>average text: 10,000 bytes
+creates      4/s average     12/s peak   0.12 MB/s at the peak
+views       77/s average    231/s peak   2.31 MB/s at the peak
+
+   size   of pastes   of bytes
+  1,000        70%         7%
+  6,000        24%        14%
+ 60,000         5%        30%
+486,000         1%        49%
+
+alive after five years: 124 million, 120 million of them for ever
+their texts: 1.24 TB
+if nothing ever ended: 6.0 TB
+to destroy: 266,667 a day, 3.1 a second</code></pre></figure>
+<p>The mix and the lifetimes are assumptions. In a running system you would count them, and you should, because the next decision rests on them. Read the result as a designer:</p>
+<ul>
+<li><strong>The traffic is small.</strong> 12 saves and 231 views a second at the peak. One server and one database could do it. Nothing here asks for shards, queues or a cache for speed.</li>
+<li><strong>The bytes are uneven.</strong> 6% of the pastes hold 79% of the bytes. A rule that treats all pastes alike will be wrong for one of the two groups.</li>
+<li><strong>Ending is a feature with a value.</strong> If nothing ever ended, we would keep 6 TB of text after five years. With the lifetimes it is 1.24 TB, nearly all of it pastes that live for ever.</li>
+<li><strong>Destroying is regular work.</strong> 267,000 pastes a day, as steady as saving.</li>
+</ul>
+<p>Text also shrinks well. Save this as <code>squeeze.py</code>. It cuts pieces out of the source code of Python&#39;s own library, which is on your machine already, and compresses each with <strong>gzip</strong>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import gzip
+import random
+import sysconfig
+from pathlib import Path
+
+folder = Path(sysconfig.get_paths()[&quot;stdlib&quot;])
+text = b&quot;&quot;.join(p.read_bytes() for p in sorted(folder.glob(&quot;*.py&quot;)))
+rng = random.Random(1)
+
+print(&quot;   text    stored   ratio&quot;)
+for size, count in (1_000, 400), (6_000, 400), (60_000, 100), \
+                   (486_000, 20):
+    starts = [rng.randrange(len(text) - size) for _ in range(count)]
+    packed = [len(gzip.compress(text[s:s + size])) for s in starts]
+    mean = sum(packed) / count
+    print(f&quot;{size:7,}{mean:10,.0f}{size / mean:8.1f}&quot;)</code></pre></figure>
+<p>One run. Your numbers vary a little with the version of Python:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>   text    stored   ratio
+  1,000       426     2.3
+  6,000     1,857     3.2
+ 60,000    15,292     3.9
+486,000   116,649     4.2</code></pre></figure>
+<p>A small text shrinks to under a half and a large one to about a quarter. So compress every text <strong>in the app server, once</strong>, and store the result. Browsers open gzip themselves, so it can be sent as it is, with <code>Content-Encoding: gzip</code>. For a client that does not ask for gzip, such as plain <code>curl</code>, the server unpacks it. From here on, sizes &quot;on disk&quot; mean after gzip.</p>
+<h2 id="define-the-api">Define the API</h2>
+<p><strong>Save a paste.</strong> The body is the text itself, not JSON. Ten megabytes inside a JSON string would have to be escaped by the client and parsed as one piece by us. This way a script needs one line:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>curl --data-binary @build.log \
+  -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: text/plain; charset=utf-8&quot; \
+  -H &quot;Idempotency-Key: 5f0c9d1e&quot; \
+  &quot;https://paste.example/api/pastes?expires=10m&amp;title=build.log&quot;</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 201 Created
+Location: https://paste.example/api/pastes/aZ3kP9xQm81TbR7y
+Content-Type: application/json
+
+{&quot;code&quot;: &quot;aZ3kP9xQm81TbR7y&quot;,
+ &quot;url&quot;: &quot;https://paste.example/aZ3kP9xQm81TbR7y&quot;,
+ &quot;raw_url&quot;: &quot;https://paste-raw.example/aZ3kP9xQm81TbR7y&quot;,
+ &quot;size&quot;: 48210,
+ &quot;expires_at&quot;: &quot;2026-12-27T12:10:00Z&quot;}</code></pre></figure>
+<p><code>expires</code> is <code>10m</code>, <code>1d</code>, <code>30d</code> or <code>never</code>. <code>private=1</code> makes a paste that only its author can read, at <code>/p/CODE</code>. The answer says the end as a time, not as &quot;in ten minutes&quot;, so that nobody has to guess when the ten minutes began. They begin when the paste is ready.</p>
+<p><strong>Read it.</strong> As a page, for people, and as plain text, for programs and for &quot;save as&quot;. The two have different domains, for a reason that <a href="../design-pastebin/#show-a-stranger-s-text-safely">the security section</a> gives:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /aZ3kP9xQm81TbR7y HTTP/1.1
+Host: paste-raw.example</code></pre></figure>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+Content-Encoding: gzip
+Vary: Accept-Encoding
+Cache-Control: public, max-age=30, must-revalidate
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
+Referrer-Policy: no-referrer
+X-Robots-Tag: noindex</code></pre></figure>
+<p><code>Vary</code> tells caches to keep the packed and the unpacked answer apart. The other lines earn their place below. The page shows at most the first 256 KB of a text and a link to the rest.</p>
+<p><strong>List and delete.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /api/pastes?limit=20&amp;after=... HTTP/1.1
+DELETE /api/pastes/aZ3kP9xQm81TbR7y HTTP/1.1</code></pre></figure>
+<p>The list gives titles, sizes and ends, never texts. Deleting answers <code>204 No Content</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th>What the caller should do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>Not valid UTF-8, or an unknown <code>expires</code></td>
+<td>Fix it. A retry will not help</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Not signed in</td>
+<td>Sign in</td>
+</tr>
+<tr>
+<td>408, 413</td>
+<td>The upload took over 2 minutes, or the text is over 10 MB</td>
+<td>Use a better line, or a shorter text</td>
+</tr>
+<tr>
+<td>422</td>
+<td>A used <code>Idempotency-Key</code> with a different text or options</td>
+<td>Fix the program that sent it</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many pastes or bytes today, or a raw text that is fetched too often</td>
+<td>Wait as long as <code>Retry-After</code> says</td>
+</tr>
+<tr>
+<td>502, 503</td>
+<td>It may or may not be saved</td>
+<td>Try again with the <strong>same</strong> key</td>
+</tr>
+<tr>
+<td>404 on reading or deleting</td>
+<td>Unknown, ended, deleted, or private and not yours</td>
+<td>Nothing. We do not say which</td>
+</tr>
+<tr>
+<td>410 on reading</td>
+<td>We removed it</td>
+<td>Nothing. The page says that we did</td>
+</tr>
+</tbody></table></div>
+<p>An <strong>idempotency key</strong> is a name that the client makes up for one piece of work and sends with every try, so that <a href="../connections-timeouts/">a repeat gets the first paste</a> and not a second one.</p>
+<p><strong>Why one 404 for four cases?</strong> The shortener answered 410 for an ended link, because somebody was standing in front of a poster. Here, saying that a paste existed and was deleted would be a small leak about its author. RFC 9110 allows it: a 404 means that the server has nothing <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5">or is not willing to disclose that one exists</a>. There is a practical gain as well. We never need to remember that a paste once existed, so its row can really go.</p>
+<h2 id="decide-where-the-text-lives">Decide where the text lives</h2>
+<p>Two kinds of storage could hold the texts.</p>
+<ul>
+<li><strong>The database, in the row.</strong> One system, one transaction, one backup. PostgreSQL stores a value of up to <a href="https://www.postgresql.org/docs/18/storage-toast.html">1 GB</a> in a column, so 10 MB is allowed.</li>
+<li><strong>Object storage</strong>, a service that keeps whole files under a key, such as Amazon S3, with a row in the database that says where the text is. Cheap for each gigabyte, but <a href="../object-storage/#orphans-and-garbage-collection">a second system</a> with no shared transaction.</li>
+</ul>
+<h3 id="what-a-row-really-costs">What a row really costs</h3>
+<p>PostgreSQL works in pages of 8 KB, so a large value cannot sit in one. When a row becomes wider than <a href="https://www.postgresql.org/docs/18/storage-toast.html">about 2 KB</a>, its <strong>TOAST</strong> mechanism first tries to compress the large values, and then moves them out of the row, in pieces, to a second table that belongs to the first. You see one table. A query that does not ask for the text never touches the pieces.</p>
+<p>How much does each way take on disk, and what does a lookup cost? This needs the database. These commands start the three servers that this chapter uses, and wait until each one answers. On PowerShell, write each <code>docker run</code> on one line without the <code>\</code>:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run -d --name paste-pg -e POSTGRES_PASSWORD=paste \
+  -p 127.0.0.1:47110:5432 postgres:18
+docker run -d --name paste-redis \
+  -p 127.0.0.1:47111:6379 redis:8
+docker run -d --name paste-s3 \
+  -p 127.0.0.1:47112:8333 chrislusf/seaweedfs:4.22 server -s3</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>until docker exec paste-pg pg_isready -h 127.0.0.1; do sleep 1; done
+until docker exec paste-redis redis-cli ping; do sleep 1; done
+until curl -s -o /dev/null http://127.0.0.1:47112/; do sleep 1; done</code></pre></figure>
+<p><code>paste-s3</code> is SeaweedFS, which speaks the same language as S3. It has no password here, so it listens only on your own machine. Remove all three at the end with <code>docker rm -f paste-pg paste-redis paste-s3</code>.</p>
+<p>Save this as <code>rows.py</code>. It stores the same texts in three ways, and then lets 8 clients look them up at random for four seconds:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import gzip
+import random
+import subprocess
+import sysconfig
+from pathlib import Path
+
+PSQL = [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, &quot;paste-pg&quot;, &quot;psql&quot;, &quot;-U&quot;, &quot;postgres&quot;,
+        &quot;-qAt&quot;, &quot;-v&quot;, &quot;ON_ERROR_STOP=1&quot;]
+CLASSES = [(1_000, 4000), (6_000, 4000), (60_000, 400), (486_000, 60)]
+folder = Path(sysconfig.get_paths()[&quot;stdlib&quot;])
+text = b&quot;&quot;.join(p.read_bytes() for p in sorted(folder.glob(&quot;*.py&quot;)))
+text = text.decode(&quot;utf-8&quot;, &quot;ignore&quot;).encode(&quot;ascii&quot;, &quot;ignore&quot;)
+rng = random.Random(1)
+
+
+def psql(sql):
+    done = subprocess.run(PSQL, input=sql.encode(), check=True,
+                          capture_output=True)
+    return done.stdout.decode()
+
+
+def load(table, column, rows):
+    lines = &quot;&quot;.join(f&quot;{n}\t{value}\n&quot; for n, value in enumerate(rows))
+    psql(f&quot;DROP TABLE IF EXISTS {table};&quot;
+         f&quot;CREATE TABLE {table} (id int PRIMARY KEY, {column});\n&quot;
+         f&quot;COPY {table} FROM stdin;\n{lines}\\.\n&quot;
+         f&quot;VACUUM (FREEZE, ANALYZE) {table};&quot;)
+    size = psql(f&quot;SELECT pg_total_relation_size('{table}'),&quot;
+                f&quot; pg_relation_size('{table}');&quot;)
+    return [int(n) / len(rows) for n in size.split(&quot;|&quot;)]
+
+
+def lookups(table, count):
+    script = (f&quot;\\set i random(0, {count - 1})\n&quot;
+              f&quot;SELECT body FROM {table} WHERE id = :i;\n&quot;)
+    out = subprocess.run(
+        [&quot;docker&quot;, &quot;exec&quot;, &quot;-i&quot;, &quot;paste-pg&quot;, &quot;sh&quot;, &quot;-c&quot;,
+         &quot;cat &gt; /tmp/one.sql; pgbench -U postgres -n -f /tmp/one.sql&quot;
+         &quot; -c 8 -j 4 -T 4 postgres&quot;],
+        input=script.encode(), check=True, capture_output=True)
+    return next(float(line.split()[2]) for line
+                in out.stdout.decode().splitlines() if &quot;tps&quot; in line)
+
+
+print(&quot;          bytes on disk for each paste      lookups/s&quot;)
+print(&quot;   text      text  text, lz4      gzip         gzip&quot;)
+for size, count in CLASSES:
+    starts = [rng.randrange(len(text) - size) for _ in range(count)]
+    texts = [text[s:s + size] for s in starts]
+    plain = [t.decode().replace(&quot;\\&quot;, &quot;\\\\&quot;).replace(&quot;\t&quot;, &quot;\\t&quot;)
+             .replace(&quot;\r&quot;, &quot;\\r&quot;).replace(&quot;\n&quot;, &quot;\\n&quot;)
+             for t in texts]
+    packed = [&quot;\\\\x&quot; + gzip.compress(t).hex() for t in texts]
+    a, _ = load(&quot;t_plain&quot;, &quot;body text&quot;, plain)
+    b, _ = load(&quot;t_lz4&quot;, &quot;body text COMPRESSION lz4&quot;, plain)
+    c, _ = load(&quot;t_gzip&quot;, &quot;body bytea STORAGE EXTERNAL&quot;, packed)
+    print(f&quot;{size:7,}{a:10,.0f}{b:11,.0f}{c:10,.0f}&quot;
+          f&quot;{lookups('t_gzip', count):13,.0f}&quot;)</code></pre></figure>
+<p>One run on a laptop with 14 logical processors. The sizes hardly change between runs, the speeds vary with the machine:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>          bytes on disk for each paste      lookups/s
+   text      text  text, lz4      gzip         gzip
+  1,000     1,233      1,233       516       37,569
+  6,000     2,769      3,326     2,365       36,635
+ 60,000    22,692     26,870    16,630       20,849
+486,000   177,084    202,342   125,338        7,906</code></pre></figure>
+<ul>
+<li><strong>Compress before you store.</strong> For the smallest texts, the text columns take more than twice the space. The database never tried: compression starts only when a row is over 2 KB. For the large ones, gzip takes about 30% less than PostgreSQL&#39;s own two methods, <code>pglz</code> (the <a href="https://www.postgresql.org/docs/18/runtime-config-client.html">default</a>) and <code>lz4</code>, which are made to be fast.</li>
+<li><strong><code>STORAGE EXTERNAL</code></strong> tells PostgreSQL to move large values out without trying to compress them. They are compressed already.</li>
+<li><strong>A large lookup is a different kind of work.</strong> 37,569 small texts a second, and 7,906 large ones. We need 231. So the database is fast enough for <strong>all</strong> of them.</li>
+</ul>
+<p>Many designs send the texts to object storage &quot;because databases are slow with large values&quot;. At this size, speed is not a reason. So look for a better one.</p>
+<h3 id="the-threshold">The threshold</h3>
+<p>Suppose texts up to some size stay in the row, and larger ones go to object storage. What does each limit give? Save this as <code>threshold.py</code>. The 380 bytes for a row without its text, with all its indexes, were measured with <a href="../design-pastebin/#store-the-data">the table below</a> and a million rows. The prices are those of the <a href="../design-pastebin/#what-it-costs">cost section</a>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>NEW, MONTHS, VIEWS = 10_000_000, 60, 20
+EVER = 0.20                         # share that lives for ever
+# share of pastes, bytes of the text after gzip (from squeeze.py)
+SIZES = [(0.70, 430), (0.24, 1_860), (0.05, 15_200),
+         (0.01, 119_000)]
+ROW = 380                           # bytes on disk without the text
+KEPT = NEW * MONTHS * EVER + 4_100_000
+
+print(&quot;kept in    needs two   database  objects  restore    texts&quot;)
+print(&quot;the row up to  systems     GB       GB    minutes  $/month&quot;)
+for name, limit in ((&quot;nothing&quot;, 0), (&quot;8 KB&quot;, 8_000),
+                    (&quot;64 KB&quot;, 64_000), (&quot;everything&quot;, 10**9)):
+    small = sum(p * s for p, s in SIZES if s &lt;= limit)
+    large = sum(p * s for p, s in SIZES if s &gt; limit)
+    apart = sum(p for p, s in SIZES if s &gt; limit)
+    db = KEPT * (ROW + small) / 1e9
+    store = KEPT * large / 1e9
+    dollars = (KEPT * small / 1e9 * 0.23 + store * 0.023
+               + NEW * apart * (0.005 / 1000 + VIEWS * 0.0004 / 1000))
+    print(f&quot;{name:12}{apart:8.0%}{db:12,.0f}{store:9,.0f}&quot;
+          f&quot;{db * 1000 / 200 / 60:9.0f}{dollars:10,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>kept in    needs two   database  objects  restore    texts
+the row up to  systems     GB       GB    minutes  $/month
+nothing         100%          47      335        4       138
+8 KB              6%         140      242       12        35
+64 KB             1%         234      148       20        48
+everything        0%         382        0       32        77</code></pre></figure>
+<p>Read the columns from left to right:</p>
+<ul>
+<li><strong>Needs two systems.</strong> With everything in objects, each save writes to both. With a limit of 8 KB, 94 of 100 pastes are saved by <strong>one insert in one transaction</strong>, and nothing can go wrong between two systems, because there is only one.</li>
+<li><strong>Restore.</strong> Bringing back a backup at 200 MB/s takes 32 minutes if the database holds everything. Our target allows 43 minutes of failure in a month, so one restore would use most of it. With the limit it takes 12.</li>
+<li><strong>Dollars.</strong> Storing everything as objects is the <strong>most expensive</strong> of the four, although a gigabyte costs a tenth as much there. The provider also takes money for each request, whatever its size: $0.005 for a thousand writes and $0.0004 for a thousand reads. For a text of 430 bytes, that is far more than its place on disk.</li>
+</ul>
+<p><strong>Our choice: up to 8 KB after compression in the row, larger ones in object storage.</strong> 64 KB would be reasonable too: fewer pastes need two systems, and the restore takes 20 minutes. Both extremes are worse. The exact number matters less than knowing what it trades: <strong>the smaller the limit, the smaller the database, and the more pastes meet the difficult path.</strong></p>
+<p>Others have measured the same question. Microsoft&#39;s researchers found in 2006 that <a href="https://www.microsoft.com/en-us/research/publication/to-blob-or-not-to-blob-large-object-storage-in-a-database-or-a-filesystem/">objects smaller than 256K are best stored in a database while objects larger than 1M are best stored in the filesystem</a>. The authors of SQLite draw the line at <a href="https://www.sqlite.org/intern-v-extern-blob.html">about 100 KB</a> for reading. Those limits are about speed on one machine. Ours is lower because of the backup.</p>
+<p>Two details:</p>
+<ul>
+<li><strong>Never <code>SELECT *</code>.</strong> A list of 20 pastes would carry 20 texts through the network to show their titles.</li>
+<li><strong>Where the limit is applied.</strong> After compression, in the app server. A log of 40 KB that shrinks to 6 KB stays in the row.</li>
+</ul>
+<h2 id="save-in-two-systems">Save in two systems</h2>
+<p>For a large paste two writes are needed, and any program can die between them. No transaction covers both. So the question is not how to avoid the gap, but <strong>what is left when we fall into it</strong>.</p>
+<p><strong>The object first, then the row.</strong> Die in between, and there is an object that no row mentions: an <strong>orphan</strong>. Readers notice nothing. But who removes it? Only the object store knows that it exists, so somebody must list everything and compare it with the database.</p>
+<p><strong>The row first, then the object.</strong> Die in between, and the row promises a text that is not there. A reader with the link gets an error. That is worse.</p>
+<p><strong>A pending row, then the object, then &quot;ready&quot;.</strong> This is the one to use:</p>
+<ol>
+<li>Insert a row with <code>ready = false</code>. It names the key where the text <strong>will</strong> be, and says &quot;you may destroy me in an hour&quot;.</li>
+<li>Store the object at that key.</li>
+<li>Set <code>ready = true</code> and the real end, but only if the hour is not over.</li>
+</ol>
+<p>The row works as a note to ourselves: &quot;I am about to put something there&quot;. A server that dies after step 1 or 2 leaves a note, so the garbage has an address. Readers see only rows that are ready, so to them a half-saved paste does not exist.</p>
+<p>One column does two jobs here, and that is worth copying. <code>expires_at</code> does not mean &quot;the author&#39;s end&quot;. It means <strong>&quot;after this moment, this may be destroyed&quot;</strong>. For a pending row that is in an hour, for a finished paste it is the author&#39;s choice, and for a deleted one it is now. So one simple job cleans up abandoned uploads, ended pastes and deleted pastes, and there is no special case to forget.</p>
+<h3 id="the-race-with-the-cleaner">The race with the cleaner</h3>
+<p>The job, called the <strong>cleaner</strong>, looks for rows past their time, deletes the object, and then the row. Could it destroy an upload that is only slow?</p>
+<p>It could, if a pending row had, say, ten seconds. So the row gets a <strong>grace period</strong>: a time far longer than any honest upload. Step 2 takes seconds, because the app server received the whole text <strong>before</strong> step 1. A slow phone costs us waiting, but no pending row. An hour is then hundreds of times what we need.</p>
+<p>&quot;Far longer&quot; is still not &quot;never&quot;. A server can freeze, for example when its virtual machine is moved, and wake up after the hour. So two conditions guard the end:</p>
+<ul>
+<li>Step 3 says <code>AND expires_at &gt; now()</code>. If the hour is over, no row changes. The server answers 503, and the client tries again.</li>
+<li>The cleaner takes only rows that ended <strong>more than a minute ago</strong>. A step 3 that began in the last second has then finished or given up, because statements get a limit of 10 seconds.</li>
+</ul>
+<p>Both use one clock, the database&#39;s. A row can never be claimed by both sides.</p>
+<p>One case remains. The frozen server wakes up between steps 1 and 2 and stores the object <strong>after</strong> the cleaner has gone. That is an orphan. It is so rare that a monthly check can catch it: list the objects older than two days, and delete those without a row. For most of them there is a cheaper net, which comes next.</p>
+<p>All of this is a program in <a href="../design-pastebin/#build-it">Build it</a>.</p>
+<h2 id="end-it-on-time">End it on time</h2>
+<p>A paste ends at 12:10. The brief asks which copies can still be read at 12:11. Take the question apart.</p>
+<h3 id="refuse-at-once">Refuse at once</h3>
+<p>Every read asks the database, and the query contains the rule:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WHERE code = $1 AND ready
+  AND (expires_at IS NULL OR expires_at &gt; now())</code></pre></figure>
+<p>At 12:10:00 exactly, <code>expires_at &gt; now()</code> is false and the paste is gone for readers, although not a byte has moved. The worker can be hours late and no reader will know. <strong>The rule belongs in the query, not in the cleaner.</strong> If the end depended on a job, a job that stops would publish every &quot;ten minutes&quot; paste for ever.</p>
+<p>A download that began at 12:09:59 may finish.</p>
+<h3 id="destroy-later">Destroy later</h3>
+<p>Object stores can delete by themselves. A <strong>lifecycle rule</strong> deletes the objects under a prefix when they are so many days old. Could it do the whole job? Look at the unit. S3 adds the number of days to the time of creation and then <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html">rounds up to the next day at midnight UTC</a>. The smallest rule, one day, keeps a paste that should live ten minutes for between 24 and 48 hours. Even then S3 removes objects <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html">asynchronously</a>, and says that there may be a delay.</p>
+<p>So our worker deletes, every minute. But the rule makes an excellent net under it. Give each object a key that says how long it may live:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Prefix</th>
+<th>Pastes</th>
+<th>Lifecycle rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>day/</code></td>
+<td><code>10m</code> and <code>1d</code></td>
+<td>Delete after 2 days</td>
+</tr>
+<tr>
+<td><code>month/</code></td>
+<td><code>30d</code></td>
+<td>Delete after 32 days</td>
+</tr>
+<tr>
+<td><code>keep/</code></td>
+<td><code>never</code></td>
+<td>None. The monthly check covers it</td>
+</tr>
+</tbody></table></div>
+<p>An orphan under the first two prefixes disappears without any work of ours. The rule must be longer than the paste can live, and that includes the hour of the pending row. Here a one-day paste may live for a day and an hour, and the rule waits for two.</p>
+<h3 id="copies-outside">Copies outside</h3>
+<p>The page also sits in a <strong>CDN</strong>, a network of servers near the readers, and in browsers. Neither asks us before it shows a copy that is still fresh. How long is that? We say so, with <a href="../cdn-multilayer/"><code>Cache-Control: max-age</code></a>, a number of seconds.</p>
+<p>Two mistakes are easy to make here. One is a fixed lifetime that runs past the end. The other is that lifetimes add up: a CDN keeps an answer for 30 seconds, and hands it to a browser in the last second, which keeps it for another 30.</p>
+<p>HTTP has an answer to the second. A cache sends an <strong><code>Age</code></strong> header, the seconds since our server made or confirmed the answer, and the next cache <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2.3">counts from there</a>. So one <code>max-age</code> covers the whole chain, if every cache keeps to it. Save this as <code>copies.py</code>. It opens a ten-minute paste 40 times a second for two hours, through 60 CDN locations and 2,000 browsers:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+START = 12 * 3600                       # the paste is made at 12:00
+END = START + 600                       # and lives ten minutes
+
+
+def clock(t):
+    return f&quot;{t // 3600}:{t // 60 % 60:02}:{t % 60:02}&quot;
+
+
+def last_read(lifetime, one_count, gone_at):
+    &quot;&quot;&quot;Opens the paste for two hours; returns the last success.&quot;&quot;&quot;
+    rng = random.Random(1)
+    cdn, browser, last = {}, {}, None   # copies: fresh until
+    for now in range(START, START + 7200):
+        for _ in range(40):
+            who, place = rng.randrange(2000), rng.randrange(60)
+            if browser.get(who, 0) &lt;= now:
+                if cdn.get(place, 0) &lt;= now:
+                    if now &gt;= gone_at:
+                        continue        # our server says 404
+                    cdn[place] = now + lifetime(now)
+                browser[who] = (cdn[place] if one_count
+                                else now + lifetime(now))
+            last = now
+    return clock(last)
+
+
+RULES = [
+    (&quot;an hour in each cache&quot;, lambda now: 3600, False),
+    (&quot;30 s in each cache&quot;, lambda now: 30, False),
+    (&quot;30 s in all, by Age&quot;, lambda now: 30, True),
+    (&quot;and never past the end&quot;, lambda now: min(30, END - now), True),
+]
+print(&quot;last successful read   ends 12:10:00   deleted 12:05:00&quot;)
+for name, lifetime, one_count in RULES:
+    print(f&quot;{name:23}{last_read(lifetime, one_count, END):16}&quot;
+          f&quot;{last_read(lifetime, one_count, START + 300)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>last successful read   ends 12:10:00   deleted 12:05:00
+an hour in each cache  13:06:16        13:06:16
+30 s in each cache     12:10:51        12:05:50
+30 s in all, by Age    12:10:28        12:05:21
+and never past the end 12:09:59        12:05:21</code></pre></figure>
+<p>With an hour in each cache, a ten-minute paste could still be opened 56 minutes after its end. With 30 seconds in each, nearly a minute, because two lifetimes were added. With one count it is 28 seconds. Only the last rule keeps the promise: <strong>the lifetime is the smaller of 30 seconds and the time left</strong>. The database works out the time left in the same query, and it is rounded down.</p>
+<p>The right column is the other promise. A deletion cannot be known in advance, so copies live on for up to 30 seconds. That is within our minute.</p>
+<p>Three settings can quietly undo this:</p>
+<ul>
+<li><strong>A minimum lifetime in the CDN.</strong> In CloudFront, if <code>max-age</code> is smaller than the configured minimum, it <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html">caches the object for the value of the CloudFront minimum TTL</a>. Set the minimum to 0.</li>
+<li><strong>Stale copies in an emergency.</strong> With <code>stale-if-error</code>, a CDN goes on <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html">serving stale content</a> when our servers fail. That is good for a news page and wrong for a paste. <code>must-revalidate</code> forbids it: a stale answer <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.2">must not be reused</a> until we have confirmed it.</li>
+<li><strong>Remembered errors.</strong> Say how long an error may be kept, or the CDN decides for itself. We send 404 and 410 with <code>max-age=5</code>: enough to protect us from a crowd, and harmless, because nobody can know a code before its paste is ready. A 502 or 503 gets <code>no-store</code>.</li>
+</ul>
+<h3 id="what-is-still-there-at-12-11">What is still there at 12:11</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Copy</th>
+<th>Readable through us?</th>
+<th>Gone from the disk</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Row and object</td>
+<td>No, from 12:10:00</td>
+<td>Within a few minutes</td>
+</tr>
+<tr>
+<td>CDN and browser cache</td>
+<td>No, fresh until 12:10:00 at most</td>
+<td>When they need the space</td>
+</tr>
+<tr>
+<td>Standby</td>
+<td>No</td>
+<td>With the row</td>
+</tr>
+<tr>
+<td>Backups</td>
+<td>No, only our operators can</td>
+<td>After 14 days</td>
+</tr>
+<tr>
+<td>An open tab, a screenshot, a saved file</td>
+<td>Not ours to control</td>
+<td>Never</td>
+</tr>
+</tbody></table></div>
+<p>So the honest sentence for the page is: &quot;Nobody can open this after 12:10. We delete it from our servers within minutes and from our backups within 14 days. We cannot take back what a reader has already copied.&quot;</p>
+<h2 id="make-the-code">Make the code</h2>
+<p>The code comes from a secure random source, and <a href="../design-url-shortener/#let-the-database-decide-who-owns-a-code">the primary key decides who owns it</a>. What is new is that the link is the only lock. The shortener said honestly that its links are public. People will paste logs with passwords here, whatever we say.</p>
+<p>Save this as <code>guess.py</code>. It assumes somebody who can try a million codes a second, from many machines:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>ALIVE = 124_000_000                 # pastes after five years
+YEAR = 365 * 86400
+
+print(&quot;length  bits   one guess in   first hit at 1M guesses/s&quot;)
+for length in 7, 8, 10, 12, 16, 22:
+    space = 62 ** length
+    guesses = space / ALIVE
+    seconds = guesses / 1e6
+    if seconds &lt; 60:
+        wait = f&quot;{seconds:.2g} seconds&quot;
+    elif seconds &lt; 2 * YEAR:
+        wait = f&quot;{seconds / 86400:.2g} days&quot;
+    else:
+        wait = f&quot;{seconds / YEAR:.2g} years&quot;
+    print(f&quot;{length:6}{space.bit_length() - 1:6}{guesses:15.2g}&quot;
+          f&quot;   {wait}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>length  bits   one guess in   first hit at 1M guesses/s
+     7    41        2.8e+04   0.028 seconds
+     8    47        1.8e+06   1.8 seconds
+    10    59        6.8e+09   0.078 days
+    12    71        2.6e+13   3e+02 days
+    16    95        3.8e+20   1.2e+07 years
+    22   130        2.2e+31   6.9e+17 years</code></pre></figure>
+<p>With the shortener&#39;s 7 characters, such a person opens 35 strangers&#39; pastes in each second. With 10 it takes under two hours for the first. <strong>We take 16</strong>, which is 95 bits. Nobody types these codes, so length costs nothing but looks.</p>
+<p>It pays twice. Chance will not draw a code again after its paste is gone: with 600 million codes given out, a draw hits a used one once in about 10²⁰ times. So an ended paste leaves <strong>no trace that must be kept</strong>, where <a href="../design-url-shortener/#the-links-database">the shortener had to keep every code</a> for ever.</p>
+<p>A long code protects against guessing, and against nothing else. A link leaks in other ways:</p>
+<ul>
+<li><strong>Search engines</strong> find links that somebody posted. <code>X-Robots-Tag: noindex</code> keeps a paste out of the results. Do <strong>not</strong> also block the pages in <code>robots.txt</code>: then <a href="https://developers.google.com/search/docs/crawling-indexing/block-indexing">the crawler will never see the noindex rule</a>, and the address can still be listed.</li>
+<li><strong>The <code>Referer</code> header.</strong> A reader clicks a link inside the paste, and the browser may tell that site where they came from. <code>Referrer-Policy: no-referrer</code> <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy">leaves it out</a>.</li>
+<li><strong>Our own logs.</strong> A log line with a code is a key to the paste. Write a hash of the code in place of the code, and do the same with the CDN&#39;s logs, or delete them early.</li>
+<li><strong>Chat programs and history.</strong> They keep the link, and often open it to show a preview.</li>
+</ul>
+<p>So there are two promises, and the page must name the one that applies. <strong>Unlisted</strong> means: whoever has the link can read it. <strong>Private</strong> means: we check who is asking, on every request, and answer 404 to everybody else. Private pastes have a path of their own, <code>/p/CODE</code>, where the CDN keeps nothing and every answer says <code>Cache-Control: private, no-store</code>. On a shared path, the 404 for a stranger could be kept and then shown to the author.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>New parts are outlined in amber.</p>
+<h3 id="stage-1-one-server-and-one-database">Stage 1: one server and one database</h3>
+<ol>
+<li>The app server receives the text, checks and compresses it, and inserts one row.</li>
+<li>A view is one lookup.</li>
+</ol>
+<p>This is a complete pastebin. Pastes that live for ever add 2 million rows a month, about 6 GB. For a company&#39;s own pastebin, add a nightly <code>DELETE</code> and stop here.</p>
+<p><strong>What breaks first?</strong> Not the load: 243 requests a second at the peak. It is the machine. If its disk dies, so do the pastes since the last backup, and we promised to survive that.</p>
+<h3 id="stage-2-more-than-one-of-each">Stage 2: more than one of each</h3>
+<p>Suppose that one app server can answer 400 requests a second within our 200 ms. One would do, and we run three, one in each <strong>zone</strong>, which is a data centre that fails separately. They keep nothing, so any of them can answer anything, and two carry the peak easily.</p>
+<p>The database gets a <strong>standby</strong> in another zone, and confirms a change only when the standby has it as well. If the database dies, the standby takes over. In Amazon&#39;s version of this, failover times are <a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html">typically 60–120 seconds</a>. For that long nothing can be read. We may use 43 minutes a month, so that is acceptable.</p>
+<p>The shortener had two replicas that answered reads. Here they would bring back <a href="../replication/">the problem of a copy that is a little behind</a>, for a load that one machine does not feel. Every read goes to the one database, so a new paste works at once and a deleted one is refused at once. <strong>A lower target bought a simpler system.</strong></p>
+<p><strong>What breaks next?</strong> Time. After five years the database would hold 382 GB, even if ended pastes are removed, and a restore takes 32 of our 43 minutes.</p>
+<h3 id="stage-3-large-texts-move-out">Stage 3: large texts move out</h3>
+<p>The database shrinks to 140 GB, a restore to 12 minutes. The price is the pending row and all that comes with it, for 6 pastes in 100.</p>
+<p><strong>What breaks next?</strong> Those figures assume that ended pastes are removed, and nobody does it yet. Of the 10 million pastes a month, 8 million end. If they stay, five years give 600 million rows and 674 GB in the database, and the restore takes 56 minutes. That is over the target, for pastes that nobody may read.</p>
+<h3 id="stage-4-a-worker-that-destroys">Stage 4: a worker that destroys</h3>
+<p>The order differs from the usual advice, which is to remove the record first and the object after it. There the record makes the object visible, and a broken link is the thing to avoid. Here readers are refused already, so nobody can see a row without its object. And the row is the only thing that knows where the object is, so it goes last. If the worker dies between 2 and 3, it deletes the same objects again. S3 reports <a href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html">an object that isn&#39;t found as deleted</a>, so that does no harm.</p>
+<p><strong>What breaks next?</strong> One popular paste. A forum with a million readers links to a log. The <a href="../design-pastebin/#worked-example-a-log-on-a-forum">worked example</a> has the numbers: 58 Gbit/s if they all fetch the whole text. That is too much for three app servers.</p>
+<h3 id="stage-5-a-cdn-in-front-and-a-second-domain">Stage 5: a CDN in front, and a second domain</h3>
+<p>The CDN keeps each answer for up to 30 seconds. For an ordinary paste with 20 views that hardly ever helps, because the next reader comes minutes later. For the popular one it takes nearly all of the load. It also stands in front of attacks.</p>
+<p>The second domain serves plain texts, so that nothing a stranger writes can run with the rights of our own site.</p>
+<h3 id="why-there-is-no-redis">Why there is no Redis</h3>
+<p>You may miss a box. Most drawings of this system have a cache between the app servers and the database. Ask what it would do.</p>
+<p><strong>Speed?</strong> 231 lookups a second, where <code>rows.py</code> reached tens of thousands. <strong>Popular pastes?</strong> The CDN holds them, nearer to the reader. So no number asks for it, and it would add a fourth place in which a paste can outlive its end.</p>
+<p>There is a special reason to be careful when the values are large. Redis does its work <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">mostly in a single thread</a>, so while it copies 10 MB for one client, the others wait. This script, <code>big.sh</code>, measures a small lookup of 3,000 bytes, first alone and then while four other clients fetch a value of 10 MB:</p>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>redis-cli FLUSHALL &gt; /dev/null
+redis-cli SETRANGE small 2999 x &gt; /dev/null
+redis-cli SETRANGE big 9999999 x &gt; /dev/null
+
+ask() {
+  redis-benchmark -c 1 -n 5000 GET small | tr '\r' '\n' |
+    grep -A 2 'latency summary' | tail -n 1 |
+    awk -v who=&quot;$1&quot; '{ print who, &quot;median&quot;, $3, &quot; p99&quot;, $5, &quot;ms&quot; }'
+}
+
+for run in 1 2 3; do
+  ask &quot;alone:          &quot;
+  redis-benchmark -c 4 -n 100000 GET big &gt; /dev/null 2&gt;&amp;1 &amp;
+  sleep 1
+  ask &quot;with big values:&quot;
+  kill $!; wait
+done</code></pre></figure>
+<p>Run it with <code>docker exec -i paste-redis sh &lt; big.sh</code>. Three pairs of runs on a laptop. Yours will vary:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>alone:           median 0.039  p99 0.119 ms
+with big values: median 0.151  p99 4.991 ms
+alone:           median 0.119  p99 0.327 ms
+with big values: median 0.175  p99 3.759 ms
+alone:           median 0.087  p99 0.519 ms
+with big values: median 0.159  p99 4.335 ms</code></pre></figure>
+<p>The typical small lookup got 1.5 to 4 times slower, and the slowest one in a hundred went from under 0.6 ms to between 3.7 and 5. Four readers of one large value are enough to do that to everybody else.</p>
+<p>If you do need Redis one day, for example because the database is busy with other work, keep three rules. Store only the small texts. Store <code>expires_at</code> with the text and compare it on each read. And let the key itself end at the same moment, with <a href="https://redis.io/docs/latest/commands/expireat/"><code>EXPIREAT</code></a>, which takes a point in time and not a number of seconds.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>This is the whole system, and it runs. Press <strong>Step</strong> to follow a paste from its creation to its end, one hop at a time. The buttons above the map send your own requests, and the two settings decide how large the next new paste is and whether a server dies while it saves it.</p>
+<p><viz-tour-pastebin></viz-tour-pastebin></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one.</p>
+<ol>
+<li>Create a <strong>small</strong> paste, then a <strong>large</strong> one. Which part does the first never touch, and how many writes does each need?</li>
+<li>Create a paste, view it, wait 10 minutes, and view it again. What does the reader get, and is the paste still in the database? Now run the worker. Where is a copy left?</li>
+<li>Create a paste, view it, delete it, and view it at once. What does the reader get, and why is that not a fault? Wait 30 seconds and view it again.</li>
+<li>Set <strong>Large</strong>, and let the server die <strong>after write 2</strong>. Create a paste. What does the author see, what would a reader see, and what lies in the object store? Run the worker. Why does it do nothing? Wait an hour and run it again.</li>
+<li>The same crash again, but now press <strong>Try again</strong> at once. How many pastes are there?</li>
+<li>Set <strong>Small</strong> and <strong>After write 1</strong>, create, and try again. The paste was saved the first time. Does the author get a second one?</li>
+<li>Create a large paste, stop the <strong>object store</strong>, and view it. Then create a small one and view that. Who is hurt?</li>
+<li>Create a paste and view it. Stop the <strong>database</strong>, view it, wait 30 seconds, and view it again.</li>
+<li>Stop the <strong>worker</strong>, create a paste, wait 10 minutes and view it. Has anything gone wrong?</li>
+</ol>
+<p>In number 4 the worker leaves the pending row alone, because its hour is not over. It cannot know whether the server is dead or slow. That is the grace period at work. The map follows the newest paste, and the worker takes care of all of them.</p>
+<h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Ends TLS near the reader, keeps popular pastes, absorbs floods</td>
+<td>Copies, up to 30 s</td>
+<td>A service</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Sends each request to a healthy app server</td>
+<td>Nothing</td>
+<td>A service, in all zones</td>
+</tr>
+<tr>
+<td>App servers</td>
+<td>Check, compress, save, show</td>
+<td>Nothing</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Decides what exists and until when</td>
+<td><strong>The truth</strong>: rows, and texts up to 8 KB</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Standby</td>
+<td>Takes over</td>
+<td>The same as the database</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Object store</td>
+<td>Keeps larger texts</td>
+<td><strong>The truth</strong> about their bytes</td>
+<td>A service, in several zones</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Destroys what has ended, looks for orphans</td>
+<td>Nothing</td>
+<td>1, restarted if it dies</td>
+</tr>
+<tr>
+<td>Backups</td>
+<td>Undo our own mistakes</td>
+<td>Everything from the last 14 days</td>
+<td>A service</td>
+</tr>
+</tbody></table></div>
+<p>The database decides <strong>whether</strong> a text exists, and the object store only holds bytes. When they disagree, the database is right.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<ul>
+<li><strong>Without A:</strong> two app servers. No reading or saving for a minute or two, until the standby takes over.</li>
+<li><strong>Without B:</strong> two app servers, and the database goes on alone. An alarm rings, because now there is one copy.</li>
+<li><strong>Without C:</strong> two app servers. The worker is started again in another zone. Readers notice nothing.</li>
+</ul>
+<p>The object store keeps its copies <a href="../object-storage/#placement-across-failure-domains">in several zones</a> by itself.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="receiving-the-text">Receiving the text</h3>
+<p>Everything begins with up to 10 MB from a line that may be slow, broken or hostile. The app server reads the <strong>whole</strong> text before it touches any other system. A slow upload then costs one connection and some memory, never a transaction, a database connection or a pending row.</p>
+<p>Three limits protect it:</p>
+<ul>
+<li><strong>A size limit, counted.</strong> <code>Content-Length</code> is what the client claims. Refuse early if it is too large, and count the bytes all the same, because a request may come without it.</li>
+<li><strong>A limit for silence</strong>, 10 seconds without a byte.</li>
+<li><strong>A deadline for the whole upload</strong>, 2 minutes. This is the one people forget. Many servers only measure the pause between two reads: nginx&#39;s <code>client_body_timeout</code> is set <a href="https://nginx.org/en/docs/http/ngx_http_core_module.html">for a period between two successive read operations, not for the transmission of the whole request body</a>. A client that sends one byte every nine seconds never pauses for too long, and never finishes.</li>
+</ul>
+<p>Save this as <code>upload.py</code>. It uses small numbers, so that it runs in a few seconds: a limit of 100 kB, half a second of silence, and a deadline of two seconds.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import socket
+import threading
+import time
+
+LIMIT = 100_000                     # bytes; 10 MB in the real thing
+
+
+class Refused(Exception):
+    pass
+
+
+def receive(conn, length, idle, deadline):
+    &quot;&quot;&quot;Reads a body. Trusts nothing that the client says.&quot;&quot;&quot;
+    if length is not None and length &gt; LIMIT:
+        raise Refused(&quot;413, before reading anything&quot;)
+    end = time.monotonic() + deadline
+    body = bytearray()
+    while length is None or len(body) &lt; length:
+        left = end - time.monotonic()
+        try:
+            conn.settimeout(max(0.001, min(idle, left)))
+            part = conn.recv(65536)
+        except TimeoutError:
+            raise Refused(f&quot;408 after {len(body)} bytes&quot;) from None
+        if left &lt;= 0:
+            raise Refused(f&quot;408 after {len(body)} bytes&quot;)
+        if not part:
+            if length is None:
+                break
+            raise Refused(&quot;cut off: nothing is stored&quot;)
+        body += part
+        if len(body) &gt; LIMIT:
+            raise Refused(&quot;413, while reading&quot;)
+    return bytes(body)
+
+
+def drip(conn):
+    for _ in range(40):                 # one byte each 0.1 s
+        conn.sendall(b&quot;x&quot;)
+        time.sleep(0.1)
+
+
+def upload(name, send, length, deadline=2):
+    here, there = socket.socketpair()
+
+    def client():
+        try:
+            send(there)
+        except OSError:
+            pass                        # the server hung up
+        there.close()
+
+    threading.Thread(target=client).start()
+    start = time.monotonic()
+    try:
+        result = f&quot;stored {len(receive(here, length, 0.5, deadline))}&quot;
+    except Refused as err:
+        result = str(err)
+    here.close()
+    print(f&quot;{name:20}{result:32}{time.monotonic() - start:4.1f} s&quot;)
+
+
+upload(&quot;honest&quot;, lambda c: c.sendall(b&quot;x&quot; * 5000), 5000)
+upload(&quot;announces 900 kB&quot;, lambda c: None, 900_000)
+upload(&quot;does not say&quot;, lambda c: c.sendall(b&quot;x&quot; * 900_000), None)
+upload(&quot;goes away halfway&quot;, lambda c: c.sendall(b&quot;x&quot; * 300), 5000)
+upload(&quot;silent&quot;, lambda c: time.sleep(1), 5000)
+upload(&quot;one byte at a time&quot;, drip, 5000)
+upload(&quot;... no deadline&quot;, drip, 5000, deadline=1e9)</code></pre></figure>
+<p>The times may vary by a tenth of a second:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>honest              stored 5000                      0.0 s
+announces 900 kB    413, before reading anything     0.0 s
+does not say        413, while reading               0.0 s
+goes away halfway   cut off: nothing is stored       0.0 s
+silent              408 after 0 bytes                0.5 s
+one byte at a time  408 after 20 bytes               2.0 s
+... no deadline     cut off: nothing is stored       4.3 s</code></pre></figure>
+<p>The last line has no deadline. The connection stays until the client gives up, and a few thousand such clients would hold all of ours. A client that goes away halfway leaves nothing behind, because nothing had been stored.</p>
+<p>2 minutes for 10 MB means a line of at least 0.7 Mbit/s. And bound the memory: compress while you read, and let each server take at most 20 large uploads at a time. That is 200 MB in the worst case. The next one gets 503.</p>
+<p><strong>Should the browser send the text straight to the object store?</strong> That is possible with a <strong>presigned URL</strong>, an address with a signature that allows one upload for a short time. Our servers would never see the bytes. It is the right answer when bytes are the main load, as with photos. <a href="../design-image-hosting/">Image hosting</a> and <a href="../design-file-storage/">file storage</a> are about that. We receive 0.12 MB/s at the peak. For that saving, each paste would need two requests from the client, a text that we have not checked would lie in our store, and <code>curl</code> with one line would no longer work. So: <strong>through our servers</strong>.</p>
+<h3 id="saving-a-small-paste">Saving a small paste</h3>
+<p>Most of the work was done above. What is left is one statement:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>INSERT INTO pastes (code, owner_id, request_key, text_hash, size,
+                    title, ready, lifetime, expires_at, body)
+VALUES ($1, $2, $3, $4, $5, $6, true, $7, now() + $7, $8)
+ON CONFLICT DO NOTHING
+RETURNING expires_at;</code></pre></figure>
+<ol>
+<li>One row comes back: saved, on two machines. Answer 201.</li>
+<li>No row comes back: the code or the idempotency key is taken. Look for this owner and key. If there is a row with the same text and options, this is a repeat, and the answer is the first paste again. If they differ, answer 422. If there is no such row, the code was taken: draw another.</li>
+</ol>
+<p>For <code>never</code> the lifetime is NULL, and <code>now() + NULL</code> is NULL as well: no end.</p>
+<h3 id="saving-a-large-paste">Saving a large paste</h3>
+<p>The third write is where the two systems meet:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE pastes SET ready = true, expires_at = now() + lifetime
+WHERE code = $1 AND NOT ready AND expires_at &gt; now()
+RETURNING expires_at;</code></pre></figure>
+<p>Go through the crash points one by one:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>The server dies</th>
+<th>What is there</th>
+<th>A reader</th>
+<th>What puts it right</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Before write 1</td>
+<td>Nothing</td>
+<td>404</td>
+<td>The client tries again</td>
+</tr>
+<tr>
+<td>After write 1</td>
+<td>A pending row</td>
+<td>404</td>
+<td>A retry, or the cleaner after an hour</td>
+</tr>
+<tr>
+<td><strong>During</strong> write 2</td>
+<td>A pending row. S3 <a href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html">never adds partial objects</a></td>
+<td>404</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>After write 2</td>
+<td>A pending row and its object</td>
+<td>404</td>
+<td>The same. The row knows the key</td>
+</tr>
+<tr>
+<td>After write 3</td>
+<td>A finished paste</td>
+<td>200</td>
+<td>A retry gets its link</td>
+</tr>
+</tbody></table></div>
+<p>In all five the client saw an error, so it sends the same text again with the same key. The insert finds the row. If it is pending, the server goes on with writes 2 and 3 and uses <strong>the key in the row</strong>. The same bytes go to the same place, so it does no harm even if the first server is still alive and does the same. If write 3 then changes no row, read the row: ready means that the other server was first, and the answer is 201. Anything else is a 503.</p>
+<p>Do not delete the object when no row changed. It may belong to the paste that the other server has just finished.</p>
+<p>Where does the time go? Assume 1 ms between machines, 5 ms for each commit with its standby, and 50 ms for a <code>PUT</code> of 120 KB. A small paste needs about 10 ms after the last byte has arrived, a large one about 70.</p>
+<h3 id="viewing-a-paste">Viewing a paste</h3>
+<ol>
+<li>The CDN had no fresh copy, or we would not hear of it. (It is left out of the drawing.)</li>
+<li>The server checks the shape of the code: 16 letters and digits, or 404 at once.</li>
+<li>One query, shown below, brings the text or its key, and how many seconds are left. Rows that are pending or past their end do not come back.</li>
+<li>If the text is an object, fetch it. For the page, the first 100 KB are enough: a gzip stream can be opened from its beginning, and they hold the 256 KB that the page shows if the text shrinks to 40% or less. If not, fetch some more.</li>
+<li>Answer, with a lifetime that never passes the end.</li>
+</ol>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT body, object_key, size, title, private, owner_id, removed_at,
+       floor(extract(epoch FROM expires_at - now())) AS seconds_left
+FROM pastes
+WHERE code = $1 AND ready
+  AND (expires_at IS NULL OR expires_at &gt; now());</code></pre></figure>
+<p>There is no <code>UPDATE views = views + 1</code>. Nobody asked for a count. If somebody does, <a href="../design-url-shortener/#stage-5-count-on-the-side">count on the side</a>.</p>
+<p>If a row is ready and its object is missing, something is badly wrong. Answer 503, not 404, and raise an alarm. It can happen for a good reason after <a href="../design-pastebin/#run-it-every-day">a restore</a>, and otherwise never should.</p>
+<h3 id="ending-and-deleting">Ending and deleting</h3>
+<p>Deleting is one statement, and it uses what is there already:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE pastes SET expires_at = now()
+WHERE code = $1 AND owner_id = $2 AND ready
+  AND (expires_at IS NULL OR expires_at &gt; now());</code></pre></figure>
+<p>A deleted paste is a paste that ends now. The database refuses it from that moment, copies outside die within 30 seconds, and the cleaner does the rest. If the server dies before it answers, the author tries again and gets 404, because the paste is gone. A client should count that as success.</p>
+<h2 id="store-the-data">Store the data</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The paste with this code</td>
+<td>77 a second, 231 at the peak</td>
+<td>Primary key</td>
+</tr>
+<tr>
+<td>Was this save handled before?</td>
+<td>12 a second at the peak</td>
+<td><code>UNIQUE (owner_id, request_key)</code></td>
+</tr>
+<tr>
+<td>What may be destroyed?</td>
+<td>Every minute</td>
+<td>Index <code>pastes_to_clean</code></td>
+</tr>
+<tr>
+<td>My pastes, newest first</td>
+<td>When an author looks</td>
+<td>Index <code>pastes_by_owner</code></td>
+</tr>
+<tr>
+<td>What did we take down and not yet erase?</td>
+<td>Every minute</td>
+<td>Index <code>pastes_removed</code></td>
+</tr>
+<tr>
+<td>Is this text blocked?</td>
+<td>12 a second at the peak</td>
+<td>Primary key of <code>blocked_texts</code></td>
+</tr>
+</tbody></table></div>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE pastes (
+  code        text PRIMARY KEY CHECK (code ~ '^[0-9A-Za-z]{16}$'),
+  owner_id    bigint NOT NULL,
+  request_key text NOT NULL,        -- the Idempotency-Key
+  text_hash   bytea NOT NULL,       -- SHA-256 of the text
+  size        int NOT NULL,         -- bytes, before compression
+  title       text,
+  private     boolean NOT NULL DEFAULT false,
+  ready       boolean NOT NULL DEFAULT false,
+  lifetime    interval,             -- NULL: for ever
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz,          -- &quot;may be destroyed after this&quot;
+  removed_at  timestamptz,          -- taken down by us
+  body        bytea STORAGE EXTERNAL CHECK (length(body) &lt;= 8000),
+  object_key  text,                 -- where a larger text is
+  UNIQUE (owner_id, request_key),
+  CHECK (ready OR expires_at IS NOT NULL),
+  CHECK (removed_at IS NOT NULL
+         OR (body IS NULL) &lt;&gt; (object_key IS NULL))
+);
+-- &quot;My pastes, newest first&quot;
+CREATE INDEX pastes_by_owner ON pastes (owner_id, created_at DESC);
+-- &quot;What may be destroyed?&quot;
+CREATE INDEX pastes_to_clean ON pastes (expires_at)
+  WHERE expires_at IS NOT NULL;
+-- &quot;What did we take down that still has its text?&quot;
+CREATE INDEX pastes_removed ON pastes (removed_at)
+  WHERE removed_at IS NOT NULL
+    AND (body IS NOT NULL OR object_key IS NOT NULL);
+
+CREATE TABLE blocked_texts (        -- never accept these again
+  text_hash  bytea PRIMARY KEY,
+  blocked_at timestamptz NOT NULL DEFAULT now()
+);</code></pre></figure>
+<p>A few rows, with some columns left out and codes shortened:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code> code | ready | expires_at       | body  | object_key | means
+------+-------+------------------+-------+------------+-----------
+ aZ3k | t     | 2026-12-27 12:10 | 412 B |            | small
+ Wc4E | t     |                  |       | keep/Wc4E  | for ever
+ v7Ks | f     | 2026-12-27 13:02 |       | day/v7Ks   | uploading
+ Jn8r | t     | 2026-12-27 11:58 | 1 KB  |            | ended</code></pre></figure>
+<p><strong>Why <code>lifetime</code> and <code>expires_at</code>?</strong> The author&#39;s ten minutes start when the paste is ready. Until then the row must remember how long that was.</p>
+<p><strong>Why the checks?</strong> The first of the two at the end says that a pending row always has an end, so no crash can leave something that nobody may clean. The second says that a text is in exactly one place. A bug that breaks either fails at once, in the statement that caused it.</p>
+<p><strong>Why is the code in the object key, and is that safe?</strong> It makes a retry write to the same place, and lets an operator find the row for an object. Nobody outside can read the bucket.</p>
+<p><strong>Size.</strong> A million rows with small texts of 70 and 24 parts in the sizes of our mix, and 6 parts of large ones, took 1,123 bytes for each paste with all indexes. Without the text that is 380 bytes. For 124 million pastes it comes to 140 GB. Rent 200.</p>
+<h3 id="the-jobs-of-the-worker">The jobs of the worker</h3>
+<p><strong>Destroy what has ended</strong>, every minute, until nothing is left:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT code, object_key FROM pastes
+WHERE expires_at &lt; now() - interval '1 minute'
+ORDER BY expires_at LIMIT 1000;
+-- now delete the objects: one request takes up to 1,000 keys
+DELETE FROM pastes
+WHERE code = ANY($1)               -- those whose object is gone
+  AND expires_at &lt; now() - interval '1 minute';</code></pre></figure>
+<p><code>DeleteObjects</code> takes <a href="https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html">up to 1,000 keys</a> and reports each one, and S3 <a href="https://aws.amazon.com/s3/pricing/">does not charge for deleting</a>. Put only confirmed keys into <code>$1</code>. A crash anywhere means that the next run does part of the work again.</p>
+<p><strong>Erase what we took down.</strong> For rows with <code>removed_at</code>, delete the object, then set <code>body</code> and <code>object_key</code> to NULL. The row stays, because it gives the answer 410.</p>
+<p><strong>Look for orphans</strong>, once a month: list the objects under <code>keep/</code> that are older than two days, ask the database for their codes in groups of a thousand, and delete those without a row. A few are normal. Thousands mean that a program writes objects without a row.</p>
+<p><strong>Look for the opposite</strong> in the same run: ready rows whose object is missing. The right number is zero.</p>
+<p>Two workers at once do no harm, since every step can be repeated.</p>
+<h2 id="build-it">Build it</h2>
+<p>The part of this design that is most often wrong is saving in two systems, so build that and break it on purpose. Save this as <code>save.py</code>. It uses a real SQL database, SQLite, and a folder as the object store. Each way of saving is a generator that stops after every write, which lets the test &quot;kill&quot; the server there.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+class Folder:
+    &quot;&quot;&quot;An object store for this test: a folder of files.&quot;&quot;&quot;
+    def __init__(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+
+    def put(self, key, body):
+        (self.root / key).write_bytes(body)
+
+    def get(self, key):
+        path = self.root / key
+        return path.read_bytes() if path.exists() else None
+
+    def delete(self, key):
+        (self.root / key).unlink(missing_ok=True)
+
+
+class S3:
+    &quot;&quot;&quot;The same three calls to the container paste-s3.&quot;&quot;&quot;
+    base = &quot;http://127.0.0.1:47112/pastes/&quot;
+
+    def __init__(self):
+        self.call(&quot;PUT&quot;, &quot;&quot;)
+
+    def call(self, method, key, body=None):
+        req = urllib.request.Request(self.base + key, body,
+                                     method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as res:
+                return res.read()
+        except urllib.error.HTTPError as err:
+            if err.code not in (404, 409):
+                raise
+
+    def put(self, key, body):
+        self.call(&quot;PUT&quot;, key, body)
+
+    def get(self, key):
+        return self.call(&quot;GET&quot;, key)
+
+    def delete(self, key):
+        self.call(&quot;DELETE&quot;, key)
+
+
+class Pastebin:
+    now = 0                             # seconds, moved by the test
+
+    def __init__(self, store):
+        self.store = store
+        self.store.delete(&quot;aZ3k&quot;)
+        self.db = sqlite3.connect(&quot;:memory:&quot;, autocommit=True)
+        self.db.execute(&quot;CREATE TABLE pastes (code TEXT PRIMARY KEY,&quot;
+                        &quot; ready INT, expires_at INT)&quot;)
+
+    def run(self, sql, *values):
+        return self.db.execute(sql, values)
+
+    # Three ways to save. Each yield is a place where we may die.
+    def object_then_row(self, code, body):
+        self.store.put(code, body)
+        yield &quot;the object&quot;
+        self.run(&quot;INSERT INTO pastes VALUES (?, 1, ?)&quot;,
+                 code, self.now + 86400)
+        yield &quot;the row&quot;
+
+    def row_then_object(self, code, body):
+        self.run(&quot;INSERT INTO pastes VALUES (?, 1, ?)&quot;,
+                 code, self.now + 86400)
+        yield &quot;the row&quot;
+        self.store.put(code, body)
+        yield &quot;the object&quot;
+
+    def promise_first(self, code, body):
+        self.run(&quot;INSERT INTO pastes VALUES (?, 0, ?) &quot;
+                 &quot;ON CONFLICT DO NOTHING&quot;, code, self.now + 3600)
+        yield &quot;the pending row&quot;
+        self.store.put(code, body)
+        yield &quot;the object&quot;
+        self.finish(code)
+        yield &quot;the commit&quot;
+
+    def finish(self, code):
+        return self.run(
+            &quot;UPDATE pastes SET ready = 1, expires_at = ? &quot;
+            &quot;WHERE code = ? AND ready = 0 AND expires_at &gt; ?&quot;,
+            self.now + 86400, code, self.now).rowcount == 1
+
+    def view(self, code):
+        row = self.run(&quot;SELECT 1 FROM pastes WHERE code = ? AND &quot;
+                       &quot;ready AND expires_at &gt; ?&quot;,
+                       code, self.now).fetchone()
+        if not row:
+            return &quot;404&quot;
+        return &quot;text&quot; if self.store.get(code) else &quot;BROKEN&quot;
+
+    # The cleaner knows only what the rows tell it.
+    def clean(self):
+        due = self.run(&quot;SELECT code FROM pastes WHERE expires_at &lt; ?&quot;,
+                       self.now).fetchall()
+        for (code,) in due:
+            self.store.delete(code)
+            yield &quot;one object deleted&quot;
+            self.run(&quot;DELETE FROM pastes WHERE code = ? AND &quot;
+                     &quot;expires_at &lt; ?&quot;, code, self.now)
+
+
+Store = S3 if sys.argv[1:] == [&quot;s3&quot;] else Folder
+
+print(&quot;order            dies after       reader  two days later&quot;)
+for order in &quot;object_then_row&quot;, &quot;row_then_object&quot;, &quot;promise_first&quot;:
+    for stop in range(4):
+        bin = Pastebin(Store())
+        save = getattr(bin, order)(&quot;aZ3k&quot;, b&quot;x&quot;)
+        steps = list(zip(range(stop), save))
+        if len(steps) &lt; stop:
+            break
+        seen = bin.view(&quot;aZ3k&quot;)
+        bin.now += 2 * 86400
+        list(bin.clean())
+        left = &quot;ORPHAN&quot; if bin.store.get(&quot;aZ3k&quot;) else &quot;clean&quot;
+        died = steps[-1][1] if steps else &quot;nothing&quot;
+        print(f&quot;{order:17}{died:17}{seen:8}{left}&quot;)
+
+print(&quot;\nThe owner tries again after each crash:&quot;)
+for stop in 1, 2, 3:
+    bin = Pastebin(Store())
+    list(zip(range(stop), bin.promise_first(&quot;aZ3k&quot;, b&quot;x&quot;)))
+    list(bin.promise_first(&quot;aZ3k&quot;, b&quot;x&quot;))
+    rows = bin.run(&quot;SELECT count(*) FROM pastes&quot;).fetchone()[0]
+    print(f&quot;  {stop} steps, then all: {rows} row, {bin.view('aZ3k')}&quot;)
+
+print(&quot;\nThe cleaner comes while a frozen server holds the upload:&quot;)
+bin = Pastebin(Store())
+upload = bin.promise_first(&quot;aZ3k&quot;, b&quot;x&quot;)
+next(upload), next(upload)              # pending row, object
+bin.now += 3601                         # frozen for an hour
+cleaner = bin.clean()
+next(cleaner)                           # the object is deleted
+print(&quot;  finish accepted:&quot;, bin.finish(&quot;aZ3k&quot;))
+list(cleaner)
+print(&quot;  reader:&quot;, bin.view(&quot;aZ3k&quot;))
+
+bin = Pastebin(Store())
+upload = bin.promise_first(&quot;aZ3k&quot;, b&quot;x&quot;)
+next(upload)                            # only the pending row
+bin.now += 3601
+list(bin.clean())
+next(upload)                            # the object arrives now
+print(&quot;  object after the cleaner:&quot;,
+      &quot;ORPHAN&quot; if bin.store.get(&quot;aZ3k&quot;) else &quot;clean&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>order            dies after       reader  two days later
+object_then_row  nothing          404     clean
+object_then_row  the object       404     ORPHAN
+object_then_row  the row          text    clean
+row_then_object  nothing          404     clean
+row_then_object  the row          BROKEN  clean
+row_then_object  the object       text    clean
+promise_first    nothing          404     clean
+promise_first    the pending row  404     clean
+promise_first    the object       404     clean
+promise_first    the commit       text    clean
+
+The owner tries again after each crash:
+  1 steps, then all: 1 row, text
+  2 steps, then all: 1 row, text
+  3 steps, then all: 1 row, text
+
+The cleaner comes while a frozen server holds the upload:
+  finish accepted: False
+  reader: 404
+  object after the cleaner: ORPHAN</code></pre></figure>
+<p>With <code>python save.py s3</code> the same program uses the container <code>paste-s3</code> as its object store, and prints the same.</p>
+<p>Read the table in groups.</p>
+<ul>
+<li><strong>Object first.</strong> After a crash the reader is fine, and two days later the object is still there. The cleaner works from the rows, and no row mentions it.</li>
+<li><strong>Row first.</strong> The reader gets <code>BROKEN</code>: a link that was given a text and has none.</li>
+<li><strong>Pending first.</strong> There is no bad line. A reader sees 404 or the text, and two days later all is clean.</li>
+<li><strong>Trying again</strong> gives one row and a readable text after each kind of crash.</li>
+</ul>
+<p>The last part shows the two races. The cleaner has deleted the object and not yet the row when the frozen server wakes up and wants to finish. <code>finish accepted: False</code>: the condition on <code>expires_at</code> stopped it. Take that condition out, and the author is told &quot;saved&quot; for a text that no longer exists. Exercise 3 does that.</p>
+<p>And the final line shows what no condition can prevent: an object that arrives after everything was cleaned. The store does not know our rows. That is why the lifecycle rules and the monthly check exist. <strong>Two systems need a way to be compared, however good the normal path is.</strong></p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of one provider, Amazon in Virginia, read from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a> on 27 December 2026. Prices change, and other providers differ. The method stays.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS = 730                         # in a month
+
+
+def show(title, views, parts):
+    print(title)
+    for name, dollars in parts.items():
+        print(f&quot;  {name:36}{dollars:7,.0f}&quot;)
+    total = sum(parts.values())
+    print(f&quot;  {'total, dollars a month':36}{total:7,.0f}&quot;)
+    print(f&quot;  {'for a million views':36}{total / views * 1e6:7.2f}\n&quot;)
+
+
+def balancer(gigabytes):
+    return HOURS * (0.0225 + 0.008 * max(1, gigabytes / HOURS))
+
+
+show(&quot;Small start: 1 million pastes a month, all in rows&quot;, 20e6, {
+    &quot;2 app servers&quot;: HOURS * 0.0725 * 2,
+    &quot;load balancer&quot;: balancer(74),
+    &quot;small database and standby, 60 GB&quot;: HOURS * 0.129 + 60 * 0.23,
+})
+
+NEW, VIEWS = 10e6, 200e6
+SENT = VIEWS * 3_700 / 1e9          # GB: 2,700 of text, 1,000 around
+LARGE = NEW * 0.06                  # pastes in the object store
+show(&quot;Our brief, after five years&quot;, VIEWS, {
+    &quot;3 app servers, 1 worker&quot;: HOURS * 0.0725 * 4,
+    &quot;load balancer&quot;: balancer(SENT),
+    &quot;database and standby, 200 GB&quot;: HOURS * 0.336 + 200 * 0.23,
+    &quot;objects: 242 GB kept&quot;: 242 * 0.023,
+    &quot;objects: 0.6 million PUT&quot;: LARGE * 0.005 / 1000,
+    &quot;objects: 12 million GET&quot;: LARGE * 20 * 0.0004 / 1000,
+    &quot;CDN: 0.74 TB sent&quot;: SENT * 0.085,
+    &quot;CDN: $1 for a million requests&quot;: VIEWS / 1e6 * 1.00,
+})</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>Small start: 1 million pastes a month, all in rows
+  2 app servers                           106
+  load balancer                            22
+  small database and standby, 60 GB       108
+  total, dollars a month                  236
+  for a million views                   11.80
+
+Our brief, after five years
+  3 app servers, 1 worker                 212
+  load balancer                            22
+  database and standby, 200 GB            291
+  objects: 242 GB kept                      6
+  objects: 0.6 million PUT                  3
+  objects: 12 million GET                   5
+  CDN: 0.74 TB sent                        63
+  CDN: $1 for a million requests          200
+  total, dollars a month                  802
+  for a million views                    4.01</code></pre></figure>
+<p>Not included: people, support, logs, extra backups, traffic between zones, and tax. The CDN&#39;s free monthly allowance is left out too.</p>
+<ul>
+<li><strong>The texts cost almost nothing.</strong> The objects are under $15 a month, with their requests. The parts that must exist twice, servers and database, are over $500, and they would cost nearly the same with a tenth of the pastes.</li>
+<li><strong>So the threshold was not decided by money.</strong> All four choices in <code>threshold.py</code> lie between $35 and $138, in a bill of $800. The restore time and the number of pastes on the difficult path decided it.</li>
+<li><strong>The largest line is the database</strong>, and it is mostly the machine, not the disk. A smaller one would do for 243 requests a second. Pay for memory only when the graph of disk reads asks for it.</li>
+<li><strong>The CDN takes $200 for requests</strong>, and most pastes gain nothing from its copies. It is an insurance: <a href="../design-pastebin/#worked-example-a-log-on-a-forum">the worked example</a> shows what it pays for.</li>
+<li><strong>A million views cost about $4</strong>, more than the shortener&#39;s $1.55, because the fixed costs are shared by 25 times fewer requests.</li>
+</ul>
+<p><strong>Should old pastes move to a cheaper storage class?</strong> S3&#39;s Standard-IA costs about half for each gigabyte, but it <a href="https://aws.amazon.com/s3/pricing/">charges for 128 KB</a> even when the object is smaller. Ours average 34 KB. Exercise 2 shows that this costs more, not less.</p>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to about a million pastes a month</td>
+<td>Two app servers, one managed database with a standby, all texts in rows, a limit of 1 MB, the cleaner as a small job. About $236</td>
+<td>Object storage, pending rows, the CDN</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, towards our brief</td>
+<td>Object storage when a restore takes too long. The CDN before the first popular paste</td>
+<td>Redis, read replicas, queues</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, 20 times our brief</td>
+<td>Texts in partitions, shards by code, reading from replicas</td>
+<td>A second region, unless readers are far away</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day: the long random code, the expiry rule in the query, <code>max-age</code> bound by the end, the second domain, and a way to take a paste down. Each of these is hard to add when millions of links are out.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>At 5 times the traffic</strong>, 1,200 requests a second, the app servers go from 3 to 6. The database does not notice. It holds 700 GB after five years, and a restore takes an hour. That is over the target, so the first real step is about time and not about speed: <a href="../partitioning-sharding/">sharding</a>, several databases that each hold a part of the codes and are restored by themselves. Every question except &quot;my pastes&quot; asks for one code, so it goes to one of them.</p>
+<p><strong>At 20 times</strong>, destroying becomes heavy: over 5 million rows a day. A <code>DELETE</code> marks each row and each index entry, and a later <code>VACUUM</code> collects the space. With partitions there is a much cheaper way. A <strong>partition</strong> is one piece of a table with its own files, here the texts of one day, and a whole piece can be dropped. Save this as <code>clean.sql</code>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DROP TABLE IF EXISTS one, days;
+CREATE TABLE one (code text PRIMARY KEY, expires_at timestamptz,
+                  body bytea);
+CREATE INDEX ON one (expires_at);
+CREATE TABLE days (LIKE one) PARTITION BY RANGE (expires_at);
+CREATE TABLE day_1 PARTITION OF days
+  FOR VALUES FROM ('2027-01-01') TO ('2027-01-02');
+CREATE TABLE day_2 PARTITION OF days
+  FOR VALUES FROM ('2027-01-02') TO ('2027-01-03');
+INSERT INTO one
+SELECT md5(n::text), timestamptz '2027-01-01' + n * interval '0.2 s',
+       decode(repeat(md5(n::text), 27), 'hex')
+FROM generate_series(1, 600000) AS n;
+INSERT INTO days SELECT * FROM one;
+VACUUM ANALYZE one;
+SELECT 'before', pg_size_pretty(pg_total_relation_size('one'));
+
+CREATE OR REPLACE PROCEDURE clean() LANGUAGE plpgsql AS $$
+BEGIN
+  LOOP
+    DELETE FROM one WHERE code IN (
+      SELECT code FROM one WHERE expires_at &lt; '2027-01-02'
+      ORDER BY expires_at LIMIT 1000);
+    EXIT WHEN NOT FOUND;
+    COMMIT;
+  END LOOP;
+END $$;
+\timing on
+CALL clean();
+DROP TABLE day_1;
+\timing off
+SELECT 'after', pg_size_pretty(pg_total_relation_size('one'));
+SELECT 'rows left', count(*), (SELECT count(*) FROM days) FROM one;</code></pre></figure>
+<p>Run it with <code>docker exec -i paste-pg psql -U postgres -qAt &lt; clean.sql</code>. In eight runs on a laptop that was also busy with other work, deleting 432,000 rows in batches took 3.5 to 10 seconds. Dropping the same rows took 12 to 43 milliseconds, and once a whole second. This is one run, and yours will vary:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>before|369 MB
+Time: 9585.583 ms (00:09.586)
+Time: 42.578 ms
+after|369 MB
+rows left|168001|168001</code></pre></figure>
+<p>After the <code>DELETE</code> the table is as large as before. The space can be used again by new rows, but the file does not shrink.</p>
+<p>Why not do this from the start? Because of a rule in PostgreSQL: a primary key on a partitioned table <a href="https://www.postgresql.org/docs/18/ddl-partitioning.html">must include all of the partition key columns</a>. Partition <code>pastes</code> by its end, and the database can no longer promise that a <strong>code</strong> is unique, only a code together with a time. The judge of all races would be gone. So split the table: <code>pastes</code> with codes and ends stays whole, and a second table with only the texts is partitioned by the day on which they end. For 267,000 rows a day, three a second, batches are simpler, and nobody waits for them.</p>
+<p><strong>Readers far away</strong> have a slow first view, since the CDN rarely has a copy. Styles and scripts are the same for all pastes and can be cached for long, so only the text makes the long trip.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Nothing works</td>
+<td>Point DNS at the load balancer.</td>
+</tr>
+<tr>
+<td>Load balancer</td>
+<td>Only fresh copies in the CDN work, for 30 seconds. Then 502</td>
+<td>A managed service in all zones hides the loss of one machine</td>
+</tr>
+<tr>
+<td>One app server</td>
+<td>A few failed requests. A save in progress answers 502</td>
+<td>The balancer uses the others. A retry with the same key finishes or repeats the save</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>No reading or saving for a minute or two: 503</td>
+<td>The standby takes over. Only fresh copies in the CDN are readable</td>
+</tr>
+<tr>
+<td>Standby</td>
+<td>Nothing</td>
+<td>The database goes on alone. Alarm, because a second failure would now lose pastes</td>
+</tr>
+<tr>
+<td>Object store</td>
+<td>Pastes over 8 KB: 503 for reading and saving</td>
+<td>94 of 100 pastes work. Pending rows and objects wait for the cleaner</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Nothing</td>
+<td>Readers are refused by the query. Disks fill slowly, and promises about erasing are broken, so watch its last run</td>
+</tr>
+<tr>
+<td>Backups</td>
+<td>Nothing, until you need one</td>
+<td>Test a restore each month</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>At most a minute or two</td>
+<td>See the zones above</td>
+</tr>
+<tr>
+<td>Bad release</td>
+<td>Possibly everything</td>
+<td><a href="../safe-delivery/">Release step by step</a>, watch 404 and 5xx</td>
+</tr>
+</tbody></table></div>
+<p>You can try the rows about parts on the map. Two failures deserve more thought.</p>
+<p><strong>The object store is slow, not dead.</strong> Each large view now holds a connection and memory in an app server for seconds, and the small pastes suffer with them. Give the calls a timeout of 2 seconds and their own small pool, at most 20 at a time in each server. This is a <a href="../containing-failure/">bulkhead</a>: one compartment can fill without sinking the ship.</p>
+<p><strong>The database goes on alone and then dies.</strong> Pastes saved since the standby went away are lost, although we confirmed them. The other choice is to stop saving whenever the standby is away. We decided for saving: two failures within minutes are rare, and the text is usually still in the author&#39;s hands. For payments the answer would be the opposite.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p><a href="../design-url-shortener/#run-it-every-day">The shortener</a> explained releases, table changes, connections and failover step by step. Here is what is different.</p>
+<p><strong>Release.</strong> On the signal to stop, a server finishes its uploads, which can take up to 2 minutes. Give it that long before you kill it, or authors on slow lines lose their text at each release. If it is killed all the same, nothing is broken: that is what the pending row is for.</p>
+<p><strong>Change the threshold.</strong> The rule is applied when saving, and reading looks at the row: is there a <code>body</code> or an <code>object_key</code>? So a new limit can be released at any time, and old pastes stay where they are.</p>
+<p><strong>Connections.</strong> Three servers with a pool of 10 each, 40 connections during a release. A connection is held for a lookup or an insert, never while bytes come from a client or from the object store.</p>
+<p><strong>Restore.</strong> Somebody deletes a million rows by mistake at 11:00. A managed service can bring the database back <a href="../disaster-recovery/#log-archiving-and-point-in-time-recovery">to a point in time</a>, say 10:59, which takes 12 minutes and more. The object store was <strong>not</strong> turned back, so the two no longer agree. Think before you open the doors:</p>
+<ol>
+<li><strong>Pastes that ended after 10:59</strong> are rows again. The rule in the query refuses them. Nothing to do.</li>
+<li><strong>Pastes that authors deleted after 10:59</strong> are alive again, with their old end. That is a broken promise. So the app also writes each deletion to a log outside the database, first there and then in the table, as a hash of the code and a time, kept for 14 days. After a restore, replay it: end every paste whose hash is in the log. Do the same with takedowns.</li>
+<li><strong>Pastes saved after 10:59</strong> are gone, and their objects are orphans. The nets catch them.</li>
+<li><strong>Rows whose object the cleaner has removed</strong> belong to pastes that ended or were deleted, so points 1 and 2 cover them.</li>
+</ol>
+<p>Do this <strong>before</strong> any traffic is let in. A restore that nobody has practised will forget number 2.</p>
+<p>Do not turn on versioning for the bucket without a second thought. With it, a delete <a href="../object-storage/#versioning-lifecycle-and-storage-classes">only adds a marker</a>, and the text you promised to destroy is still there. If you want protection against a mistaken delete, add a rule that removes old versions after 14 days, the same as your backups.</p>
+<p><strong>Give each program little power.</strong> The app can end a paste and not delete or change one. The worker can delete and not create:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>GRANT SELECT, INSERT ON pastes TO pastebin;
+GRANT UPDATE (ready, expires_at) ON pastes TO pastebin;
+GRANT SELECT ON blocked_texts TO pastebin;
+GRANT SELECT, DELETE ON pastes TO cleaner;
+GRANT UPDATE (body, object_key) ON pastes TO cleaner;</code></pre></figure>
+<p>In the same way, the app may put and get objects, and only the worker may delete and list them. A stolen app password cannot empty the store. It can still end every paste, which is why the backups exist.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<p>The values are examples for this design:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Views without a 5xx</td>
+<td>Over 99.95%</td>
+<td>Below 99% for 5 minutes</td>
+</tr>
+<tr>
+<td>Saves that succeed</td>
+<td>Over 99.9%</td>
+<td>Below 95% for 5 minutes</td>
+</tr>
+<tr>
+<td>View time in our servers, 99th percentile</td>
+<td>Under 200 ms</td>
+<td>Over 1 s for 5 minutes</td>
+</tr>
+<tr>
+<td>Test: save, read, wait for the end, read again</td>
+<td>200, then 404</td>
+<td>A 200 after the end, even once</td>
+</tr>
+<tr>
+<td>Standby has every change</td>
+<td>Always</td>
+<td>Away for over 5 minutes</td>
+</tr>
+</tbody></table></div>
+<p>The fourth line watches the promise itself. Every minute, a program outside our network saves a paste, reads it through the CDN so that a copy exists, and reads it again one second after its end. It needs a lifetime that is not in the menu, one minute. A setting changed in the CDN next year would be found by this test and by nothing else.</p>
+<p>99.9% allows 200,000 failed views a month out of 200 million. At a failure rate of 1% they are used up after three days.</p>
+<p>Look at these in working hours:</p>
+<ul>
+<li><strong>Age of the oldest ended row.</strong> Under three minutes. If it grows, the worker is stuck, perhaps on one object that cannot be deleted.</li>
+<li><strong>Pending rows older than ten minutes.</strong> Nearly none. Many mean that servers die, or that the object store refuses writes.</li>
+<li><strong>Share of pastes over 8 KB, and their bytes.</strong> The threshold rests on the assumed 6%. Replace the assumption with this graph.</li>
+<li><strong>Orphans found by the monthly check.</strong> A trend matters more than the number.</li>
+<li><strong>Bytes sent for each paste.</strong> One paste with a large share is popular, or somebody uses us as a free file server.</li>
+<li><strong>Reports of abuse, and the time until each is answered.</strong></li>
+</ul>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p><a href="../design-url-shortener/#security-and-abuse">The shortener&#39;s list</a> applies here too: limits for each account, creation in bulk, scanning. A pastebin adds one thing. We do not only point to a stranger&#39;s content, we <strong>serve</strong> it.</p>
+<h3 id="show-a-stranger-s-text-safely">Show a stranger&#39;s text safely</h3>
+<p>A paste may be any text, also this one: <code>&lt;script&gt;</code> with a program in it. If a browser runs it on our domain, it can do whatever the reader can do there: read their private pastes and delete them. This is <a href="../security-basics/">cross-site scripting</a>, XSS.</p>
+<p>Save this as <code>raw.py</code>. It serves one hostile paste in five ways. The script in it changes the title of the page, so the title tells you whether it ran:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from html import escape
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+PASTE = &quot;&lt;!doctype html&gt;&lt;title&gt;x&lt;/title&gt;&lt;script&gt;document.title = &quot; \
+        &quot;'the script ran on ' + location.host&lt;/script&gt;&quot;
+PAGE = &quot;&lt;!doctype html&gt;&lt;title&gt;Paste&lt;/title&gt;&lt;pre&gt;{}&lt;/pre&gt;&quot;
+SAFE = {&quot;X-Content-Type-Options&quot;: &quot;nosniff&quot;,
+        &quot;Content-Security-Policy&quot;: &quot;default-src 'none'; sandbox&quot;,
+        &quot;Referrer-Policy&quot;: &quot;no-referrer&quot;,
+        &quot;X-Robots-Tag&quot;: &quot;noindex&quot;}
+WAYS = {
+    &quot;/html&quot;: (&quot;text/html&quot;, PASTE, {}),
+    &quot;/sandbox&quot;: (&quot;text/html&quot;, PASTE, SAFE),
+    &quot;/raw&quot;: (&quot;text/plain; charset=utf-8&quot;, PASTE, SAFE),
+    &quot;/page-unescaped&quot;: (&quot;text/html&quot;, PAGE.format(PASTE), {}),
+    &quot;/page&quot;: (&quot;text/html&quot;, PAGE.format(escape(PASTE)), SAFE),
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        kind, body, headers = WAYS.get(
+            self.path, (&quot;text/plain&quot;, &quot; &quot;.join(WAYS), {}))
+        self.send_response(200)
+        self.send_header(&quot;Content-Type&quot;, kind)
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;open http://127.0.0.1:47120/html and the others&quot;)
+    HTTPServer((&quot;127.0.0.1&quot;, 47120), Handler).serve_forever()</code></pre></figure>
+<p>Start it, and open the five addresses in a browser. The results are those of Chrome on 27 December 2026:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>What is sent</th>
+<th>The script</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/html</code></td>
+<td>The paste as <code>text/html</code></td>
+<td><strong>Runs</strong></td>
+</tr>
+<tr>
+<td><code>/sandbox</code></td>
+<td>The same, with the four headers</td>
+<td>Does not run</td>
+</tr>
+<tr>
+<td><code>/raw</code></td>
+<td>As <code>text/plain</code>, with the headers</td>
+<td>Is shown as text</td>
+</tr>
+<tr>
+<td><code>/page-unescaped</code></td>
+<td>Our page, the text put in as it is</td>
+<td><strong>Runs</strong></td>
+</tr>
+<tr>
+<td><code>/page</code></td>
+<td>Our page, the text escaped</td>
+<td>Is shown as text</td>
+</tr>
+</tbody></table></div>
+<p>Each defence covers a different mistake, which is why we use all of them:</p>
+<ol>
+<li><strong>Escape</strong> the text in the page. <code>&lt;</code> becomes <code>&amp;lt;</code>, so a browser shows it and does not read it as a tag. Template engines do this for you, until somebody marks the text as safe. A library that colours code creates HTML from the paste, so its output is a likely place for a hole.</li>
+<li><strong><code>text/plain</code></strong> for the raw text, always. Never let the author choose the type.</li>
+<li><strong><code>nosniff</code>.</strong> Browsers sometimes look at the content and guess a type. With <code>X-Content-Type-Options: nosniff</code> the browser <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Content-Type-Options">uses the supplied Content-Type as-is</a>.</li>
+<li><strong><code>Content-Security-Policy: sandbox</code>.</strong> Even if something is read as HTML, <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/sandbox">scripts do not run</a>. Use it for raw texts. The page itself needs a policy that allows our own scripts and no others.</li>
+<li><strong>A second domain</strong> for raw texts. If all of the above fails, the script runs on <code>paste-raw.example</code>, where nobody is signed in and there are no cookies to use. A separate <strong>registered</strong> domain is stronger than <code>raw.paste.example</code>, because a page on a subdomain can set cookies for the parent. Google did this for its users&#39; files, and <a href="https://security.googleblog.com/2012/08/content-hosting-for-modern-web.html">puts high-risk content on isolated origins</a>, most often <code>*.googleusercontent.com</code>.</li>
+</ol>
+<p>A private paste cannot use a login on the second domain, since no cookie goes there. The page asks our API for a raw address with a signature that is valid for one minute, and the answer to it is <code>no-store</code>.</p>
+<h3 id="when-the-text-itself-is-the-harm">When the text itself is the harm</h3>
+<ul>
+<li><strong>Malware.</strong> Programs fetch their next instructions from a raw address, because a well-known domain passes many filters. Raw downloads by thousands of machines with no page view are a sign. Limit them for each paste.</li>
+<li><strong>Phishing.</strong> We never show a paste as a web page, so nobody can build a false login on our domain. Links in a paste can still point to one. Show them as text, or with a page in between that names the target.</li>
+<li><strong>Leaked secrets.</strong> Authors paste passwords and keys by mistake. Many keys have a fixed form, such as a known prefix, so a check while saving can warn: &quot;this looks like an access key. Save it all the same?&quot; It costs a few milliseconds for each text, and it is the abuse check that helps the author.</li>
+<li><strong>Stolen data.</strong> Lists of other people&#39;s accounts. You will get reports about them, and some come with a legal deadline.</li>
+</ul>
+<p><strong>A takedown</strong> must be a button, not a task for an engineer. In one transaction, a moderator sets <code>removed_at</code> and adds the hash of the text to <code>blocked_texts</code>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+UPDATE pastes SET removed_at = now() WHERE code = $1;
+INSERT INTO blocked_texts (text_hash)
+SELECT text_hash FROM pastes WHERE code = $1
+ON CONFLICT DO NOTHING;
+COMMIT;</code></pre></figure>
+<p>The view query returns <code>removed_at</code> as well, and the server answers 410. Copies end within 30 seconds, as for any deletion. The worker erases the text. Blocking the hash stops the same text from being pasted again a minute later, and one changed character gets around it, so it is a small help and not a wall. If the law asks you to keep evidence, copy it to a separate place with few keys <strong>before</strong> the worker runs.</p>
+<p>Offer a report link on each page, and let it work without an account.</p>
+<h2 id="worked-example-a-log-on-a-forum">Worked example: a log on a forum</h2>
+<p>At 12:00 somebody pastes a log of 10 MB with a life of ten minutes, and links to it from a popular forum. Within a minute 3,000 people a second open it. After compression it has about 2.4 MB. What happens?</p>
+<p><strong>If the page contained the whole text</strong>, 3,000 × 2.4 MB is 7.2 GB a second, or 58 Gbit/s. Over the ten minutes that makes 1.8 million views and 4.3 TB. At $0.085 for a gigabyte, <strong>one free paste costs $367</strong>. And each reader&#39;s browser would try to lay out ten megabytes of text.</p>
+<p><strong>With the page as designed</strong>, a view carries the first 256 KB, about 61 KB compressed.</p>
+<ol>
+<li><strong>Bytes.</strong> 1.8 million × 61 KB is 110 GB, about $9, and $1.80 for the requests.</li>
+<li><strong>Our servers.</strong> The CDN has, say, 300 locations. Each asks us once in 30 seconds, so 10 requests a second reach us in place of 3,000. That works only if a location sends <strong>one</strong> request when many readers arrive at once. CloudFront calls this <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html">request collapsing</a>.</li>
+<li><strong>The object store</strong> gets the same 10 requests, for the first 100 KB of the object.</li>
+</ol>
+<p><strong>The raw address</strong> still gives out all 2.4 MB. A link straight to it brings the $367 back. So each paste gets an allowance, such as 50 GB a day. The CDN&#39;s logs show the bytes for each paste a few minutes late. Over the limit, the raw address answers 429 and asks for a sign-in, and the page goes on working. The worst case is then about $4 a day for one paste, plus those few minutes.</p>
+<p><strong>At 12:09:45</strong> something else begins. The time left is 15 seconds, so our answers say <code>max-age=15</code>, then 14, then less. With 1 second left, each location asks once a second. That is 300 requests a second, over our usual peak and well within three servers.</p>
+<p><strong>At 12:10:00</strong> every copy is stale, and 3,000 readers a second still arrive. All of them now get a 404. If our 404 said <code>no-store</code>, every one of those requests would reach <strong>us</strong>, and three servers answer 1,200 at our assumed 400 each. The paste would be cheap while it lives and expensive when it is dead. This is why a 404 may be kept for 5 seconds: 300 locations then ask 60 times a second in all.</p>
+<p>One second remains, the last before the end. The time left is rounded down to 0, so the CDN may keep nothing and passes on what it gets, up to 3,000 requests. Request collapsing joins those that arrive together, and a few may wait a second or two. We accept that.</p>
+<p><strong>Decision:</strong> pages show 256 KB. Raw downloads have an allowance for each paste. A 404 may be kept for 5 seconds, a 5xx never. The three servers were enough, because the CDN carried the bytes.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-a-paste-can-be-read-only-once">What if a paste can be read only once?</h3>
+<p>&quot;Burn after reading&quot; suits a password for a colleague. It sounds like a flag. It is a race.</p>
+<p>Two people open the link in the same moment. If the server first reads the text and then deletes it, both get it. Save this as <code>once.py</code>:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import sqlite3
+import tempfile
+import threading
+from pathlib import Path
+
+
+def look_then_delete(db, both):
+    row = db.execute(&quot;SELECT body FROM once WHERE code = 'k'&quot;
+                     ).fetchone()
+    both.wait()                         # the unlucky moment
+    db.execute(&quot;DELETE FROM once WHERE code = 'k'&quot;)
+    return row
+
+
+def delete_returning(db, both):
+    both.wait()
+    return db.execute(&quot;DELETE FROM once WHERE code = 'k' &quot;
+                      &quot;RETURNING body&quot;).fetchone()
+
+
+for take in look_then_delete, delete_returning:
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / &quot;once.db&quot;
+        db = sqlite3.connect(path, autocommit=True)
+        db.execute(&quot;CREATE TABLE once (code TEXT PRIMARY KEY, body)&quot;)
+        db.execute(&quot;INSERT INTO once VALUES ('k', 'the password')&quot;)
+        both, got = threading.Barrier(2), []
+
+        def reader():
+            own = sqlite3.connect(path, autocommit=True, timeout=10)
+            got.append(take(own, both))
+            own.close()
+
+        threads = [threading.Thread(target=reader) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        db.close()
+        seen = sum(row is not None for row in got)
+        print(f&quot;{take.__name__:17} two readers, {seen} got the text&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>look_then_delete  two readers, 2 got the text
+delete_returning  two readers, 1 got the text</code></pre></figure>
+<p><strong>Taking and deleting must be one step.</strong> In PostgreSQL it is the same statement:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>DELETE FROM once WHERE code = $1 AND expires_at &gt; now()
+RETURNING body;</code></pre></figure>
+<p>Then the design has to answer three more questions.</p>
+<ul>
+<li><strong>Who is the first reader?</strong> Often not a person. Slack says of its link robot that it <a href="https://api.slack.com/robots">fetches as little of the page as it can</a> to show a preview, and other chat programs, mail scanners and browsers that load pages in advance do the like. If the text comes with a <code>GET</code>, a robot burns it before the colleague clicks. So the <code>GET</code> shows a page with a button, &quot;Show it once&quot;, and only the <code>POST</code> behind the button takes the text. RFC 9110 calls <code>GET</code> <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.1">safe</a>: opening an address should not change anything.</li>
+<li><strong>What if the answer is lost?</strong> The row is deleted, the connection breaks, and nobody has read the text. We can promise &quot;at most once&quot; or &quot;at least once&quot;, <a href="../delivery-idempotency/">not both</a>. For a secret, at most once is right, and the author can send it again.</li>
+<li><strong>What about copies?</strong> <code>no-store</code>, no CDN, and texts of up to 8 KB only, so that they are always in the row. A large text would be an object with its own life, and <code>DELETE ... RETURNING</code> cannot reach it. Backups still hold the row for 14 days. If that is too long, keep these pastes in a small database without backups, and say that a failure may lose them.</li>
+</ul>
+<h3 id="what-if-authors-want-to-edit">What if authors want to edit?</h3>
+<p>Until now a text never changed, and much of the design leans on it. An edit in place would leave old copies in the CDN beside new ones, and a retry could overwrite a newer text. So keep texts unchangeable, and add <strong>versions</strong>:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE versions (
+  code       text NOT NULL REFERENCES pastes ON DELETE CASCADE,
+  version    int  NOT NULL,
+  body       bytea STORAGE EXTERNAL,
+  object_key text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (code, version)
+);</code></pre></figure>
+<ul>
+<li><code>/CODE</code> shows the newest version, and <code>/CODE/3</code> always the third.</li>
+<li>Each version has an object key of its own, <code>keep/CODE/3</code>, and goes through the same pending row.</li>
+<li><strong>Two people edit at once.</strong> Both started from version 3. The second to save must not silently replace the first. The client sends the version it began with, in <code>If-Match</code>, and the insert of version 4 can succeed only once, thanks to the primary key. The other gets <code>412 Precondition Failed</code> and sees both texts. This is <a href="../rest-apis/">optimistic concurrency</a>.</li>
+<li><strong>Deleting means all versions.</strong> Somebody who edits a password out of a paste thinks that it is gone, and it is in version 1. Say so next to the button, and offer &quot;delete older versions&quot;.</li>
+<li>The cleaner must collect the objects of all versions before it deletes the row. With <code>ON DELETE CASCADE</code> alone, the keys vanish with the rows, and the objects become orphans.</li>
+</ul>
+<h3 id="what-if-even-we-should-not-be-able-to-read-it">What if even we should not be able to read it?</h3>
+<p>With <strong>end-to-end encryption</strong> the browser of the author encrypts the text, and only the browser of the reader can open it. We store bytes that mean nothing to us. How does the reader get the key, without us seeing it? In the part of the link after <code>#</code>, the <strong>fragment</strong>. A browser keeps it to itself: <a href="https://www.rfc-editor.org/rfc/rfc3986.html#section-3.5">it is not used in the request</a> that fetches the page.</p>
+<p>Save this as <code>fragment.mjs</code> and run it with Node.js. The same calls work in a browser:</p>
+<figure class="code"><figcaption><span>javascript</span></figcaption><pre><code>const { subtle } = crypto;
+const b64 = bytes =&gt; Buffer.from(bytes).toString('base64url');
+
+// The author's browser
+const key = await subtle.generateKey(
+  { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const text = 'DB_PASSWORD=correct horse battery staple';
+const sealed = new Uint8Array(await subtle.encrypt(
+  { name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
+const secret = b64(await subtle.exportKey('raw', key));
+const link = new URL('https://paste.example/aZ3kP9xQm81TbR7y');
+link.hash = secret;
+
+// What a browser sends for this link, and what we store
+console.log('request: GET', link.pathname + link.search);
+console.log('stored: ', sealed.length, 'bytes for', text.length,
+  'characters');
+console.log('key in the link:', secret.length, 'characters');
+
+// The reader's browser
+async function open(bytes, fragment) {
+  const raw = Buffer.from(fragment, 'base64url');
+  const k = await subtle.importKey(
+    'raw', raw, 'AES-GCM', false, ['decrypt']);
+  return new TextDecoder().decode(
+    await subtle.decrypt({ name: 'AES-GCM', iv }, k, bytes));
+}
+console.log('reader: ', await open(sealed, link.hash.slice(1)));
+sealed[3] ^= 1;                        // we change one bit
+await open(sealed, link.hash.slice(1))
+  .catch(err =&gt; console.log('changed:', err.name));</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>request: GET /aZ3kP9xQm81TbR7y
+stored:  56 bytes for 40 characters
+key in the link: 43 characters
+reader:  DB_PASSWORD=correct horse battery staple
+changed: OperationError</code></pre></figure>
+<p>The 16 bytes more are a check value: when we change one bit of the stored text, opening it fails. AES-GCM encrypts and detects changes.</p>
+<p>Look at what it takes away:</p>
+<ul>
+<li>No warning about leaked keys, no blocked texts, no view of a reported paste. A moderator can only trust the report or ask for the full link.</li>
+<li>No page made by our servers, no first 256 KB, no <code>curl</code> for reading. Encrypted bytes do not compress, so compress <strong>before</strong> encrypting.</li>
+<li><strong>The reader still trusts us.</strong> Our page contains the program that decrypts, and a changed program could send the key home. It protects against a stolen database, a curious operator and a leaked backup. It does not protect against a pastebin that turns hostile.</li>
+<li>The whole secret is in the link. A chat program that stores the link stores the key.</li>
+</ul>
+<p>So make it a choice for each paste, and say plainly what is lost. <a href="../design-messaging/">Chat at a large scale</a> meets the same problem with keys that belong to people and not to links.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>Everything in object storage, with only metadata in the database.</strong> The usual drawing in articles. It is right when most texts are large, and simple to explain. Here all 10 million pastes a month would need the pending row, a view of 430 bytes would make two trips, and the bill for texts would be four times as high.</p>
+<p><strong>Object first, then the row, and a job that lists the bucket.</strong> Common, and correct: nothing is broken for readers. The job must read a list of all objects, millions of them, to find a few orphans. It must also be careful with uploads in progress. The pending row turns that search into one query on an index.</p>
+<p><strong>A key-value store with a built-in time to live.</strong> Stores such as DynamoDB or Cassandra can remove rows by themselves. That replaces half of the worker. Read what your store promises: the removal may come some time after the end, so the rule in the query is still needed. And someone must still delete the objects.</p>
+<p><strong>Redis as the only store</strong>, with an expiry on each key. Wonderful for ten-minute pastes: the end and the removal are one thing. But memory costs far more than disk, large values disturb the others, as you measured, and 120 million pastes live for ever.</p>
+<p><strong>A write queue in front of the storage.</strong> It smooths peaks. We have 12 writes a second, and a user who gets a link before the text is stored will share a link that does not work.</p>
+<p><strong>Deduplication: the same text stored once</strong>, under its hash. Two people paste the same log and share one object. It saves little for texts that are mostly unique, and now an object may be deleted only when its last paste ends, which needs counting. It belongs to <a href="../design-file-storage/">file storage</a>.</p>
+<p><strong>Texts served straight from the object store through the CDN.</strong> The app server only gives out a signed address. It is the right answer for video. Here we would lose the first 256 KB and the 404 page, and a signature cannot be taken back when a paste is deleted.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<p>Answer each aloud before you open it.</p>
+<details><summary>Why not put all texts into object storage? It is made for this.</summary><p>It would work. But the average hides that 94 of 100 pastes are under 8 KB. For those, the object store adds a second system to every save, a second trip to every view, and a price for each request that is higher than the price of the space. The database holds them easily. The large ones do go to object storage, because they are 72% of the compressed bytes and would make every backup and restore slower.</p>
+</details><details><summary>Your server dies right after it stored the object. Walk me through what happens.</summary><p>The client gets a 502 and tries again with the same key. The insert finds the pending row, the server stores the same bytes at the same key again, marks the row as ready and answers 201. If the client never comes back, the row stays pending. No reader can see it. After an hour the cleaner finds it like any ended paste, and deletes the object and then the row.</p>
+</details><details><summary>A user set "ten minutes" and proves that somebody read the paste at minute eleven. Which bugs do you suspect?</summary><p>First the caches: a minimum lifetime in the CDN, a <code>stale-if-error</code>, or a fixed <code>max-age</code> that ignores the end. Compare the request with our logs: if we did not answer it, a copy did. Then a query that lacks the condition, for example a new API for raw texts. Then the reader: a tab that was open since minute nine proves nothing.</p>
+</details><details><summary>Object storage has lifecycle rules. Why do you run your own cleaner?</summary><p>The rules count in days and round up to midnight, so a ten-minute paste could stay for nearly two days. They also know nothing about rows, or about an author who deletes. We do use them, as a net: whatever the cleaner misses under <code>day/</code> is gone after about three days at the latest.</p>
+</details><details><summary>What happens to your design if pastes are 100 MB?</summary><p>Almost all bytes are then large, and the time to receive one is minutes. I would let clients upload straight to the object store, in parts that can be repeated one by one, with a presigned URL for each. The pending row stays, with a longer hour. Checking the content moves after the upload, so there is a new state between &quot;stored&quot; and &quot;ready&quot;. That is a file service, and <a href="../design-file-storage/">a different design</a>.</p>
+</details><details><summary>What is the weakest point of your design?</summary><p>The database. Everything asks it on every request, and it has one standby. When it fails, everything stops for a minute or two. I accept that because the target allows 43 minutes a month. The first thing I would add for a higher target is a replica for reading, and then I would have to deal with a deleted paste that is still readable from a replica that is behind. The second weak point is abuse: a pastebin that answers reports slowly gets blocked by networks and browsers, and no diagram shows that.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Texts up to 8 KB in the row</td>
+<td>All in objects, or all in rows</td>
+<td>One transaction for 94%, restore in 12 minutes</td>
+<td>The measured mix of sizes differs</td>
+</tr>
+<tr>
+<td>Pending row, object, ready</td>
+<td>Object first, then the row</td>
+<td>Garbage has an address</td>
+<td>Objects can be saved and recorded in one system</td>
+</tr>
+<tr>
+<td>Upload through our servers</td>
+<td>Presigned upload</td>
+<td>0.12 MB/s, and we check first</td>
+<td>Bytes become the main load</td>
+</tr>
+<tr>
+<td>One database with a standby</td>
+<td>Replicas for reading</td>
+<td>No copy that is behind</td>
+<td>Reading must work 99.99% of the time</td>
+</tr>
+<tr>
+<td><code>max-age</code> of 30 s or the time left</td>
+<td>Longer copies and a purge</td>
+<td>The end is kept without any message</td>
+<td>Most views are of a few popular pastes</td>
+</tr>
+<tr>
+<td>Code of 16 characters</td>
+<td>7</td>
+<td>The link is the only lock</td>
+<td>Never shorter</td>
+</tr>
+<tr>
+<td>Rows deleted after the end</td>
+<td>Keeping the code for ever</td>
+<td>The code will not come back</td>
+<td>Codes get short or are chosen by people</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? If texts are for one team, the chat program or the repository you already have can hold them. A table in an existing database with an <code>expires_at</code> and the rule in the query is a complete internal pastebin.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Pastebin.com</strong> has the features of our brief. Its FAQ says that a paste can be <a href="https://pastebin.com/faq">512 kilobytes at most, and up to 10 megabytes for paying members</a>. The smaller limit, it says, &quot;prevents people from jamming our servers&quot;. Private pastes need an account.</p>
+<p><strong>GitHub Gist</strong> states the difference between unlisted and private as clearly as one can: <a href="https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists">secret gists aren&#39;t private</a>, and whoever finds the URL can read them. Its API <a href="https://docs.github.com/en/rest/gists/gists">gives up to one megabyte of content for each file</a>, marks the rest as <code>truncated</code>, and points to a raw address for all of it, the same idea as our 256 KB. The raw texts live on another domain, <code>gist.githubusercontent.com</code>. On 27 December 2026 we asked for one with <code>curl -I</code>. The answer had <code>Content-Type: text/plain; charset=utf-8</code>, <code>X-Content-Type-Options: nosniff</code>, a <code>Content-Security-Policy</code> with <code>default-src &#39;none&#39;</code> and <code>sandbox</code>, and <code>Cache-Control: max-age=300</code>. All the defences of our raw address are there, and the copies live for five minutes. GitHub also <a href="https://docs.github.com/en/get-started/writing-on-github/editing-and-sharing-content-with-gists/creating-gists">scans secret gists for partner secrets</a> and informs the company whose key was leaked.</p>
+<p><strong>Google</strong> moved its users&#39; files to separate domains after years of trying to clean them. Its security team wrote in 2012 that there, <a href="https://security.googleblog.com/2012/08/content-hosting-for-modern-web.html">the &quot;sandboxed&quot; files pose virtually no threat to the applications themselves</a>. For private documents it moves the right to read from the cookie into the URL, like our signed raw address.</p>
+<p><strong>PrivateBin</strong> is an open-source pastebin where <a href="https://github.com/PrivateBin/PrivateBin">the server has zero knowledge of stored data</a>. The key is in the fragment, as in <code>fragment.mjs</code>, and it offers &quot;burn after reading&quot;. Its own documentation adds the warning that a public link is a public paste, and advises a password on top.</p>
+<p><strong>Mozilla</strong> ran Firefox Send, encrypted file sharing with links that ended by themselves. In 2020 it took the service offline and then ended it: <a href="https://blog.mozilla.org/en/mozilla/update-on-firefox-send-and-firefox-notes/">some abusive users were beginning to use Send to ship malware and conduct spear phishing attacks</a>. The files could not be checked, by design, and the links came from a trusted name.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Letting the cleaner decide when a paste ends.</strong> The job stops one night, and every &quot;ten minutes&quot; paste is readable until somebody notices. Put the rule in every query that reads.</p>
+<p><strong>A <code>max-age</code> that ignores the end.</strong> A CDN with an hour shows a ten-minute paste for most of an hour after its end. Bound it by the time left.</p>
+<p><strong>The row before the object, marked as finished.</strong> Readers get a link to nothing. If the row comes first, it must say that it is not ready.</p>
+<p><strong>Trusting the client&#39;s numbers and pace.</strong> <code>Content-Length</code> may be missing or false, so count. One byte every few seconds holds a connection for hours, so set a deadline.</p>
+<p><strong>Serving a paste as HTML, or on the main domain.</strong> One hostile paste then acts as the reader.</p>
+<p><strong>Calling an unlisted paste private.</strong> People then paste what they should not.</p>
+<p><strong>Restoring the database and forgetting the deletions.</strong> Texts that authors deleted come back to life.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-another-mix">1. Another mix</h3>
+<p>A new customer sends logs only: 1 million pastes a month, all of about 500 KB, 119 KB after gzip, each kept for 30 days and viewed twice. Should these texts be in the row or in object storage? Work out how much data is alive, what the requests cost, and the price of the storage at $0.23 and $0.023 for a gigabyte.</p>
+<details><summary>Solution</summary><p>Alive: 1 million × 119 KB = 119 GB. In the database that is 119 × 0.23 = $27 a month, and the restore gets 10 minutes longer. In object storage it is 119 × 0.023 = $2.70, plus 1 million <code>PUT</code> at $5 and 2 million <code>GET</code> at $0.80, so $8.50 in all.</p>
+<p>Object storage wins on both counts. For large texts the price for each request disappears beside the price of the space. For our small ones it was the other way round, which is the whole reason for a threshold.</p>
+</details><h3 id="2-the-cheaper-class">2. The cheaper class</h3>
+<p>Large pastes that live for ever: 7.2 million objects after five years, 242 GB. Standard-IA costs $0.0125 for a gigabyte in place of $0.023, but charges each object as if it had at least 128 KB. Moving an object costs $0.01 for a thousand. Is it worth it?</p>
+<details><summary>Solution</summary><p>Now: 242 × 0.023 = $5.57 a month. In the other class, 7.2 million × 128 KB (131,072 bytes) are charged as 944 GB, so 944 × 0.0125 = $11.80 a month, plus $72 once for moving them. Reading would cost extra as well.</p>
+<p>It would double the bill. The average object here has 34 KB. Cheaper classes are for large objects. Always multiply by the minimum size.</p>
+</details><h3 id="3-take-out-a-condition">3. Take out a condition</h3>
+<p>In <code>save.py</code>, remove <code> AND expires_at &gt; ?</code> and its value <code>self.now</code> from <code>finish</code>. Predict the two lines &quot;finish accepted&quot; and &quot;reader&quot;. What would the author see, and what would the reader see a second later?</p>
+<details><summary>Solution</summary><p>It prints <code>finish accepted: True</code> and <code>reader: BROKEN</code>. The row was still there, because the cleaner had only deleted the object. <code>finish</code> made it ready with a new end. Now the cleaner&#39;s second statement does not match any more, since the end lies in the future, and so the row stays for a day, pointing to nothing.</p>
+<p>The author was told &quot;saved&quot;. The condition costs nothing and closes the gap, because both sides ask the same row and the same clock.</p>
+</details><h3 id="4-ten-seconds-more">4. Ten seconds more</h3>
+<p>Somebody proposes to add Redis for small texts with a lifetime of 60 seconds, &quot;it is only a minute&quot;. Which promises of this chapter break? Repair the proposal without giving up Redis.</p>
+<details><summary>Solution</summary><p>Two. <strong>The end:</strong> an entry stored at 12:09:50 is served until 12:10:50. <strong>The deletion:</strong> up to 60 seconds in Redis, and then up to 30 more in the CDN and the browser, so 90 seconds, which is over a minute.</p>
+<p>Repair the first with the time: store <code>expires_at</code> in the value, compare it on each read, and set <code>EXPIREAT</code> to the smaller of &quot;in 60 seconds&quot; and the end. Repair the second by shortening the entry to 20 seconds, which gives 50 in total, or by replacing the entry with &quot;deleted&quot; when an author deletes, <a href="../design-url-shortener/#keep-the-caches-honest">as the shortener does</a>. The second way needs a repair job for the moment when Redis does not answer. That is the price of the extra copy.</p>
+</details><h3 id="5-design-a-guest-mode">5. Design a guest mode</h3>
+<p>The product manager wants pastes without an account. Which parts change? Think of deleting, idempotency, limits, private pastes and abuse.</p>
+<details><summary>Solution</summary><p><strong>Deleting:</strong> there is no owner to check. Give the author a second random value with the answer, a deletion key, and store only its hash. <strong>Idempotency:</strong> the key was unique for each owner. Let the client send a random value of 128 bits, and make that unique by itself. <strong>Limits:</strong> for each network address in place of each account. A school or an office shares one, so the limit must be higher and protects less. Allow guests less: 512 KB, and at most 30 days, so that nothing they send stays for ever. <strong>Private pastes:</strong> impossible, since there is nobody to compare the reader with. <strong>Abuse:</strong> blocking an account no longer works, so expect more of it, show a puzzle when a network sends many pastes, and check new pastes more strictly.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Look at the mix, not at the average.</strong> 6% of the pastes hold 79% of the bytes. Small texts belong in the <strong>row</strong>, large ones in <strong>object storage</strong>, and the threshold trades restore time against the number of pastes that need two systems.</li>
+<li>Two systems share no transaction, so choose what a crash leaves behind. A <strong>pending row</strong> gives garbage an address. The commit checks that its time is not over, and a <strong>grace period</strong> protects slow uploads.</li>
+<li>One column, &quot;may be destroyed after&quot;, serves abandoned uploads, ended pastes and deleted ones. One <strong>cleaner</strong> does the work: object first, row last.</li>
+<li><strong>Refuse at once, destroy later.</strong> The rule is in the query. Lifecycle rules count in days and are only a net.</li>
+<li>A copy must not outlive the original: <code>max-age</code> is the smaller of 30 seconds and the <strong>time left</strong>, counted once for all caches.</li>
+<li>An <strong>unlisted</strong> link is as secret as its code is long, 16 characters here. <strong>Private</strong> means that somebody checks who is asking.</li>
+<li>A stranger&#39;s text is <strong>escaped</strong>, sent as <code>text/plain</code> with <code>nosniff</code> and a sandbox, and served from <strong>another domain</strong>. Taking it down is part of the product.</li>
+<li><strong>Leave out what no number asks for.</strong> 231 views a second need no Redis and no replicas.</li>
+</ul>
+<p>One defence came up again and again and was never built: a limit on how much one customer may do, for pastes, bytes and wrong guesses. For one service it is a few lines. What if hundreds of servers must agree on the count, and may add only two milliseconds to each request? That is <a href="../design-rate-limiter/">the rate limiter</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain why an average size is not enough, and choose a threshold between row and object with numbers.</li><li>I can compare the price of space and the price of requests, and say when each one decides.</li><li>I can name what a crash leaves behind after each write, for three orders of writing to two systems.</li><li>I can write the statement that finishes an upload so that it cannot collide with the cleaner.</li><li>I can say exactly when a paste stops being readable, and list every place where its text still exists.</li><li>I can calculate how long a copy can be shown when several caches each have a lifetime.</li><li>I can choose a code length from the number of pastes and the speed of a guesser.</li><li>I can name five defences for showing a stranger's text, and the mistake that each one covers.</li><li>I can say what needs to be done after a restore, before readers are let in.</li><li>I can build &quot;read once&quot; so that neither two readers nor a preview robot break it.</li><li>I can explain what a key in the URL fragment protects against, and what it does not.</li><li>I can say why this design has no Redis, and what would make me add one.</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-url-shortener/" class="prev"><span class="aside">Previous</span><span>11.1 Design: URL Shortener</span></a><a href="../design-rate-limiter/" class="next"><span class="aside">Next</span><span>11.3 Design: Rate Limiter Service</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-left-luggage-office">Start with a left-luggage office</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#decide-where-the-text-lives">Decide where the text lives</a></li><li><a href="#save-in-two-systems">Save in two systems</a></li><li><a href="#end-it-on-time">End it on time</a></li><li><a href="#make-the-code">Make the code</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-a-log-on-a-forum">Worked example: a log on a forum</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

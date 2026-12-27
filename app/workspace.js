@@ -1,6 +1,6 @@
 // Design workspace: the list of designs, one design with its steps, and the card inside a chapter.
 import { bySlug } from '../curriculum/curriculum.js';
-import { briefs, briefById } from '../curriculum/briefs.js';
+import { briefs, briefById, answers } from '../curriculum/briefs.js';
 import { h, icon, hidden, href, plural, toast } from './dom.js';
 import { go } from './routes.js';
 import { getState, update, persistent } from './progress.js';
@@ -32,7 +32,7 @@ export function briefCard(el) {
 
 export function renderDesigns(ctx) {
   const { main, view } = ctx;
-  document.title = 'Design workspace · System Design Academy';
+  document.title = 'System Design Practice Problems · System Design Academy';
   const mine = h('div');
   const fill = () => {
     const list = Object.entries(getState().designs).sort((a, b) => b[1].at - a[1].at);
@@ -146,6 +146,15 @@ export function renderDesign(id, ctx) {
     return [h('p', { class: 'ws-intro' }, 'Record the choices that would be hard to undo: where the data lives, what is done later, what is allowed to be old. A choice without a cost has usually not been thought through.'), listEl, h('p', { class: 'actions' }, add)];
   }
 
+  /** Our decisions for this problem, closed until the learner asks. Only when the chapter that explains them is written. */
+  function ourAnswer() {
+    const full = brief && answers[brief.id] && read(brief.chapter);
+    return full && h('details', { class: 'ws-brief ws-answer' }, h('summary', {}, icon('chevron'), 'Compare with our answer'), h('div', {},
+      h('p', { class: 'ws-ask' }, 'Finish your own design first. Then look for the decisions where we differ. Yours can be just as good, if you can give the reason and the price.'),
+      h('ol', { class: 'plain ws-findings' }, answers[brief.id].map(([what, why]) => h('li', {}, h('h4', {}, what), h('p', {}, why)))),
+      h('p', { class: 'aside' }, 'Every step, with the numbers and the failures: ', full)));
+  }
+
   function findings() {
     const all = review(d), drawn = all.filter(f => f.ids.length || f.step === 'diagram'), rest = all.filter(f => !drawn.includes(f));
     const part = (name, items) => items.length > 0 && h('section', {}, h('h3', {}, name), h('ul', { class: 'plain ws-findings' }, items.map(f => h('li', {}, h('h4', {}, f.title), h('p', {}, f.text),
@@ -158,7 +167,7 @@ export function renderDesign(id, ctx) {
     };
     return [h('p', { class: 'ws-intro' }, all.length ? `${plural(all.length, 'question')} to answer. ` : 'No open questions found. ',
       'They come from fixed rules that look at your boxes, arrows and empty fields. The rules cannot tell whether an idea is good, so a short list does not prove that a design is right.'),
-    part('In the diagram', drawn), part('In your notes', rest),
+    part('In the diagram', drawn), part('In your notes', rest), ourAnswer(),
     h('section', {}, h('h3', {}, 'Take it with you'), h('p', { class: 'aside' }, 'One Markdown file with everything you wrote, and the diagram as Mermaid text, which GitHub draws.'), h('p', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: download }, 'Download the design')))].filter(Boolean);
   }
 

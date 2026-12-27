@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Isolation Levels, Locking and MVCC · System Design Academy</title>
-<meta name="description" content="Isolation levels, Locking and concurrency, MVCC, deadlocks, optimistic concurrency. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Isolation Levels, Locking and MVCC">
-<meta property="og:description" content="Isolation levels, Locking and concurrency, MVCC, deadlocks, optimistic concurrency. A free chapter with examples, exercises and a quiz.">
+<title>Database Isolation Levels, Locking and MVCC · System Design Academy</title>
+<meta name="description" content="Dirty reads, phantoms, lost updates and write skew: which isolation level prevents which in PostgreSQL and MySQL, plus MVCC, SKIP LOCKED and deadlocks.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Database Isolation Levels, Locking and MVCC">
+<meta property="og:description" content="Dirty reads, phantoms, lost updates and write skew: which isolation level prevents which in PostgreSQL and MySQL, plus MVCC, SKIP LOCKED and deadlocks.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/isolation-locking/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/isolation-locking/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Isolation Levels, Locking and MVCC","learningResourceType":"Chapter","teaches":["Isolation levels","Locking and concurrency","MVCC","deadlocks","optimistic concurrency"],"url":"https://sanoy24.github.io/system-design-academy-site/isolation-locking/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/isolation-locking/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:modified_time" content="2026-12-25">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/isolation-locking/#article","url":"https://sanoy24.github.io/system-design-academy-site/isolation-locking/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/isolation-locking/","name":"Isolation Levels, Locking and MVCC","headline":"Database Isolation Levels, Locking and MVCC","description":"Dirty reads, phantoms, lost updates and write skew: which isolation level prevents which in PostgreSQL and MySQL, plus MVCC, SKIP LOCKED and deadlocks.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Isolation levels","Locking and concurrency","MVCC","deadlocks","optimistic concurrency"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Isolation Levels, Locking and MVCC","item":"https://sanoy24.github.io/system-design-academy-site/isolation-locking/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -565,7 +593,7 @@ with_version     stock left 3, attempts 3</code></pre></figure>
 <p>You can now trust one database with many users at once. It is still one machine. When it stops, everything stops, and when reads outgrow it, there is nowhere else to send them. The next chapter, <a href="../replication/">database replication</a>, keeps copies on other machines, and meets these questions again with a network in the middle.</p>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <ul><li>I can name the anomaly in a description of two overlapping transactions</li><li>I can say what PostgreSQL and MySQL do at their default levels</li><li>I can fix a lost update in three ways and say when each suits</li><li>I can explain why snapshot isolation allows write skew</li><li>I can explain how a reader sees an old version while a writer is changing the row</li><li>I can say why a long transaction bloats a table</li><li>I can cause a deadlock, read the error and prevent it by ordering</li><li>I reproduced the experiments with two sessions</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../transactions/" class="prev"><span class="aside">Previous</span><span>3.5 Transactions and ACID</span></a><a href="../replication/" class="next"><span class="aside">Next</span><span>3.7 Database Replication</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-shared-whiteboard">Start with a shared whiteboard</a></li><li><a href="#why-not-one-at-a-time">Why not one at a time?</a></li><li><a href="#the-anomalies">The anomalies</a></li><li><a href="#isolation-levels">Isolation levels</a></li><li><a href="#build-it-two-sessions-one-database">Build it: two sessions, one database</a></li><li><a href="#locks">Locks</a></li><li><a href="#mvcc-keep-old-versions">MVCC: keep old versions</a></li><li><a href="#the-price-of-old-versions-vacuum">The price of old versions: vacuum</a></li><li><a href="#deadlocks">Deadlocks</a></li><li><a href="#optimistic-or-pessimistic">Optimistic or pessimistic</a></li><li><a href="#worked-example-the-last-seats">Worked example: the last seats</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

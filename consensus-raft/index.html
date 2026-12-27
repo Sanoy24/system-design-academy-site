@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Consensus, Leader Election and Raft · System Design Academy</title>
-<meta name="description" content="Consensus fundamentals, Leader election, Raft fundamentals, FLP result. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Consensus, Leader Election and Raft">
-<meta property="og:description" content="Consensus fundamentals, Leader election, Raft fundamentals, FLP result. A free chapter with examples, exercises and a quiz.">
+<title>Raft Consensus Algorithm and Leader Election · System Design Academy</title>
+<meta name="description" content="What consensus promises, what the FLP result proves, and how a Raft election and a replicated write work, including split votes and old leaders.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Raft Consensus Algorithm and Leader Election">
+<meta property="og:description" content="What consensus promises, what the FLP result proves, and how a Raft election and a replicated write work, including split votes and old leaders.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/consensus-raft/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/consensus-raft/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Consensus, Leader Election and Raft","learningResourceType":"Chapter","teaches":["Consensus fundamentals","Leader election","Raft fundamentals","FLP result"],"url":"https://sanoy24.github.io/system-design-academy-site/consensus-raft/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/consensus-raft/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:modified_time" content="2026-12-25">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/consensus-raft/#article","url":"https://sanoy24.github.io/system-design-academy-site/consensus-raft/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/consensus-raft/","name":"Consensus, Leader Election and Raft","headline":"Raft Consensus Algorithm and Leader Election","description":"What consensus promises, what the FLP result proves, and how a Raft election and a replicated write work, including split votes and old leaders.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Consensus fundamentals","Leader election","Raft fundamentals","FLP result"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Consensus, Leader Election and Raft","item":"https://sanoy24.github.io/system-design-academy-site/consensus-raft/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -683,7 +711,7 @@ S3 writes x=5: committed
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <p>Tick an item when you can do it without looking back.</p>
 <ul><li>I can name the three properties of consensus and say which one FLP is about</li><li>I can explain why agreeing on one log is enough</li><li>I can run a Raft election by hand, with a split vote and a returning old leader</li><li>I can explain why one term never has two leaders</li><li>I can say when an entry is committed, and what may happen to it before</li><li>I can explain why a new leader does not count copies of old entries</li><li>I can say what must be on disk before a server answers, and what breaks otherwise</li><li>I can explain why leader reads need an extra step</li><li>I can choose the number and the places of the servers, and estimate write time and failover time</li><li>I ran the programs, and the etcd cluster with one and with two members down</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../time-clocks/" class="prev"><span class="aside">Previous</span><span>5.5 Time, Clocks and Ordering</span></a><a href="../coordination-locks/" class="next"><span class="aside">Next</span><span>5.7 Distributed Coordination and Locks</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#five-people-and-a-minute-book">Five people and a minute book</a></li><li><a href="#what-agreement-means">What agreement means</a></li><li><a href="#one-log-many-copies">One log, many copies</a></li><li><a href="#what-cannot-be-promised">What cannot be promised</a></li><li><a href="#raft-part-one-the-leader">Raft, part one: the leader</a></li><li><a href="#raft-part-two-the-log">Raft, part two: the log</a></li><li><a href="#the-rules-that-keep-it-safe">The rules that keep it safe</a></li><li><a href="#reads-retries-and-other-surprises">Reads, retries and other surprises</a></li><li><a href="#build-it-the-rules-in-python">Build it: the rules in Python</a></li><li><a href="#watch-a-real-cluster">Watch a real cluster</a></li><li><a href="#worked-example-how-many-and-where">Worked example: how many, and where?</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

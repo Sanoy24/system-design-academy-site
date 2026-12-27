@@ -56,6 +56,8 @@ function draw(box, source) {
       mermaid.initialize(config());
       const { svg } = await mermaid.render(`diagram-${++n}`, source);
       box.innerHTML = svg;
+      const heads = [...(box.closest('.prose')?.querySelectorAll('h2, h3') ?? [])].filter(x => x.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING);
+      box.firstElementChild.setAttribute('aria-label', `Diagram: ${heads.at(-1)?.textContent ?? 'explained in the text below'}`);
       fit(box);
     } catch (e) {
       console.error(e);

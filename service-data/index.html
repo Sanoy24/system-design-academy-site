@@ -3,20 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Data Ownership Across Services · System Design Academy</title>
-<meta name="description" content="Database per service, Shared database trade-offs, Data ownership, Distributed transactions. A free chapter with examples, exercises and a quiz.">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Data Ownership Across Services">
-<meta property="og:description" content="Database per service, Shared database trade-offs, Data ownership, Distributed transactions. A free chapter with examples, exercises and a quiz.">
+<title>Database per Service vs Shared Database · System Design Academy</title>
+<meta name="description" content="Give every fact one owner, choose between a frozen value, a refreshed copy and a call, and count what replacing a cross-database join costs.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="System Design Academy">
+<meta property="og:title" content="Database per Service vs Shared Database">
+<meta property="og:description" content="Give every fact one owner, choose between a frozen value, a refreshed copy and a call, and count what replacing a cross-database join costs.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/service-data/">
-<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/home.png">
+<meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#11171b">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2311171b'/%3E%3Cpath d='M7 7h10M7 7l5 10 5-10' stroke='%23f0b34a' stroke-width='1.8' fill='none'/%3E%3Cg fill='%23f0b34a'%3E%3Ccircle cx='7' cy='7' r='2.6'/%3E%3Ccircle cx='17' cy='7' r='2.6'/%3E%3Ccircle cx='12' cy='17' r='2.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="../app/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../vendor/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="../app/main.js">
+<link rel="modulepreload" href="../curriculum/curriculum.js">
+<link rel="modulepreload" href="../app/dom.js">
+<link rel="modulepreload" href="../app/routes.js">
+<link rel="modulepreload" href="../app/progress.js">
+<link rel="modulepreload" href="../app/design.js">
+<link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/dashboard.js">
+<link rel="modulepreload" href="../app/home.js">
+<link rel="modulepreload" href="../app/system-view.js">
+<link rel="modulepreload" href="../app/system-sim.js">
+<link rel="modulepreload" href="../app/ride.js">
+<link rel="modulepreload" href="../app/outline.js">
+<link rel="modulepreload" href="../app/chapter.js">
+<link rel="modulepreload" href="../app/diagram.js">
+<link rel="modulepreload" href="../app/quiz.js">
+<link rel="modulepreload" href="../app/search-dialog.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/service-data/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LearningResource","name":"Data Ownership Across Services","learningResourceType":"Chapter","teaches":["Database per service","Shared database trade-offs","Data ownership","Distributed transactions"],"url":"https://sanoy24.github.io/system-design-academy-site/service-data/","inLanguage":"en","isAccessibleForFree":true,"isPartOf":{"@type":"Course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}}</script>
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/service-data/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-26">
+<meta property="article:modified_time" content="2026-12-26">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/service-data/#article","url":"https://sanoy24.github.io/system-design-academy-site/service-data/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/service-data/","name":"Data Ownership Across Services","headline":"Database per Service vs Shared Database","description":"Give every fact one owner, choose between a frozen value, a refreshed copy and a call, and count what replacing a cross-database join costs.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-26","dateModified":"2026-12-26","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Database per service","Shared database trade-offs","Data ownership","Distributed transactions"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Data Ownership Across Services","item":"https://sanoy24.github.io/system-design-academy-site/service-data/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -740,7 +768,7 @@ one database
 <p>This chapter assumed you could choose boundaries. Usually you start with a monolith that is running, with customers, one large database and no chance to stop for a rewrite. How do you move data to a new owner while both old and new code are serving traffic? That is <a href="../strangler/">migrating with the strangler pattern</a>.</p>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <ul><li>I can name one owner for each fact in a system and justify it by its rules</li><li>I can choose between tables, schema, database and server separation</li><li>I can state what a shared database gives and what it costs</li><li>I can tell a snapshot from a refreshed copy and from reference data</li><li>I can replace a cross-database join and count the calls and failures it adds</li><li>I can make a copy safe against duplicates, late events and deletions</li><li>I can rebuild a copy without losing changes made during the rebuild</li><li>I can say when to move a boundary instead of using a saga or two-phase commit</li></ul>
-</div></article>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../api-gateways/" class="prev"><span class="aside">Previous</span><span>7.6 API Gateways and Backend-for-Frontend</span></a><a href="../strangler/" class="next"><span class="aside">Next</span><span>7.8 Migrating with the Strangler Pattern</span></a></nav></article>
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#the-filing-cabinets-and-the-receipt">The filing cabinets and the receipt</a></li><li><a href="#one-owner-for-each-fact">One owner for each fact</a></li><li><a href="#database-per-service">Database per service</a></li><li><a href="#the-shared-database">The shared database</a></li><li><a href="#three-kinds-of-copy">Three kinds of copy</a></li><li><a href="#queries-that-used-to-be-joins">Queries that used to be joins</a></li><li><a href="#keeping-a-copy-and-rebuilding-it">Keeping a copy, and rebuilding it</a></li><li><a href="#a-change-that-needs-two-databases">A change that needs two databases</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>

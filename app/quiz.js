@@ -117,7 +117,7 @@ function question(q, i, total, name, rich, score) {
     const radio = h('input', { type: 'radio', name: id, onchange: () => { picked = row; check.disabled = false; } });
     const why = h('div', { class: 'why', hidden: true }, rich(o.why, true));
     const verdict = h('span', { class: 'verdict', hidden: true }, icon(o.right ? 'check' : 'close'), o.right ? 'Correct answer' : 'Not this one');
-    const row = { o, radio, el: h('li', {}, h('label', {}, radio, h('span', {}, rich(o.text, true))), verdict, why) };
+    const row = { o, radio, el: h('li', { role: 'presentation' }, h('label', {}, radio, h('span', {}, rich(o.text, true))), verdict, why) };
     return row;
   });
   const open = (row) => { row.el.dataset.right = row.o.right; row.el.querySelector('.verdict').hidden = false; row.el.querySelector('.why').hidden = false; row.radio.disabled = true; };
