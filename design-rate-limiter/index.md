@@ -313,7 +313,7 @@ docker rm -f -v limit-cluster
 CROSSSLOT Keys in request don't hash to the same slot
 ```
 
-It answers this even though all slots are on the same server. So you find the mistake on your laptop. (If the first answer is `CLUSTERDOWN`, wait a second and repeat.)
+It says so even with all slots on one server, so your laptop finds the mistake. (If the first answer is `CLUSTERDOWN`, wait a second and repeat.)
 
 ## Estimate the size
 
@@ -1417,7 +1417,7 @@ RETURNING version, capacity, reason;
        7 |      200 | withdraws version 5
 ```
 
-If the rules server dies in the middle, the transaction ends and nothing happened. The trial stays at 5%, and the other rules server finishes it: every 5 seconds, both look for trials older than 20 seconds. If both do it at once, the second waits for the lock on `rule_head` and would then publish the same rule again under another number. That is untidy and harmless.
+If the rules server dies in the middle, the transaction ends and nothing happened. The trial stays at 5%, and the other rules server finishes it: every 5 seconds, both look for trials older than 20 seconds. If both do it at once, the second waits for the lock on `rule_head` and would then publish the same rule again under another number. That is harmless.
 
 **Report.** Every minute each limiter server sends its sums for each API, and for its busiest customers, to the monitoring system. If a report is lost, a graph has a gap. No job cleans the counters: they expire.
 
@@ -1491,7 +1491,7 @@ One run. The numbers vary:
   promised without a failover: 600, with one: 800
 ```
 
-With a copy, the customer noticed nothing. Without one, there were 200 more, one capacity. (The few requests around 600 and 800 come from two clocks: the program stops by its own, and the bucket refills by the clock of Redis.) Note also that `take` had to load the script on the new primary: without that line, every check on this shard would fail until somebody restarts something.
+With a copy, the customer noticed nothing. Without one, there were 200 more, one capacity. (The few requests around 600 and 800 come from two clocks: the program's own, and that of Redis, which refills the bucket.) Note also that `take` had to load the script on the new primary: without that line, every check on this shard would fail until somebody restarts something.
 
 Now the whole event, with times:
 
@@ -1502,7 +1502,7 @@ Now the whole event, with times:
 
 Add it up for the worst minute of a customer with capacity C and rate r: one bucket before, one after, and 1.5 times the limit during 7 seconds. That gives `3.5 × C + r × (T + 3.5)`, the third line of [the promise](https://sanoy24.github.io/system-design-academy-site/design-rate-limiter/index.md#what-the-limit-promises).
 
-**What if the old primary is not dead, only cut off?** Some limiter servers may still reach it. A primary that cannot reach the majority [stops accepting writes after the node timeout](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/). Until then a customer may be counted in two places, and gets at most twice the limit for 5 seconds. This is a **split brain**, a disaster for a bank account and harmless here.
+**What if the old primary is not dead, only cut off?** Some limiter servers may still reach it. A primary that cannot reach the majority [stops accepting writes after the node timeout](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/). Until then a customer may be counted twice, and gets at most twice the limit for 5 seconds. This is a **split brain**, a disaster for a bank account and harmless here.
 
 **A cold start of everything**, for example after a power failure, is the same event for all customers at once. Every bucket is full, so 2 million customers may each send a burst. The limits for single customers do not help against that. The total for the whole API does, so never leave it out. Start the limiter servers before the APIs, or let them come back a few at a time.
 
@@ -1983,7 +1983,7 @@ Somebody proposes leases of one second in place of 100 ms, to save calls. In `le
 
 The promise becomes capacity + rate × (0.1 + 1) = 2,000 + 11,000 = 13,000 in 100 ms, in place of 4,000. The program still shows about 2,900, not 13,000, and the calls fall from 3,201 to 732 a second.
 
-The random test hides the danger, because it never waits before it spends. A customer whose servers hold full leases and who then sends everything at once would show it. For small limits there is a second cost: a lease of a whole second keeps most of the tokens away from the other 26 servers.
+The random test hides the danger: it never waits before it spends. A customer whose servers hold full leases and who then sends everything at once would show it. For small limits there is a second cost: a lease of a whole second keeps most of the tokens away from the other 26 servers.
 
 </details>
 

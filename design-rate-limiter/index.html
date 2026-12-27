@@ -388,7 +388,7 @@ docker exec limit-cluster redis-cli cluster addslotsrange 0 16383
 docker exec limit-cluster redis-cli eval &quot;return 1&quot; 2 a:1 a:2
 docker rm -f -v limit-cluster</code></pre></figure>
 <figure class="code"><figcaption><span>text</span></figcaption><pre><code>CROSSSLOT Keys in request don't hash to the same slot</code></pre></figure>
-<p>It answers this even though all slots are on the same server. So you find the mistake on your laptop. (If the first answer is <code>CLUSTERDOWN</code>, wait a second and repeat.)</p>
+<p>It says so even with all slots on one server, so your laptop finds the mistake. (If the first answer is <code>CLUSTERDOWN</code>, wait a second and repeat.)</p>
 <h2 id="estimate-the-size">Estimate the size</h2>
 <p>How many Redis servers do 500,000 checks a second need? A tempting answer is &quot;one&quot;: benchmarks show a million <code>SET</code> commands a second. But we run a script that reads a clock, reads and writes two keys, and calculates.</p>
 <p>So measure the script. And measure <strong>processor time</strong>, not requests a second. A single Redis runs all commands on one thread, so 10 microseconds for each call means at most 100,000 calls a second, whatever the network does. Processor time is also less disturbed by other programs on your computer.</p>
@@ -1368,7 +1368,7 @@ RETURNING version, capacity, reason;</code></pre></figure>
 <figure class="code"><figcaption><span>text</span></figcaption><pre><code> version | capacity |       reason
 ---------+----------+---------------------
        7 |      200 | withdraws version 5</code></pre></figure>
-<p>If the rules server dies in the middle, the transaction ends and nothing happened. The trial stays at 5%, and the other rules server finishes it: every 5 seconds, both look for trials older than 20 seconds. If both do it at once, the second waits for the lock on <code>rule_head</code> and would then publish the same rule again under another number. That is untidy and harmless.</p>
+<p>If the rules server dies in the middle, the transaction ends and nothing happened. The trial stays at 5%, and the other rules server finishes it: every 5 seconds, both look for trials older than 20 seconds. If both do it at once, the second waits for the lock on <code>rule_head</code> and would then publish the same rule again under another number. That is harmless.</p>
 <p><strong>Report.</strong> Every minute each limiter server sends its sums for each API, and for its busiest customers, to the monitoring system. If a report is lost, a graph has a gap. No job cleans the counters: they expire.</p>
 <h2 id="when-a-shard-dies">When a shard dies</h2>
 <p>Redis copies its data to a replica <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">without waiting for it</a>, so a replica can miss the last writes. For a shop that is a risk. For us, ask first what the copy is worth.</p>
@@ -1423,7 +1423,7 @@ print(f&quot;  promised without a failover: {once}, &quot;
   counters copied      on the new primary: 1   allowed 410 + 203 = 613
   counters not copied  on the new primary: 0   allowed 399 + 399 = 798
   promised without a failover: 600, with one: 800</code></pre></figure>
-<p>With a copy, the customer noticed nothing. Without one, there were 200 more, one capacity. (The few requests around 600 and 800 come from two clocks: the program stops by its own, and the bucket refills by the clock of Redis.) Note also that <code>take</code> had to load the script on the new primary: without that line, every check on this shard would fail until somebody restarts something.</p>
+<p>With a copy, the customer noticed nothing. Without one, there were 200 more, one capacity. (The few requests around 600 and 800 come from two clocks: the program&#39;s own, and that of Redis, which refills the bucket.) Note also that <code>take</code> had to load the script on the new primary: without that line, every check on this shard would fail until somebody restarts something.</p>
 <p>Now the whole event, with times:</p>
 <ol>
 <li><strong>After 3 ms</strong>, checks for this shard time out. After five in a row the limiter server stops asking it for a second, then tries one.</li>
@@ -1432,7 +1432,7 @@ print(f&quot;  promised without a failover: {once}, &quot;
 <li><strong>One or two seconds later</strong> the spare is primary. The limiter servers learn its address, load the script, and count from full buckets.</li>
 </ol>
 <p>Add it up for the worst minute of a customer with capacity C and rate r: one bucket before, one after, and 1.5 times the limit during 7 seconds. That gives <code>3.5 × C + r × (T + 3.5)</code>, the third line of <a href="../design-rate-limiter/#what-the-limit-promises">the promise</a>.</p>
-<p><strong>What if the old primary is not dead, only cut off?</strong> Some limiter servers may still reach it. A primary that cannot reach the majority <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">stops accepting writes after the node timeout</a>. Until then a customer may be counted in two places, and gets at most twice the limit for 5 seconds. This is a <strong>split brain</strong>, a disaster for a bank account and harmless here.</p>
+<p><strong>What if the old primary is not dead, only cut off?</strong> Some limiter servers may still reach it. A primary that cannot reach the majority <a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">stops accepting writes after the node timeout</a>. Until then a customer may be counted twice, and gets at most twice the limit for 5 seconds. This is a <strong>split brain</strong>, a disaster for a bank account and harmless here.</p>
 <p><strong>A cold start of everything</strong>, for example after a power failure, is the same event for all customers at once. Every bucket is full, so 2 million customers may each send a burst. The limits for single customers do not help against that. The total for the whole API does, so never leave it out. Start the limiter servers before the APIs, or let them come back a few at a time.</p>
 <h2 id="build-it">Build it</h2>
 <h3 id="the-library-in-every-api">The library in every API</h3>
@@ -1948,7 +1948,7 @@ what we avoided
 </details><h3 id="2-longer-leases">2. Longer leases</h3>
 <p>Somebody proposes leases of one second in place of 100 ms, to save calls. In <code>lease.py</code>, change <code>KEEP</code> to 1,000, but keep the window for &quot;most in 100 ms&quot; at 100 (use the number 100 in <code>run</code>). Predict the promise for 100 ms first. Then compare.</p>
 <details><summary>Solution</summary><p>The promise becomes capacity + rate × (0.1 + 1) = 2,000 + 11,000 = 13,000 in 100 ms, in place of 4,000. The program still shows about 2,900, not 13,000, and the calls fall from 3,201 to 732 a second.</p>
-<p>The random test hides the danger, because it never waits before it spends. A customer whose servers hold full leases and who then sends everything at once would show it. For small limits there is a second cost: a lease of a whole second keeps most of the tokens away from the other 26 servers.</p>
+<p>The random test hides the danger: it never waits before it spends. A customer whose servers hold full leases and who then sends everything at once would show it. For small limits there is a second cost: a lease of a whole second keeps most of the tokens away from the other 26 servers.</p>
 </details><h3 id="3-quotas-in-the-wrong-place">3. Quotas in the wrong place</h3>
 <p>A team puts &quot;100,000 requests a day&quot; into the limiter as a bucket with capacity 100,000 and a rate of 100,000 a day. A shard fails twice on the same day. How many requests can one of its customers make that day, at most? What else is wrong with this rule?</p>
 <details><summary>Solution</summary><p>A bucket allows C + r × T, so 200,000 in the first day already, without any failure: the full bucket and a day of refill. Each failover fills the bucket again, so two of them allow 400,000, and a little more from the own shares. Second, the key now lives for up to a day, not for seconds, so memory grows and <code>volatile-ttl</code> has something to lose. It belongs in the quota service, with a database that counts each calendar day.</p>

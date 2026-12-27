@@ -2,7 +2,7 @@
 
 > How a client talks to Redis, why one slow command delays everybody, how to choose a data structure, and what each persistence mode can lose.
 
-Source: https://sanoy24.github.io/system-design-academy-site/redis/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/redis/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
 
 A shop keeps its sessions in Redis. It is fast, it has worked for a year, and nobody thinks about it. One evening a developer types a single command to find some keys, and for a moment every page on the site freezes. On another day the server restarts, and every customer is signed out.
 
@@ -34,10 +34,10 @@ The comparison is weak in one way: this clerk handles a simple slip so fast that
 
 ## Run it
 
-With Docker installed, start a server. The port is published only to your own machine.
+With Docker installed, start a server. It is published only to your own machine, on port 47130 in place of the usual 6379: some programs of this chapter empty their database, and must never find a Redis that you already use.
 
 ```bash
-docker run -d --name redis-lab -p 127.0.0.1:6379:6379 redis:8
+docker run -d --name redis-lab -p 127.0.0.1:47130:6379 redis:8
 docker exec -it redis-lab redis-cli
 ```
 
@@ -45,7 +45,7 @@ The sessions and measurements in this chapter were made with Redis 8.12. In the 
 
 ## How a client talks to it
 
-Redis listens on TCP port 6379. Client and server speak [**RESP**](https://redis.io/docs/latest/develop/reference/protocol-spec/), the Redis serialization protocol. It is simple enough to read. A command is sent as an array of strings:
+Redis listens on TCP port 6379 by default. Client and server speak [**RESP**](https://redis.io/docs/latest/develop/reference/protocol-spec/), the Redis serialization protocol. It is simple enough to read. A command is sent as an array of strings:
 
 ```text
 *3\r\n          an array of 3 items
@@ -62,7 +62,7 @@ That is enough to write a client with the standard library. Save as `resp.py`; t
 import os
 import socket
 
-PORT = int(os.environ.get("REDIS_PORT", "6379"))
+PORT = int(os.environ.get("REDIS_PORT", "47130"))
 
 def encode(*args):
     """A command is an array of byte strings."""
@@ -592,7 +592,7 @@ reading still works: 10000 bytes
 allkeys-lru: 1000 more writes accepted, 1000 keys evicted, 487 keys held
 ```
 
-The exact counts depend on the version and platform. With `noeviction`, the application starts getting errors. With `allkeys-lru`, writes succeed and older keys quietly vanish.
+The exact counts vary with the version and platform. With `noeviction`, the application starts getting errors. With `allkeys-lru`, writes succeed and older keys quietly vanish.
 
 For a **cache**, use an `allkeys` policy. For data you must not lose, use `noeviction` and alert well before the limit. Mixing the two in one server is risky; run two.
 
