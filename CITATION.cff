@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: If you use this course, please cite it as below.
+title: System Design Academy
+abstract: A free, interactive system design course, from one server to distributed systems.
+type: software
+authors:
+  - name: System Design Academy
+url: https://sanoy24.github.io/system-design-academy-site/
+repository-code: https://github.com/Sanoy24/system-design-academy-site
+license: MIT
+keywords:
+  - system design
+  - distributed systems
+  - software architecture

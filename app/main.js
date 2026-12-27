@@ -126,7 +126,8 @@ async function route() {
   if (full !== page) setFull(page);
   view = { slug, destroy() {}, refresh() {}, goTo() {} };
   const mine = view;
-  document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : map ? 'Map · System Design Academy' : progress ? 'Progress · System Design Academy' : 'System Design Academy';
+  // A page that was opened directly keeps the fuller title of its file.
+  if (!first || main.querySelector('[data-static]')?.dataset.static !== (lab !== null ? `lab/${lab}` : words[0])) document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : map ? 'System Design Roadmap: What to Learn, in Order · System Design Academy' : progress ? 'Progress · System Design Academy' : 'System Design Academy';
   sidebar.setCurrent(c ? c.slug : '');
   markPage(map ? 'map' : progress ? 'progress' : design !== null ? 'design' : c ? 'chapters' : '');
   if (!first) scrollTo(0, 0);

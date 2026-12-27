@@ -1,4 +1,4 @@
-<!-- This repository is generated, so accepted changes are applied by hand. See CONTRIBUTING.md. -->
+<!-- Send changes to main. Accepted changes are applied by hand. See CONTRIBUTING.md. -->
 
 **What does this change?**
 

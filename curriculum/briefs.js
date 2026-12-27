@@ -7,6 +7,16 @@ export const briefs = [
     ['50 million new links a month', '100 visits for each new link', 'Links work for five years', 'Owners want to see how often a link was opened'],
     ['How do you make a short code that no other link has?', 'Which answer may a browser or a CDN remember, and what does that do to the count of visits?', 'Must a visit wait until it is counted?'],
     'design-url-shortener'),
+  brief('pastebin', 'Pastebin',
+    'People paste a text, a log or a piece of code, and get a link to share it. The author says when it disappears.',
+    ['10 million new pastes a month, 10 KB on average', 'A paste may be up to 10 MB', '20 views for each paste, most on the first day', 'A paste lives ten minutes, a day, a month or for ever'],
+    ['Where do the texts live, and where does everything you look up about them live?', 'Saving takes two steps in two systems. What is left if the program dies between them?', 'A paste ends at 12:10. Which copies can still be read at 12:11?'],
+    'design-pastebin'),
+  brief('rate-limiter', 'Rate limiter service',
+    'Many teams run many APIs. Before an API does its work, it asks your service whether this customer may make one more request.',
+    ['500,000 checks a second at the peak', '2 million customers active in the same hour', 'A check may add 2 ms at the 99th percentile', 'Teams change their limits, and the change works within a minute'],
+    ['Where is the count kept, when hundreds of servers answer for one customer?', 'Your service stops. What do all the APIs that ask it do?', 'One customer sends a tenth of all the traffic. Which part of your design feels it?'],
+    'design-rate-limiter'),
   brief('notifications', 'Notification service',
     'Other teams ask your service to tell a user something: by push message, email or SMS. Outside companies do the last step of the delivery.',
     ['20 million notifications a day', 'A campaign may ask for 5 million in ten minutes', 'A login code is useless after a minute', 'Users can turn off each kind of message'],
@@ -34,3 +44,30 @@ export const briefs = [
     'design-ride-sharing'),
 ];
 export const briefById = Object.fromEntries(briefs.map(b => [b.id, b]));
+
+// Our answer to a problem, for the Review step: [decision, reason]. It is shown once the chapter is done, and must agree with that chapter.
+export const answers = {
+  'url-shortener': [
+    ['A random code of 7 characters, with the primary key as the judge', 'Nobody can follow the order of the links. Two equal codes are rare, the database notices them, and drawing again is cheap.'],
+    ['One PostgreSQL primary for the links, with two replicas', '58 new links a second and 693 GB after five years fit on one machine. A link is confirmed when a replica has it too, so losing one server loses no link.'],
+    ['Redirect with 302 and no-store', 'Every visit reaches us, so we can count it, and a disabled link stops within a minute. The price is more requests. Only very busy links are kept at the edge.'],
+    ['Count visits in memory and store them every 5 seconds', 'No visitor waits for the count. One row for each visit would grow to 30 TB, over 40 times the links. A crash loses a few seconds of visits.'],
+    ['Redis between the app servers and the database', 'It keeps lookups steady. It can be lost at any time, because the database holds the truth.'],
+  ],
+  pastebin: [
+    ['Texts up to 8 KB in the database row, larger ones in object storage', '94 of 100 pastes are then saved by one insert in one system. The database stays small enough to restore in 12 minutes.'],
+    ['For a large text: a pending row, then the object, then "ready"', 'If the server dies between two writes, the row still says where the garbage is. Readers never see a row that is not ready.'],
+    ['The query refuses an ended paste, and a worker destroys it later', 'The end is exact even when the worker is late or stopped.'],
+    ['Copies live for 30 seconds or the time left, whichever is shorter', 'No CDN or browser may show a paste after its end. A deleted paste is gone within a minute.'],
+    ['A random code of 16 characters', 'The link is the only lock, so guessing must be hopeless.'],
+    ['No Redis and no replicas for reading', '231 views a second at the peak do not need them, and each copy is one more place where a paste can outlive its end.'],
+  ],
+  'rate-limiter': [
+    ['A service in each zone, asked by a very small library', 'Many teams and languages share one implementation. The price is one more trip on every request, so that trip stays inside the zone.'],
+    ['A token bucket stored as one number, all limits checked in one script', 'The number is the time when the bucket is full again. A refused request takes no token from any of the limits of its customer.'],
+    ['12 Redis shards, chosen by customer', 'Our own script needs over seven processor cores at the peak, and one Redis runs commands on one. A benchmark of SET would have said that one is enough.'],
+    ['Leases of 100 ms for a customer with very many requests', 'More shards do not help when all requests use one key. With leases, the count is wrong by at most a tenth of a second of the limit.'],
+    ['Counters are not copied to the spare', 'Losing them gives each customer one burst extra, once. Copying them would cost about $1,600 a month.'],
+    ['The library waits 10 ms, never asks twice, and then decides alone', 'When the limiter is away, limits get rough and no API stops. Only a few limits, such as for logins, refuse instead.'],
+  ],
+};

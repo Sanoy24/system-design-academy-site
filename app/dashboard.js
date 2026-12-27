@@ -2,6 +2,7 @@ import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
 import { h, href, plural, toast } from './dom.js';
 import { getState, insights, statusOf, exportText, importText, reset, persistent } from './progress.js';
 import { buildTour } from './home.js';
+import { outline } from './outline.js';
 
 const percent = (a, b) => Math.round((a / b) * 100);
 const link = (c, at) => h('a', { href: href(c.slug, at) }, c.title);
@@ -82,10 +83,11 @@ export function renderHome({ main, view }) {
   const read = () => { const s = getState(), i = insights(s, chapters); return { i, r: resumeOf(s, i) }; };
   const { i, r } = read();
   const tour = buildTour({ written: i.written.length, resume: r });
-  const warn = h('div', { class: 'dash' });
+  const warn = h('div', { class: 'dash' }), list = h('div', { class: 'dash' });
+  list.innerHTML = outline();
   view.refresh = () => { warn.replaceChildren(...blocked()); tour.setResume(read().r); };
   view.destroy = tour.destroy;
-  main.replaceChildren(tour.root, warn);
+  main.replaceChildren(tour.root, warn, list);
   view.refresh();
 }
 

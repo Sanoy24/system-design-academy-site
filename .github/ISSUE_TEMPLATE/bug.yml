@@ -6,7 +6,7 @@ body:
     id: where
     attributes:
       label: Page address
-      placeholder: https://sanoy24.github.io/system-design-academy-site/#/dns
+      placeholder: https://sanoy24.github.io/system-design-academy-site/dns/
     validations:
       required: true
   - type: textarea
