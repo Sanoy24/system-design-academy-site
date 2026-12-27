@@ -1978,7 +1978,7 @@ The lesson is in step 5. After a restore, "never lost" depends on callers who ca
 - "Accepted" is not "arrived". **Callbacks**, dead addresses and complaints flow back and change what is sent next.
 - Choices, quiet hours and limits are checked **just before sending**. And at list prices, 1% of the messages, the SMS codes, make up most of the bill.
 
-Our messages were a line of text, and other companies carried them. What if people hand you the bytes themselves, three megabytes at a time, two million times a day, and each photo is then looked at from all over the world? That is [image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/).
+Our messages were a line of text, and other companies carried them. What if people hand you the bytes themselves, three megabytes at a time, two million times a day, and each photo is then looked at from all over the world? That is [image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md).
 
 ## Mastery checklist
 

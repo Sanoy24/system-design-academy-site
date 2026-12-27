@@ -1930,7 +1930,7 @@ The danger: a neighbour could send wrong bytes, or see what you ask for. The has
 - **Deduplication stops at the folder**, because "is it missing?" tells a stranger what others have. The same line makes sharding simple.
 - **Restores must be planned with the devices:** bytes outlive the oldest backup, cursors become invalid, and nobody deletes what the server has forgotten.
 
-Here a file was a row of bytes, and we did not look inside. A photo is different: people want it small on a phone, large on a screen, and at once, everywhere in the world. One upload becomes ten files that must be computed first. What does a visitor see in the meantime, and who pays for the pictures that nobody opens? That is [image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/).
+Here a file was a row of bytes, and we did not look inside. A photo is different: people want it small on a phone, large on a screen, and at once, everywhere in the world. One upload becomes up to eight smaller pictures, and somebody must compute them first. What does a visitor see in the meantime, and who pays for the pictures that nobody opens? That is [image hosting](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md).
 
 ## Mastery checklist
 

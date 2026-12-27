@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Image Hosting Platform · System Design Academy</title>
-<meta name="description" content="Image hosting platform.">
+<title>Design an Image Hosting Platform: Sizes, CDN, Deletion · System Design Academy</title>
+<meta name="description" content="Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: Image Hosting Platform">
-<meta property="og:description" content="Image hosting platform.">
+<meta property="og:title" content="Design an Image Hosting Platform: Sizes, CDN, Deletion">
+<meta property="og:description" content="Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-image-hosting/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-image-hosting/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-27">
+<meta property="article:modified_time" content="2026-12-27">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-image-hosting/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-image-hosting/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-image-hosting/","name":"Design: Image Hosting Platform","headline":"Design an Image Hosting Platform: Sizes, CDN, Deletion","description":"Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-27","dateModified":"2026-12-27","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Image hosting platform"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Image Hosting Platform","item":"https://sanoy24.github.io/system-design-academy-site/design-image-hosting/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1757 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-image-hosting"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.6</span> Design: Image Hosting Platform</h1><p class="ch-meta"><span>Builds on <a href="../design-file-storage/">Design: File Storage and Sync</a>, <a href="../async-overload/">Asynchronous Processing and Overload</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Image hosting platform</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-file-storage/" class="prev"><span class="aside">Previous</span><span>11.5 Design: File Storage and Sync</span></a><a href="../design-messaging/" class="next"><span class="aside">Next</span><span>11.7 Design: Chat, Then WhatsApp Scale</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>On a train, Mia takes a photo of the new kitchen and uploads it: 3 MB, over a poor connection. A minute later Sam opens the link on a phone, on the other side of the world, and wants to see a kitchen, not a grey box. A phone needs perhaps a fortieth of those 3 MB.</p>
+<p>Two days later Mia looks again and sees the front-door key on the table, sharp enough to copy. Mia presses <strong>Delete</strong>.</p>
+<p>What has to disappear now? The original. The smaller pictures made from it. Copies in the data centres of a delivery network on five continents. The copy in Sam&#39;s phone. And at this moment, one of our own machines may be busy making one more size of the photo, because somebody has just asked for it. It has not heard of the delete.</p>
+<p>The <a href="../design-file-storage/">last design</a> moved bytes without looking inside. This one must open them, compute with them, and spread copies as widely as it can. Then it must get them all back within an hour.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Let uploads go straight to object storage, and still decide what is accepted.</li>
+<li>Choose which sizes and formats to make in advance and which on demand, with numbers for work, storage and waiting.</li>
+<li>Say what a visitor sees at every moment before the picture exists.</li>
+<li>Add up how long a deleted photo can live in caches, and prove with a small model which races remain.</li>
+<li>Open files from strangers safely: size bombs, broken files, and the place that is hidden in a photo.</li>
+<li>Show when storage becomes the largest line of the bill, and what that changes in the design.</li>
+<li>Tell people honestly which copies of a deleted photo are out of your hands.</li>
+</ul>
+<p>You need <a href="../design-file-storage/">file storage and sync</a> and <a href="../async-overload/">asynchronous work under overload</a>. <a href="../cdn-multilayer/">CDNs</a> and <a href="../object-storage/">object storage</a> come back too. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-a-photo-lab">Start with a photo lab</h2>
+<p>A photo lab keeps the negative in a drawer and makes prints from it. Small prints go into every order, because everybody wants them. An enlargement for the wall is made when a customer asks. Making all sizes of every picture would keep the lab busy with paper that ends in the bin.</p>
+<p>The negative stays in the drawer. It never goes to a customer, because it is the only one.</p>
+<p>If the customer wants a picture destroyed, the lab can burn the negative and the prints on its own shelves. Prints that were handed out are gone.</p>
+<p>The comparison breaks in two places. A lab may take a day for an enlargement, and a visitor of a web page waits less than a second. And our copies carry something that paper does not have: <strong>a time after which they may not be shown without asking us</strong>. Most of the promise about deleting rests on that.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem before you read on. The three questions of the brief are the ones that divide good designs from weak ones.</p>
+<p><design-image-hosting></design-image-hosting></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;Users upload photos and share them by link. Each photo is shown in several sizes, all over the world.&quot; The brief adds: 2 million uploads a day of 3 MB on average, 200 views for each upload, four sizes, and a deleted photo must disappear within an hour.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Who may see a photo?</td>
+<td>Everybody who has the link</td>
+<td>Caches may share copies between people</td>
+</tr>
+<tr>
+<td>Do visitors get the original file?</td>
+<td>No, only our smaller pictures</td>
+<td>Nothing that strangers sent is ever served</td>
+</tr>
+<tr>
+<td>May a photo be replaced under the same link?</td>
+<td>No. A new photo gets a new link</td>
+<td>A copy can be old, but never wrong</td>
+</tr>
+<tr>
+<td>What does &quot;disappear&quot; mean?</td>
+<td>None of <strong>our</strong> machines, nor the caches we steer, give it out after an hour</td>
+<td>The lifetime of every copy</td>
+</tr>
+<tr>
+<td>Which devices must work?</td>
+<td>All current browsers, and old ones</td>
+<td>One modern format and one that everything reads</td>
+</tr>
+<tr>
+<td>Must the picture be ready at once?</td>
+<td>The page yes, the picture within seconds</td>
+<td>Work may happen after the answer</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>: upload a photo, show it by link in four sizes, tell how far it is, delete it.</p>
+<p><strong>Non-functional requirements:</strong></p>
+<ul>
+<li><strong>Pictures are available 99.95% of the time, uploads 99.9%.</strong> An upload can be repeated by one patient person. A missing picture is missing for everybody.</li>
+<li><strong>A photo that we confirmed is never lost.</strong> We can make every smaller picture again. Nobody can make the original again.</li>
+<li><strong>The first small picture is there within 5 seconds</strong> after the upload has ended, on a normal day.</li>
+<li><strong>A deleted photo is gone within an hour</strong>, also when a part of our system is broken at that moment. That last half sentence decides much.</li>
+</ul>
+<p>Out of scope: albums, comments, search, recognising what is in a photo, editing. A feed that shows photos of friends is <a href="../design-social-feed/">another design</a>, and so is <a href="../design-video/">video</a>.</p>
+<h3 id="words">Words</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Original</strong></td>
+<td>The bytes that were uploaded. Private, never served</td>
+</tr>
+<tr>
+<td><strong>Size</strong></td>
+<td><code>thumb</code>, <code>small</code>, <code>medium</code>, <code>large</code>: 160, 480, 1,080 and 2,048 pixels on the long side. A smaller photo is never enlarged</td>
+</tr>
+<tr>
+<td><strong>Variant</strong></td>
+<td>One size in one format, <code>webp</code> or <code>jpg</code>. So at most 8 for a photo</td>
+</tr>
+<tr>
+<td><strong>Maker</strong></td>
+<td>A server that decodes the original and makes variants. The only part that opens strangers&#39; bytes</td>
+</tr>
+<tr>
+<td><strong>Image server</strong></td>
+<td>The server that the CDN asks. Often called the <strong>origin</strong></td>
+</tr>
+<tr>
+<td><strong>Edge</strong></td>
+<td>One location of the CDN, near the visitors</td>
+</tr>
+<tr>
+<td><strong>Placeholder</strong></td>
+<td>A blurred impression of the photo in about 30 bytes, sent with the page</td>
+</tr>
+</tbody></table></div>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>Two numbers follow from the brief at once, with a <strong>peak</strong> of three times the average:</p>
+<ul>
+<li>2 million uploads a day are 23 a second, 70 at the peak. At 3 MB each, that is 6 TB a day, and <strong>1.7 Gbit/s</strong> at the peak.</li>
+<li>400 million views a day are 4,630 a second, <strong>13,900</strong> at the peak.</li>
+</ul>
+<p>Everything else depends on how large our own pictures are, and how long it takes to make one. Books disagree, so measure. <code>sizes.py</code> takes a folder of photos and makes every size in three formats: <strong>JPEG</strong>, which everything can read, <strong>WebP</strong>, which <a href="https://caniuse.com/webp">about 97% of browsers</a> read, and the newer <strong>AVIF</strong>. It is the first of two programs here that need more than Python itself. Install the image library with <code>python -m pip install pillow</code>, and put some photos from your phone into a folder named <code>photos</code>.</p>
+<p>The quality settings are those that Wolt, a delivery company, <a href="https://careers.wolt.com/en/blog/tech/enhancing-user-experience-with-advanced-image-formats">found to look the same on its pictures</a>: 85 for JPEG, 82 for WebP, 58 for AVIF. A number for quality means something different in each format, so comparing files with &quot;80&quot; in all three would be a mistake.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import io
+import sys
+import time
+from pathlib import Path
+from PIL import Image, ImageOps
+
+SIZES = {&quot;thumb&quot;: 160, &quot;small&quot;: 480, &quot;medium&quot;: 1080, &quot;large&quot;: 2048}
+FORMATS = {&quot;jpg&quot;: (&quot;JPEG&quot;, {&quot;quality&quot;: 85}),
+           &quot;webp&quot;: (&quot;WEBP&quot;, {&quot;quality&quot;: 82, &quot;method&quot;: 2}),
+           &quot;avif&quot;: (&quot;AVIF&quot;, {&quot;quality&quot;: 58, &quot;speed&quot;: 8})}
+total = {}                                # name: [bytes, seconds]
+
+
+def measure(name, work):
+    &quot;&quot;&quot;Runs work, which returns some bytes, and adds up.&quot;&quot;&quot;
+    start = time.perf_counter()
+    data = work()
+    entry = total.setdefault(name, [0, 0])
+    entry[0] += len(data)
+    entry[1] += time.perf_counter() - start
+
+
+def encode(image, codec, options):
+    out = io.BytesIO()
+    image.save(out, codec, **options)
+    return out.getvalue()
+
+
+photos = sorted(Path(*sys.argv[1:] or [&quot;photos&quot;]).glob(&quot;*.jpg&quot;))
+if not photos:
+    sys.exit(&quot;No .jpg files found. Put some into photos/ first.&quot;)
+for path in photos:
+    original = path.read_bytes()
+    image = Image.open(io.BytesIO(original))
+    measure(&quot;open&quot;, lambda: image.load() and original)
+    image = ImageOps.exif_transpose(image).convert(&quot;RGB&quot;)
+    for size, side in SIZES.items():
+        small = image.copy()
+        measure(size, lambda: small.thumbnail(
+            (side, side), Image.Resampling.LANCZOS) or b&quot;&quot;)
+        for name, (codec, options) in FORMATS.items():
+            measure((size, name),
+                    lambda: encode(small, codec, options))
+    for method in (0, 2, 4, 6):           # small is now the large one
+        measure(method, lambda: encode(
+            small, &quot;WEBP&quot;, {&quot;quality&quot;: 82, &quot;method&quot;: method}))
+
+n = len(photos)
+kb = {name: entry[0] / n / 1000 for name, entry in total.items()}
+ms = {name: entry[1] / n * 1000 for name, entry in total.items()}
+print(f&quot;{n} photos, averages. Original: {kb['open']:,.0f} KB, &quot;
+      f&quot;decoded in {ms['open']:.0f} ms\n&quot;)
+print(&quot; &quot; * 8 + &quot;   KB as&quot; + &quot;&quot;.join(f&quot;{f:&gt;6}&quot; for f in FORMATS)
+      + &quot;   ms: resize&quot; + &quot;&quot;.join(f&quot;{f:&gt;6}&quot; for f in FORMATS))
+for size in SIZES:
+    print(f&quot;{size:16}&quot;
+          + &quot;&quot;.join(f&quot;{kb[size, f]:6.0f}&quot; for f in FORMATS)
+          + f&quot;{ms[size]:13.0f}&quot;
+          + &quot;&quot;.join(f&quot;{ms[size, f]:6.0f}&quot; for f in FORMATS))
+print(&quot;\nThe large webp again, with more or less effort:&quot;)
+for method in (0, 2, 4, 6):
+    print(f&quot;  method {method}: {kb[method]:4.0f} KB in &quot;
+          f&quot;{ms[method]:5.0f} ms&quot;)</code></pre></figure>
+<p>One run with ten photos. The kilobytes are the same each time, and the milliseconds vary:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>10 photos, averages. Original: 3,022 KB, decoded in 96 ms
+
+           KB as   jpg  webp  avif   ms: resize   jpg  webp  avif
+thumb                7     6     5           16     1     8    17
+small               49    39    23           34     1    18    55
+medium             206   155    95          136     4    84   271
+large              591   399   256          293    14   257   598
+
+The large webp again, with more or less effort:
+  method 0:  455 KB in   199 ms
+  method 2:  399 KB in   233 ms
+  method 4:  387 KB in   833 ms
+  method 6:  369 KB in  1276 ms</code></pre></figure>
+<details><summary>Which photos, and which machine?</summary><p>Ten photos from Wikimedia Commons, all given to the public domain (CC0), most of them from phones, 12 to 16 megapixels: &quot;Ishigaki food 2&quot;, &quot;My food platter&quot;, &quot;Pizza with food waste&quot;, &quot;Joshua Tree National Park Cultural Center, Twentynine Palms&quot;, &quot;Possum Park Tree 20260517 Ta&quot; and &quot;Ia&quot;, &quot;Winter Book Club at the Book Tree in the Park&quot;, &quot;All Saints&#39; Church tower, Calbourne, IW&quot;, &quot;Socerb, bell tower of the St. Servulus church 03&quot; and &quot;St Olave&#39;s Church tower, Gatcombe&quot;. Their average of 3,022 KB is close to the brief.</p>
+<p>The machine was a laptop with a Core Ultra 7 155U <strong>on battery</strong>, with Pillow 12.3. In five runs the times differed by a factor of two, so read them as &quot;about 100 ms&quot;, not as &quot;96&quot;. Your servers need their own measurement.</p>
+</details><p>What the numbers say:</p>
+<ul>
+<li><strong>A thumb is 500 times smaller than the original</strong>, a large one still 8 times. Serving originals would be the most expensive mistake in this chapter.</li>
+<li><strong>WebP saves 20 to 33% against JPEG</strong> from <code>small</code> upwards. AVIF saves another 36 to 41%, and costs two to three times as long to make.</li>
+<li><strong>Effort has a poor exchange rate.</strong> Method 4, the usual setting of the library, takes more than three times as long as method 2 and saves 3% of the bytes. For a picture that somebody is waiting for, take method 2.</li>
+</ul>
+<p>Now the traffic. We assume that of 100 views, 40 want a thumb, 30 small, 22 medium and 8 large. The average is then 0.4 × 6 + 0.3 × 39 + 0.22 × 155 + 0.08 × 399, about <strong>80 KB</strong>. That makes 32 TB a day, or 9 Gbit/s at the peak. With originals it would be 1,200 TB a day.</p>
+<p>So for each byte that comes in, five go out, and the work is neither the storing nor the sending alone. Three different things are large here, and they grow differently: <strong>traffic</strong> is steady, <strong>computing</strong> is steady, and <strong>storage</strong> grows by 6 TB every day for ever.</p>
+<h2 id="define-the-api">Define the API</h2>
+<p><strong>1. Announce an upload.</strong> The browser first computes the SHA-256 of the file, and makes up an <code>upload_id</code>.</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/photos HTTP/1.1
+Content-Type: application/json
+
+{&quot;upload_id&quot;: &quot;0b1f7f0e-5d0c-4c39-9f0e-0d6f3f1b2a11&quot;,
+ &quot;bytes&quot;: 3012345, &quot;type&quot;: &quot;image/jpeg&quot;,
+ &quot;sha256&quot;: &quot;n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=&quot;}
+
+HTTP/1.1 201 Created
+
+{&quot;id&quot;: &quot;q7Rk2mXw9LsT4vNb&quot;,
+ &quot;upload&quot;: {&quot;url&quot;: &quot;https://photos.example-store.com/o/q7Rk...&quot;,
+            &quot;headers&quot;: {&quot;x-amz-checksum-sha256&quot;: &quot;n4bQgYhM...&quot;}}}</code></pre></figure>
+<p>The address in the answer is a <strong>presigned URL</strong>: whoever has it may store this one object for 15 minutes. The signature covers the length and the checksum, so <a href="../design-file-storage/#try-the-store">the store itself refuses other bytes</a>.</p>
+<p><strong>2. Send the bytes</strong> with a <code>PUT</code> to that address. Our servers do not see them.</p>
+<p><strong>3. Say that they are there.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>POST /v1/photos/q7Rk2mXw9LsT4vNb/complete HTTP/1.1
+
+HTTP/1.1 202 Accepted
+
+{&quot;state&quot;: &quot;processing&quot;}</code></pre></figure>
+<p><strong>4. Ask for a photo.</strong></p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /v1/photos/q7Rk2mXw9LsT4vNb HTTP/1.1
+
+HTTP/1.1 200 OK
+Cache-Control: public, max-age=30
+
+{&quot;id&quot;: &quot;q7Rk2mXw9LsT4vNb&quot;, &quot;state&quot;: &quot;ready&quot;,
+ &quot;width&quot;: 3000, &quot;height&quot;: 4000,
+ &quot;placeholder&quot;: &quot;i4N8oZ2Xq6mk...&quot;,
+ &quot;urls&quot;: {&quot;thumb&quot;: &quot;/p/q7Rk2mXw9LsT4vNb/thumb&quot;,
+          &quot;small&quot;: &quot;/p/q7Rk2mXw9LsT4vNb/small&quot;,
+          &quot;medium&quot;: &quot;/p/q7Rk2mXw9LsT4vNb/medium&quot;,
+          &quot;large&quot;: &quot;/p/q7Rk2mXw9LsT4vNb/large&quot;}}</code></pre></figure>
+<p>The page adds <code>.webp</code> or <code>.jpg</code>. The state is one of <code>waiting</code> (announced), <code>processing</code>, <code>ready</code>, <code>failed</code> and <code>deleted</code>. While it can still change by itself (<code>waiting</code>, <code>processing</code>), the answer is <code>no-store</code> in place of <code>max-age=30</code>.</p>
+<p><strong>5. Delete it.</strong> <code>DELETE /v1/photos/q7Rk2mXw9LsT4vNb</code> gives 204, also the second time.</p>
+<p><strong>6. Get a picture</strong>, through the CDN:</p>
+<figure class="code"><figcaption><span>http</span></figcaption><pre><code>GET /p/q7Rk2mXw9LsT4vNb/medium.webp HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: image/webp
+Cache-Control: public, max-age=1800, stale-if-error=1200
+ETag: W/&quot;medium.webp&quot;
+X-Content-Type-Options: nosniff</code></pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+<th>What the caller should do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>200 on <code>POST</code></td>
+<td>This <code>upload_id</code> was used before</td>
+<td>Go on with the same photo</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Not signed in</td>
+<td>Sign in</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Unknown photo, somebody else&#39;s photo, or a size that does not exist</td>
+<td>Stop</td>
+</tr>
+<tr>
+<td>409 <code>not_uploaded</code></td>
+<td><code>complete</code>, but the object is missing</td>
+<td>Send the bytes, then <code>complete</code> again</td>
+</tr>
+<tr>
+<td>410</td>
+<td>The photo was deleted</td>
+<td>Show &quot;deleted&quot;. Do not ask again</td>
+</tr>
+<tr>
+<td>413, 415</td>
+<td>Over 25 MB, or a type that we do not take</td>
+<td>Choose another file</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many uploads</td>
+<td>Wait as long as <code>Retry-After</code> says</td>
+</tr>
+<tr>
+<td>503</td>
+<td>We cannot do it now</td>
+<td>Try again later. The same <code>upload_id</code> makes it safe</td>
+</tr>
+</tbody></table></div>
+<p>Four details matter.</p>
+<p><strong>The id is the only lock.</strong> It has 16 random characters from 64, as in <a href="../design-pastebin/">the paste service</a>, so nobody finds a photo by counting.</p>
+<p><strong>Size and format are in the address.</strong> The other way is one address, with the server choosing by the <code>Accept</code> header of the browser. Then each cache must keep the answers apart with <code>Vary: Accept</code>, and <a href="../cdn-multilayer/#vary">not every CDN does that</a>. An address for each variant works everywhere.</p>
+<p><strong>There are exactly eight addresses.</strong> Many services accept <code>?width=731&amp;quality=64</code>. Then any visitor can order endless variants, and each one is computed, stored and paid for by you.</p>
+<p><strong>A repeated <code>POST</code> gives the same photo.</strong> The database has a unique key on owner and <code>upload_id</code>. The phone writes the <code>upload_id</code> down before the first try, so a tunnel in the middle of an upload costs a repetition and not a second photo.</p>
+<h3 id="who-chooses-the-size">Who chooses the size?</h3>
+<p>The browser. It alone knows how wide the picture will be on this screen, and it chooses from a list:</p>
+<figure class="code"><figcaption><span>html</span></figcaption><pre><code>&lt;picture&gt;
+  &lt;source type=&quot;image/webp&quot; sizes=&quot;(min-width: 700px) 640px, 100vw&quot;
+          srcset=&quot;/p/q7Rk2mXw9LsT4vNb/small.webp 360w,
+                  /p/q7Rk2mXw9LsT4vNb/medium.webp 810w,
+                  /p/q7Rk2mXw9LsT4vNb/large.webp 1536w&quot;&gt;
+  &lt;img src=&quot;/p/q7Rk2mXw9LsT4vNb/medium.jpg&quot; alt=&quot;A new kitchen&quot;
+       width=&quot;3000&quot; height=&quot;4000&quot; loading=&quot;lazy&quot;&gt;
+&lt;/picture&gt;</code></pre></figure>
+<ol>
+<li><code>sizes</code> says how wide the picture will be: 640 pixels on a wide window, else the whole width.</li>
+<li><code>srcset</code> says how wide each file is. A phone that is 390 pixels wide with two dots for each of them needs 780, and takes <code>medium</code>.</li>
+<li>A browser that cannot read WebP skips the <code>source</code> and takes the JPEG.</li>
+<li><code>width</code> and <code>height</code> give the shape, so the browser <a href="https://web.dev/articles/cls">keeps the space free</a> and the text does not jump.</li>
+</ol>
+<p>There is a trap in the second line. Our sizes count the <strong>long</strong> side, and <code>360w</code> means the <strong>width</strong>. Mia&#39;s photo stands upright, so <code>small</code> is 360 wide and not 480. A page that writes <code>480w</code> for every photo makes browsers choose a blurred file for each upright one. The page computes the widths from <code>width</code> and <code>height</code>, and leaves out sizes that are larger than the photo.</p>
+<h2 id="hard-decision-1-which-sizes-are-made-when">Hard decision 1: which sizes are made when?</h2>
+<p>Eight variants for each photo, 2 million photos a day. There are three ways:</p>
+<ul>
+<li><strong>All at upload.</strong> Every picture is ready when somebody asks. But who asks?</li>
+<li><strong>All on demand.</strong> Only what somebody has asked for is made. The first visitor waits, every time.</li>
+<li><strong>A mix.</strong> What nearly everybody will ask for is made ahead, the rest on demand.</li>
+</ul>
+<p>The answer depends on how views are spread, and they are never spread evenly. Facebook&#39;s engineers saw a <a href="https://www.cs.cornell.edu/~qhuang/papers/sosp_fbanalysis.pdf">long-tailed distribution</a> in 2013: a few photos get a large part of the views, and many photos get a few each. With &quot;200 views on average&quot;, the typical photo gets five.</p>
+<p><code>when.py</code> follows 5,000 photos through their first year. Half of them get 5 views or fewer, and the average is 200. Most views come in the first days. It takes the sizes and times from above, and prices that are <a href="../design-image-hosting/#what-it-costs">explained below</a>. The distribution is an example: put in your own as soon as you have one.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+from statistics import NormalDist
+
+random.seed(6)
+# What sizes.py measured: (KB, ms of one core) for each variant.
+WEBP = {&quot;thumb&quot;: (6, 26), &quot;small&quot;: (39, 55),
+        &quot;medium&quot;: (155, 240), &quot;large&quot;: (399, 510)}
+JPG = {&quot;thumb&quot;: (7, 17), &quot;small&quot;: (49, 36),
+       &quot;medium&quot;: (206, 165), &quot;large&quot;: (591, 280)}
+OPEN = 90                                   # ms to open an original
+SHARE = {&quot;thumb&quot;: .40, &quot;small&quot;: .30, &quot;medium&quot;: .22, &quot;large&quot;: .08}
+AHEAD = {(&quot;thumb&quot;, &quot;webp&quot;), (&quot;small&quot;, &quot;webp&quot;)}
+VARIANTS = {(s, f): t[s] for f, t in ((&quot;webp&quot;, WEBP), (&quot;jpg&quot;, JPG))
+            for s in SHARE}
+WEIGHTS = [SHARE[s] * (.97 if f == &quot;webp&quot; else .03)
+           for s, f in VARIANTS]
+
+# Views of a photo in its first year: half have 5 or fewer, the
+# average is 200. Ages: 65% on day one, 3% after three months.
+PHOTOS = 5000
+draw = NormalDist(1.6, 2.716)
+views = [int(2.718 ** draw.inv_cdf((i + .5) / PHOTOS))
+         for i in range(PHOTOS)]
+scale = 200 * PHOTOS / sum(views)
+views = [int(v * scale) if v &gt; 50 else v for v in views]
+never = sum(v == 0 for v in views) / PHOTOS
+top = sum(sorted(views)[-PHOTOS // 100:]) / sum(views)
+print(f&quot;average {sum(views) / PHOTOS:.0f} views, {never:.0%} never &quot;
+      f&quot;opened,\n1% of the photos have {top:.0%} of the views&quot;)
+
+
+def follow(ahead, expires):
+    &quot;&quot;&quot;One year of all photos. Returns averages for one photo.&quot;&quot;&quot;
+    made = work = kb_days = waits = 0
+    for n, requests in enumerate(REQUESTS):
+        files = {v: (0, 365) for v in ahead}      # made, ends (days)
+        ms = OPEN * bool(ahead) + sum(VARIANTS[v][1] for v in ahead)
+        made += len(ahead)
+        kb_days += 365 * sum(VARIANTS[v][0] for v in ahead)
+        for day, v in requests:
+            if v in files and day &lt; files[v][1]:
+                continue
+            waits += 1
+            made += 1
+            ms += OPEN + VARIANTS[v][1]
+            files[v] = (day, min(365, day + expires))
+            kb_days += (files[v][1] - day) * VARIANTS[v][0]
+        work += ms
+    return (made / PHOTOS, work / PHOTOS, kb_days / PHOTOS / 365,
+            waits / sum(views) * 1000)
+
+
+REQUESTS = []
+for v in views:
+    ages = sorted((5 * ((1 - random.random()) ** (-1 / .6) - 1)) / 24
+                  for _ in range(v))
+    kinds = random.choices(list(VARIANTS), WEIGHTS, k=v)
+    REQUESTS.append([(a, k) for a, k in zip(ages, kinds) if a &lt; 365])
+
+STORE = .021 * 12 * 1000 / 2**30            # dollars, 1 KB for a year
+CORE = .0725 / 2 / 3600 / 1000              # dollars, 1 ms of a core
+MAKE = 5e-6 + .4e-6                         # one PUT and one GET
+print(&quot;\nfor each photo, in its   files  core  KB kept  waits in&quot;
+      &quot;  dollars for\nfirst year               made    ms  on average&quot;
+      &quot;  1,000    a million&quot;)
+for name, ahead, days in [
+        (&quot;all eight at upload&quot;, set(VARIANTS), 9999),
+        (&quot;all on demand&quot;, set(), 9999),
+        (&quot;two ahead, rest kept&quot;, AHEAD, 9999),
+        (&quot;  rest for 180 days&quot;, AHEAD, 180),
+        (&quot;  rest for 90 days&quot;, AHEAD, 90),
+        (&quot;  rest for 30 days&quot;, AHEAD, 30),
+        (&quot;  rest for 7 days&quot;, AHEAD, 7)]:
+    made, ms, kb, waits = follow(ahead, days)
+    price = 1e6 * (kb * STORE + ms * CORE + made * MAKE)
+    print(f&quot;{name:24}{made:6.2f}{ms:6.0f}{kb:8.0f}{waits:9.1f}&quot;
+          f&quot;{price:12,.0f}&quot;)
+
+print(&quot;\nof 1,000 requests to the edges, these ask the image servers&quot;)
+for minutes in (30, 24 * 60, 365 * 24 * 60):
+    asks = 0
+    for requests in REQUESTS:
+        fresh = {}                          # variant: fresh until
+        for day, v in requests:
+            if day &gt;= fresh.get(v, 0):
+                asks += 1
+                fresh[v] = day + minutes / 24 / 60
+    print(f&quot;  copies live {minutes:7,} minutes: &quot;
+          f&quot;{asks / sum(views) * 1000:4.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>average 199 views, 28% never opened,
+1% of the photos have 62% of the views
+
+for each photo, in its   files  core  KB kept  waits in  dollars for
+first year               made    ms  on average  1,000    a million
+all eight at upload       8.00  1419    1452      0.0         398
+all on demand             2.90   731     390     14.6         115
+two ahead, rest kept      3.68   744     409      8.4         123
+  rest for 180 days       3.82   794     235      9.1          84
+  rest for 90 days        4.00   866     151     10.1          66
+  rest for 30 days        4.48  1047      89     12.5          56
+  rest for 7 days         5.67  1494      60     18.4          60
+
+of 1,000 requests to the edges, these ask the image servers
+  copies live      30 minutes:  286
+  copies live   1,440 minutes:   79
+  copies live 525,600 minutes:   15</code></pre></figure>
+<p>Read the first table line by line.</p>
+<p><strong>All at upload</strong> makes 8 files for each photo, and 28% of the photos are never opened at all. It keeps 1.45 MB for each photo and costs $398 for a million photos in their first year. Two million arrive each day, so this is $290,000 for the photos of a year.</p>
+<p><strong>All on demand</strong> costs under a third. But 14.6 of 1,000 views wait, and they are the worst ones to pick: the first view of nearly every photo, by the friend to whom Mia has just sent the link.</p>
+<p><strong>The mix</strong> makes <code>thumb.webp</code> and <code>small.webp</code> after the upload, and the placeholder with them. That takes 170 ms of one core, for files of 45 KB together. The first friend sees a sharp small picture at once. <code>medium</code>, <code>large</code> and every JPEG wait for a request. Now 8.4 of 1,000 views wait, and those people look at the small one meanwhile.</p>
+<h3 id="who-pays-for-pictures-that-nobody-opens">Who pays for pictures that nobody opens?</h3>
+<p>With the mix, nobody makes them. But a second question hides behind the first: the medium picture was opened on day one and never again. How long do we keep it? The last lines let variants <strong>made on demand</strong> end after some days. They are then made again if somebody asks.</p>
+<p>There is a rule of thumb from renting and buying: <strong>keep a thing for as long as keeping it costs as much as making it again.</strong> Then you never pay more than about double of what somebody who knows the future would pay. For <code>medium.webp</code>:</p>
+<ul>
+<li>Making it again: one read and one write in object storage ($0.0000054), and 330 ms of a core ($0.0000033). Together $0.0000087.</li>
+<li>Keeping it for a month: $0.0000030.</li>
+</ul>
+<p>That gives 87 days for <code>medium.webp</code>, and 45 for <code>large.webp</code>. For <code>small.webp</code> it is nine months, one more reason to simply keep it.</p>
+<p>The table agrees. Between 30 and 180 days the cost is nearly flat: $56, $66 and $84, against $123 without an end. We take <strong>90 days</strong>. It costs $10 for a million photos more than 30 days, about $7,000 in a year, and a fifth fewer people wait. If your numbers say 30, take 30. What matters is that it is not &quot;for ever&quot;.</p>
+<p>The object store does this by itself, with a <strong>lifecycle rule</strong>: &quot;delete objects under this prefix 90 days after they were created&quot;. Two things about it surprise people:</p>
+<ul>
+<li><strong>A rule selects by the start of the key</strong>, or <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-filters.html">by tags</a>, which cost money for each object. It cannot say &quot;all that end in <code>large.jpg</code>&quot;. So the two kinds need different prefixes: <code>v/{id}/</code> for the variants that stay, <code>d/{id}/</code> for those made on demand. Decide this before the first photo. Renaming a billion objects later is copying a billion objects.</li>
+<li><strong>It counts from the making, not from the last use.</strong> A photo that is still popular on day 90 loses its medium picture too. One visitor waits, and it is there for another 90 days.</li>
+</ul>
+<h3 id="what-does-a-visitor-see-meanwhile">What does a visitor see meanwhile?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Moment</th>
+<th>What is on the screen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mia has chosen the photo, nothing is sent yet</td>
+<td>Mia sees it at once: the page shows the <strong>local file</strong></td>
+</tr>
+<tr>
+<td>Uploaded, <code>processing</code></td>
+<td>Visitors read &quot;This photo is being prepared&quot;. A request for a picture gives 404 with <code>no-store</code></td>
+</tr>
+<tr>
+<td><code>ready</code>, the picture is on its way</td>
+<td>The <strong>placeholder</strong> in a box of the right shape</td>
+</tr>
+<tr>
+<td>Medium is asked for the first time</td>
+<td>The placeholder, for about half a second longer</td>
+</tr>
+<tr>
+<td>Medium cannot be made now</td>
+<td><code>small</code>, stretched. The next request may get the real one</td>
+</tr>
+</tbody></table></div>
+<p>A placeholder is small enough to travel inside the page data. Ours is a picture of 4 × 3 pixels, 36 bytes, that the page stretches and blurs. <a href="https://github.com/woltapp/blurhash">BlurHash</a> and <a href="https://github.com/evanw/thumbhash">ThumbHash</a> get a better impression out of about the same number of bytes, so use one of them in a real product.</p>
+<h3 id="two-people-ask-for-the-same-picture">Two people ask for the same picture</h3>
+<p>Medium is not made yet, and 500 people open the link in the same second. Four layers each let one through:</p>
+<ol>
+<li><strong>The edge.</strong> Amazon&#39;s CloudFront sends the first request on and <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html">lets the others wait for its answer</a>. This is called <strong>request collapsing</strong>.</li>
+<li><strong>The shield.</strong> An extra cache layer in front of our servers does the same for all edges together.</li>
+<li><strong>The image server</strong> has a list of what it is waiting for, and adds itself to a request that is already open.</li>
+<li><strong>The maker.</strong> All requests for one photo go to the same maker, chosen by a <a href="../partitioning-sharding/">hash of the id</a>, so there it is noticed as well.</li>
+</ol>
+<p>If all four fail, two makers make the same picture and store it under the same key. That wastes 330 ms and harms nobody. So no lock is needed. <strong>When doing a thing twice is harmless, coordination only has to be good, not perfect.</strong></p>
+<h3 id="when-there-are-too-many-requests">When there are too many requests</h3>
+<p>Making is the only expensive thing in this system: 240 ms for a medium one, against less than a millisecond for a lookup. A program that opens old photos one by one can order work faster than we can do it. <a href="../async-overload/">A full service should refuse early</a>, so a maker has a fixed number of places, one for each core. Six are for requests and two for new uploads, so that neither can starve the other. When its places are taken it says no <strong>at once</strong>, and the image server sends <code>small.webp</code> in place of the size that was asked for.</p>
+<p>That answer is right for a moment only, so it goes out with <code>max-age=10</code>. It has a second trap. The answer must <strong>not</strong> carry <code>ETag: W/&quot;medium.webp&quot;</code>. Otherwise the browser asks ten seconds later &quot;is <code>medium.webp</code> still current?&quot;, gets 304, and keeps the small picture as if it were the medium one. It carries the tag of what it is, <code>W/&quot;small.webp&quot;</code>.</p>
+<p>A person whose browser needs JPEG gets 503 in this case. There is no small JPEG to fall back on, and 3 of 100 are few.</p>
+<h2 id="hard-decision-2-how-does-a-photo-disappear">Hard decision 2: how does a photo disappear?</h2>
+<p>Copies are the point of this system, and now they are the problem. After Mia&#39;s delete a copy can be in six places:</p>
+<ol>
+<li>Object storage: the original and up to eight variants.</li>
+<li>The shield and the edges of the CDN.</li>
+<li>Sam&#39;s browser.</li>
+<li>A maker that is making one more at this moment.</li>
+<li>The network, as an answer on its way.</li>
+<li>Everywhere else: Sam&#39;s screenshot, a search engine, another website, an open page.</li>
+</ol>
+<p>There are three tools, and none is enough by itself.</p>
+<p><strong>An end.</strong> Each answer says how long it may be kept. This works for every cache that follows the rules, also for those we do not know, and also when everything of ours is broken. It is slow.</p>
+<p><strong>Asking again</strong> (revalidation). After its end a cache does not fetch the picture again. It asks &quot;is it still current?&quot; and gets a 304 without bytes, or a 410. This makes short lifetimes cheap.</p>
+<p><strong>Taking back</strong> (purge). We call the CDN: &quot;forget this photo&quot;. It works in seconds, and only for the CDN. <a href="../cdn-multilayer/#purging-and-versioned-urls">It cannot reach a browser</a>.</p>
+<h3 id="add-up-the-hour">Add up the hour</h3>
+<p>The end gives the guarantee, so work it out first. Our answer says <code>max-age=1800</code>, half an hour. Do the half hours of the shield, the edge and the browser add up to an hour and a half? No. Each cache sends an <code>Age</code> header, the seconds since <strong>our server</strong> last confirmed the answer, and <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2.3">the next cache counts from there</a>. A copy that has been at the edge for 25 minutes has five left in Sam&#39;s browser. All of them share <strong>one</strong> half hour.</p>
+<p>But other things do add to it:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What can be late</th>
+<th>At most</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The image server reads a replica that lags behind. A replica more than 60 s behind is not used</td>
+<td>60 s</td>
+</tr>
+<tr>
+<td>The image server remembers a row that it has read</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td><code>max-age</code></td>
+<td>1,800 s</td>
+</tr>
+<tr>
+<td><code>stale-if-error</code>: our servers are away, and caches may go on with old copies</td>
+<td>1,200 s</td>
+</tr>
+<tr>
+<td><strong>Together</strong></td>
+<td><strong>3,090 s, or 51.5 minutes</strong></td>
+</tr>
+</tbody></table></div>
+<p>So without any purge, and with our servers failing at the worst moment, the hour holds. On a normal day a copy ends within 31.5 minutes.</p>
+<p><code>stale-if-error</code> buys 20 minutes of repair time in which visitors notice nothing, at least for photos that are at the edge already. Without it, one crash of the image servers makes pictures disappear all over the world. With a day of it, as in many examples, a deleted photo stays visible for a day in the wrong week.</p>
+<p><strong>What does the short life cost?</strong> The last table of <code>when.py</code> shows it. With 30 minutes, 286 of 1,000 requests at the edges travel on to our image servers. With copies that live for ever it would be 15. This is the price of the promise: 1,320 questions a second on average, 4,000 at the peak. Most are answered by a 304 without bytes. A photo never changes, so its ETag follows from the name, and the server needs no look into object storage. It needs only one row: is the photo deleted?</p>
+<h3 id="check-what-your-cdn-really-does">Check what your CDN really does</h3>
+<p>The table holds only if the CDN follows the headers. The defaults do not all help:</p>
+<ul>
+<li><strong>CloudFront serves old copies on errors even if you do not ask for it.</strong> Without <code>stale-if-error</code>, it <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html">returns the stale object</a> if it still has one. So write the directive, and set the Maximum TTL to 3,000 seconds, which limits both.</li>
+<li><strong>A Minimum TTL above 0 wins over <code>no-store</code>.</strong> The same page warns that CloudFront then uses the minimum even with <code>no-cache</code>, <code>no-store</code> or <code>private</code>. Ours is 0.</li>
+<li><strong>CloudFront keeps a 404 for 10 seconds</strong> through its <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/HTTPStatusCodes.html">error caching minimum TTL</a>, or longer if your answer says so. We set that minimum to 0, or &quot;being prepared&quot; would stick. And <strong>410 is not in its lists of codes that it keeps</strong>, so each request for a deleted photo would travel to our servers. With this CDN, let the image servers send 404 with <code>max-age=60</code> for a deleted picture. The API can go on saying 410.</li>
+<li><strong>Cloudflare can make the browser&#39;s copy live longer than you said.</strong> If the option Browser Cache TTL is higher than your <code>max-age</code>, <a href="https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/set-browser-ttl/">your header is overridden</a>. Choose &quot;Respect Existing Headers&quot;.</li>
+<li><strong>Cloudflare ignores <code>stale-if-error</code></strong> when <a href="https://developers.cloudflare.com/cache/concepts/cache-control/">Always Online</a> is switched on. A service whose job is to show old pages does not fit this promise.</li>
+<li><strong>Browsers do not support <code>stale-if-error</code></strong> at all, <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#browser_compatibility">says MDN</a>. So the 20 minutes are for the CDN only.</li>
+</ul>
+<p>One good behaviour is documented by both. A 410 is not an error in the sense of <code>stale-if-error</code>. If the origin answers 4xx, that answer goes out, and not the old copy.</p>
+<h3 id="the-simple-delete-and-its-races">The simple delete, and its races</h3>
+<p>The delete itself looks easy: destroy the files, purge the CDN. The trouble is what is <strong>already moving</strong>. <code>delete.py</code> tries it. It has one photo, a maker, an image server, an edge and the worker that destroys. From each state it takes every step that anybody could do next, including the death of the maker, until no new state appears. When all is over it asks three questions, and prints the shortest way to a bad end. This is <strong>model checking</strong>, as in <a href="../design-file-storage/#prove-it">the last design</a>.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from collections import deque, namedtuple
+
+# One photo with one variant on demand, one maker, one image server,
+# one edge and the worker. Each number is &quot;how far that part has got&quot;.
+State = namedtuple(&quot;State&quot;, &quot;deleted original variant edge &quot;
+                            &quot;maker server worker&quot;)
+START = State(False, True, False, False, 0, 0, 0)
+GONE = 9                                   # finished, refused or dead
+
+
+def quiet(s):
+    &quot;&quot;&quot;No maker holds a picture, and no answer is travelling.&quot;&quot;&quot;
+    return s.maker in (0, GONE) and s.server in (0, GONE)
+
+
+def steps(s, checks, rereads, second_pass):
+    &quot;&quot;&quot;Everything that anybody could do next.&quot;&quot;&quot;
+    # The maker: read the row, read the original, store, read again.
+    if s.maker == 0:
+        go = s.original and not (checks and s.deleted)
+        yield &quot;maker reads row and original&quot;, s._replace(
+            maker=1 if go else GONE)
+    if s.maker == 1:
+        yield &quot;maker stores the variant&quot;, s._replace(
+            variant=True, maker=2 if rereads else GONE)
+        yield &quot;maker dies&quot;, s._replace(maker=GONE)
+    if s.maker == 2:
+        yield &quot;maker reads the row again&quot;, s._replace(
+            variant=s.variant and not s.deleted, maker=GONE)
+        yield &quot;maker dies&quot;, s._replace(maker=GONE)
+
+    # The image server: look, then an answer travels to the edge.
+    if s.server == 0:
+        ok = s.variant and not (checks and s.deleted)
+        yield &quot;image server sends 200&quot; if ok else &quot;it refuses&quot;, \
+            s._replace(server=1 if ok else GONE)
+    if s.server == 1:
+        yield &quot;edge stores the answer&quot;, s._replace(
+            edge=True, server=GONE)
+
+    # The delete, and the worker's pass. Any step may be repeated.
+    if not s.deleted:
+        yield &quot;OWNER DELETES&quot;, s._replace(deleted=True, worker=1)
+    if s.worker == 1:
+        yield &quot;worker destroys the files&quot;, s._replace(
+            original=False, variant=False, worker=2)
+    if s.worker == 2:
+        yield &quot;worker purges the edge&quot;, s._replace(
+            edge=False, worker=3)
+    # 15 minutes later nothing from before is still on its way.
+    if s.worker == 3 and second_pass and quiet(s):
+        yield &quot;second pass: files&quot;, s._replace(
+            original=False, variant=False, worker=4)
+    if s.worker == 4:
+        yield &quot;second pass: purge&quot;, s._replace(edge=False, worker=5)
+
+
+def explore(bad, **design):
+    &quot;&quot;&quot;All orders. The shortest story that ends badly, or None.&quot;&quot;&quot;
+    last = 5 if design[&quot;second_pass&quot;] else 3
+    queue, came = deque([START]), {START: None}
+    while queue:
+        state = queue.popleft()
+        done = state.worker == last and quiet(state)
+        if done and bad(state, design):    # the worker went home
+            story = []
+            while came[state]:
+                state, step = came[state]
+                story.append(step)
+            return len(came), story[::-1]
+        for step, new in steps(state, **design):
+            if new not in came:
+                came[new] = (state, step)
+                queue.append(new)
+    return len(came), None
+
+
+QUESTIONS = [
+    (&quot;file left in the store&quot;, lambda s, d: s.variant),
+    (&quot;copy left at the edge&quot;, lambda s, d: s.edge),
+    (&quot;a visitor next year sees it&quot;,
+     lambda s, d: s.variant and not d[&quot;checks&quot;])]
+DESIGNS = [
+    (&quot;simple: destroy and purge&quot;, (False, False, False)),
+    (&quot;+ row is checked first&quot;, (True, False, False)),
+    (&quot;+ maker reads the row again&quot;, (True, True, False)),
+    (&quot;+ second pass&quot;, (True, True, True))]
+told = []
+for name, (checks, rereads, second_pass) in DESIGNS:
+    print(name)
+    for question, bad in QUESTIONS:
+        states, story = explore(bad, checks=checks, rereads=rereads,
+                                second_pass=second_pass)
+        if not story:
+            print(f&quot;  {question}: never, in {states} states&quot;)
+        elif story in told:
+            print(f&quot;  {question}: YES, story {told.index(story) + 1}&quot;)
+        else:
+            told.append(story)
+            print(f&quot;  {question}: YES, story {len(told)}:&quot;)
+            for step in story:
+                print(&quot;     &quot;, step)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>simple: destroy and purge
+  file left in the store: YES, story 1:
+      maker reads row and original
+      OWNER DELETES
+      worker destroys the files
+      maker stores the variant
+      worker purges the edge
+  copy left at the edge: YES, story 2:
+      maker reads row and original
+      maker stores the variant
+      image server sends 200
+      OWNER DELETES
+      worker destroys the files
+      worker purges the edge
+      edge stores the answer
+  a visitor next year sees it: YES, story 1
++ row is checked first
+  file left in the store: YES, story 1
+  copy left at the edge: YES, story 2
+  a visitor next year sees it: never, in 40 states
++ maker reads the row again
+  file left in the store: YES, story 3:
+      maker reads row and original
+      OWNER DELETES
+      worker destroys the files
+      maker stores the variant
+      maker dies
+      worker purges the edge
+  copy left at the edge: YES, story 4:
+      maker reads row and original
+      maker stores the variant
+      maker reads the row again
+      image server sends 200
+      OWNER DELETES
+      worker destroys the files
+      worker purges the edge
+      edge stores the answer
+  a visitor next year sees it: never, in 62 states
++ second pass
+  file left in the store: never, in 71 states
+  copy left at the edge: never, in 71 states
+  a visitor next year sees it: never, in 71 states</code></pre></figure>
+<p><strong>Story 1.</strong> The maker has read the original. The worker destroys everything, and then the maker stores its new picture. A file of a deleted photo is back. In the simple design the image server gives out whatever is in the store, so this photo can be seen for years, and nobody will ever look for it.</p>
+<p><strong>Checking the row</strong> repairs the third question. The image server asks the database first, and a deleted photo is refused, whatever lies in the store. <strong>This one check carries the promise to the visitor.</strong> It works when the worker is stopped, when object storage is slow, and when a purge is lost.</p>
+<p>The file is still there, though. A leak or a subpoena finds it. So the maker <strong>reads the row again after storing</strong>, and destroys its own file if the photo was deleted meanwhile. The order matters. Asking before the store leaves the same gap as before, only smaller.</p>
+<p><strong>Story 3</strong> is the maker that dies between storing and asking. <strong>Stories 2 and 4</strong> are an answer that left our server before the delete and reaches the edge after the purge. Against both helps a <strong>second pass</strong>: 15 minutes later the worker does the same again.</p>
+<p>The second pass works because of time and not because of logic. The program says so in its function <code>quiet</code>: it starts only when no maker holds a picture and no answer is travelling. In reality we must make that true. A maker is stopped after 60 seconds, a presigned address for an upload ends after 15 minutes, and requests end after 30 seconds.</p>
+<p>If you remove the second reading from the last design, the model still finds nothing. Why keep it? Because it does not depend on the clock. A machine that freezes for 20 minutes and then goes on is rare, and it exists. One protection rests on order and one on time, and it takes two unlikely things at once to defeat both.</p>
+<h3 id="out-of-our-hands">Out of our hands</h3>
+<p>Say it openly on the page with the delete button. We cannot take back:</p>
+<ul>
+<li>a picture that somebody has saved, or a screenshot,</li>
+<li>copies that other sites have made. Search engines have <a href="https://developers.google.com/search/docs/crawling-indexing/remove-information">their own ways to remove a result</a>,</li>
+<li>a page that is open right now. It keeps showing the picture until it is closed. And the <strong>Back</strong> button may show it again, since <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-6">browsers keep history apart from the cache</a>.</li>
+</ul>
+<p>&quot;The photo is no longer available from us within an hour&quot; is a promise that we can keep. &quot;Your photo is deleted from the internet&quot; is not.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>New parts are outlined in amber.</p>
+<h3 id="stage-1-one-server-with-a-disk">Stage 1: one server with a disk</h3>
+<ol>
+<li>The browser sends the photo to the server.</li>
+<li>The server makes four sizes, writes them to its disk, and answers.</li>
+<li>Visitors get the files from the same server.</li>
+</ol>
+<p>For a club with a few thousand photos this is right. Making all sizes at once is no waste when there are few, and deleting means deleting files.</p>
+<p><strong>What breaks next?</strong> 6 TB arrive each day, so a disk of 20 TB is full on the fourth day. And one lost disk loses photos that nobody can make again.</p>
+<h3 id="stage-2-bytes-go-around-us">Stage 2: bytes go around us</h3>
+<ol>
+<li>The API server checks the wish, writes a row, and signs an address.</li>
+<li>The browser sends 3 MB to object storage.</li>
+<li>On <code>complete</code> the server asks the store whether the object exists.</li>
+</ol>
+<p>This answers the first question of the brief: <strong>no, the bytes of an upload do not have to pass through your servers.</strong> At the peak they would be 1.7 Gbit/s in, and the same out again to the store. Worse is the time: on a phone, 3 MB take many seconds, and each upload would occupy a connection and memory for so long. A restart of our servers would break them all. Now an API server handles a few hundred bytes for each photo.</p>
+<p>The price is that we see the bytes only afterwards. So nothing is believed before a maker has opened the file.</p>
+<p><strong>What breaks next?</strong> Somebody must still make the pictures. If the API server does it during <code>complete</code>, 70 uploads a second need 12 cores, in bursts. A page that opens slowly because a stranger uploads a wedding is a bad neighbour.</p>
+<h3 id="stage-3-makers-and-a-line">Stage 3: makers and a line</h3>
+<ol>
+<li><code>complete</code> changes the state and adds a <strong>job</strong> in one transaction, and answers 202.</li>
+<li>A maker takes the job, reads the original, and stores <code>thumb</code>, <code>small</code> and the placeholder.</li>
+<li>It sets the photo to <code>ready</code>.</li>
+</ol>
+<p>The line is a table in the same database, <a href="../design-notifications/">as in the notification system</a>. 23 jobs a second are little for it, and &quot;the photo is <code>processing</code>, but its job was lost&quot; cannot happen, because one commit stores both. A burst makes the line longer, and nothing else slower.</p>
+<p><strong>What breaks next?</strong> Sam is 15,000 km away. Light in glass needs about 150 ms for the way there and back, and a new connection needs several of them. And 9 Gbit/s leave our building at the peak.</p>
+<h3 id="stage-4-copies-near-the-visitors">Stage 4: copies near the visitors</h3>
+<ol>
+<li>Sam&#39;s request ends at an edge nearby. If it has a fresh copy, it answers.</li>
+<li>Otherwise it asks the <strong>shield</strong>, one cache that all edges share, and only then us.</li>
+<li>An <strong>image server</strong> checks the row, and then answers 304, sends the file from object storage, or refuses.</li>
+</ol>
+<p>Could the CDN read object storage directly? It would be cheaper by six servers. But then nobody would check the row, and story 1 of <code>delete.py</code> would be public for ever. The image server exists <strong>for that check</strong>, and for the next stage.</p>
+<p><strong>What breaks next?</strong> The bill. The makers produce medium and large ones for 2 million photos a day, and a good part of them is never opened.</p>
+<h3 id="stage-5-make-the-large-ones-on-demand">Stage 5: make the large ones on demand</h3>
+<p>This is decision 1. The first year of a million photos costs $66 in place of $398, and the makers become a part that a visitor waits for. That is the price: they need free places, an end after 60 seconds, and the way out with <code>small.webp</code>.</p>
+<p><strong>What breaks next?</strong> Deleted photos, abandoned uploads, and files that nobody has asked for in months stay for ever.</p>
+<h3 id="stage-6-somebody-who-tidies-up">Stage 6: somebody who tidies up</h3>
+<p>The <strong>worker</strong> does what nobody waits for: it destroys the files of deleted photos twice, calls the CDN, and removes uploads that were announced and never finished. If it stops, a deleted photo is still refused by the image servers.</p>
+<p>Notice what is <strong>not</strong> here. There is no Redis, because an image server remembers a row for 30 seconds in its own memory, and the replicas can answer the rest. There is no message broker, because 23 jobs a second fit in a table. And there is no table of variants: the object store knows best which files it has.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>Press <strong>Step</strong> to follow a photo from its upload to its end, one hop at a time. The buttons above the map act for Mia and Sam, the buttons in the parts stop them, and &quot;What goes wrong&quot; chooses an accident.</p>
+<p><viz-tour-image-hosting></viz-tour-image-hosting></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one, and leave &quot;What goes wrong&quot; at <strong>Nothing</strong> unless the line says otherwise.</p>
+<ol>
+<li><strong>Mia uploads</strong>, <strong>Sam looks</strong>, <strong>Sam looks</strong>. Where does the picture come from the second time?</li>
+<li><strong>Mia uploads</strong>, <strong>Sam opens large</strong>, <strong>Sam, empty cache</strong>, <strong>Sam opens large</strong>. How often is the large file made?</li>
+<li><strong>Mia uploads</strong>, <strong>Stop</strong> on Makers, <strong>Sam opens large</strong>, <strong>Start</strong> on Makers, <strong>Sam opens large</strong>. What does Sam see each time?</li>
+<li><strong>Mia uploads</strong>, <strong>Sam looks</strong>, <strong>Mia deletes</strong>, <strong>Sam looks</strong>, <strong>30 min pass</strong>, <strong>Sam looks</strong>. Can Sam still see the deleted photo?</li>
+<li>Choose <strong>Slow maker crashes</strong>. <strong>Mia uploads</strong>, <strong>Sam looks</strong>, <strong>Mia deletes</strong>, <strong>10 min pass</strong>, <strong>10 min pass</strong>. Is a file of the deleted photo left?</li>
+<li>Choose <strong>Purge is lost</strong>. <strong>Mia uploads</strong>, <strong>Sam looks</strong>, <strong>Mia deletes</strong>, <strong>Sam, empty cache</strong>, <strong>30 min pass</strong>, <strong>Sam, empty cache</strong>. What does the lost purge cost?</li>
+<li><strong>Mia uploads</strong>, <strong>Sam looks</strong>, <strong>Stop</strong> on Image servers, <strong>30 min pass</strong>, <strong>Sam looks</strong>, <strong>10 min pass</strong>, <strong>Sam looks</strong>, <strong>10 min pass</strong>, <strong>Sam looks</strong>. How long does the edge go on without us?</li>
+</ol>
+<details><summary>What happens</summary><ol>
+<li>From Sam&#39;s own browser. The page still asks for the data of the photo, but no request for the picture leaves the phone.</li>
+<li>Once. The second time the edge has it, and the image servers hear nothing.</li>
+<li>First the small one, stretched, with <code>max-age=10</code>. After <strong>Start</strong> the next request makes the large one.</li>
+<li>At first, yes: from the browser, which no purge can reach. After 30 minutes the browser must ask, and the answer is 410.</li>
+<li>Yes, two of them, for a few minutes. The maker stored them after the worker had destroyed everything, and crashed before it read the row again. The second pass destroys them.</li>
+<li>Time only. The edge gives its copy until 30 minutes are over. Then it asks, and gets 410.</li>
+<li>At 30 and at 40 minutes it gives its old copy. At 50 minutes it may not, and Sam gets an error. This limit keeps the hour.</li>
+</ol>
+</details><h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Answers near the visitor, joins equal requests</td>
+<td>Copies, 30 minutes</td>
+<td>A service</td>
+</tr>
+<tr>
+<td>API servers</td>
+<td>Check, sign addresses, answer with page data</td>
+<td>Rows, 30 s</td>
+<td>15</td>
+</tr>
+<tr>
+<td>Image servers</td>
+<td>Check the row, then 304, the file, or a refusal</td>
+<td>Rows, 30 s</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Makers</td>
+<td>Open originals, make variants</td>
+<td>The files in work</td>
+<td>12, with 8 cores each</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>One row for each photo, and the jobs</td>
+<td><strong>The truth</strong> about what exists and what is deleted</td>
+<td>1 primary, 2 replicas</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Keeps the files</td>
+<td><strong>The originals.</strong> And variants, which can be made again</td>
+<td>A service</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Destroys, purges, tidies</td>
+<td>Nothing</td>
+<td>2</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why 15 API servers?</strong> Each view of a page asks for its data, up to 13,900 a second. An edge may keep it for 30 seconds, which helps only for busy photos, so we do not count on it. We assume, as in <a href="../design-url-shortener/#stage-2-several-app-servers">the first design</a>, that a server can do 1,500 a second and runs at two thirds, so that losing a zone is no accident.</p>
+<p><strong>Why 12 makers?</strong> <code>when.py</code> says 866 ms of a core for each photo in a year, with everything that is made later. For 23 photos a second that is 20 cores on average and 60 at the peak. Of these, 12 are for uploads and 48 for requests. We have 96: 24 places for uploads and 72 for requests. Without one zone, 16 and 48 are left.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<ul>
+<li><strong>Without A:</strong> uploads and deletes wait until a replica is promoted, usually a minute or so. New sizes cannot be made in that minute either, since a maker must read the row on the primary after storing. Visitors get <code>small</code>. Everything that exists is shown.</li>
+<li><strong>Without B:</strong> the primary has one replica left, which confirms its commits. The second worker does all jobs.</li>
+<li><strong>Without C:</strong> the same, with both workers.</li>
+</ul>
+<p>In each case 10 API servers carry up to 15,000 requests a second, which is enough for the peak, and 4 image servers get 1,000 each. The makers are then exactly as large as the peak needs. So in the busiest hour some requests find no free place, and people see the small picture for some seconds longer. We accept that. Object storage spreads its copies over zones <a href="../object-storage/#placement-across-failure-domains">by itself</a>.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="uploading">Uploading</h3>
+<ol>
+<li>The browser shows the local file at once, and computes its hash.</li>
+<li>The API server checks size, type and the limit of this person. It inserts the row, and signs the address. Signing is a computation on our side, and no request.</li>
+<li>The upload is nearly all of the time: at 10 Mbit/s, 2.4 seconds.</li>
+<li>The store compares length and hash and refuses other bytes.</li>
+<li><code>complete</code> asks the store with one <code>HEAD</code> request. Then one transaction stores the new state and the job.</li>
+</ol>
+<p>Then, without Mia waiting:</p>
+<p>The maker takes about 170 ms of computing. The page asks for the state after 1 second and then every 2 seconds, so Mia normally has the link with a picture 1 second after the upload has ended.</p>
+<p>Stop anybody anywhere:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>It stops after</th>
+<th>What is left</th>
+<th>What happens next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The row</td>
+<td><code>waiting</code>, no object</td>
+<td>The browser repeats the <code>POST</code> with its <code>upload_id</code> and gets a new address. Or the worker removes the row after a day</td>
+</tr>
+<tr>
+<td>The <code>PUT</code></td>
+<td>An object, still <code>waiting</code></td>
+<td>The browser says <code>complete</code>, also hours later</td>
+</tr>
+<tr>
+<td>The transaction, before the 202</td>
+<td>The job is there</td>
+<td><code>complete</code> again changes nothing, and gets 202</td>
+</tr>
+<tr>
+<td>The maker has the job</td>
+<td>A job until its 2 minutes are over</td>
+<td>Another maker takes it</td>
+</tr>
+<tr>
+<td>One of two files</td>
+<td>One file, and the job</td>
+<td>Another maker stores both again, under the same keys</td>
+</tr>
+</tbody></table></div>
+<p>And a file that <strong>kills</strong> its maker, each time? It would go round for ever, taking one maker after another with it. So the attempt is counted when the job is <strong>taken</strong> and not when it fails. The maker that takes a job for the sixth time does not open the file. It sets the photo to <code>failed</code> and removes the job, as it does for a file that is refused. The original stays until its owner deletes the photo.</p>
+<h3 id="opening-a-photo-for-the-first-time">Opening a photo for the first time</h3>
+<ol>
+<li>The edge does not have the picture, and neither has the shield.</li>
+<li>The image server reads the row: from its memory if it is younger than 30 seconds, else from a replica. Unknown gives 404, deleted gives 410, both with <code>max-age=60</code>.</li>
+<li>It knows from size and format where the file must be: <code>v/</code> for the two that are made ahead, <code>d/</code> for the others.</li>
+<li>The file is missing, so it asks the maker that belongs to this photo.</li>
+<li>The maker stores the file <strong>before</strong> it answers, and then reads the row again on the primary. If the photo was deleted meanwhile, it destroys the file and says 410.</li>
+</ol>
+<p>If the maker dies before the store, nothing has happened, and the image server gets no answer. If it dies after, the file is there, and the next visitor gets it. In both cases this visitor gets <code>small.webp</code> for ten seconds.</p>
+<p>For the second visitor in the same region nothing of this happens. After half an hour the edge asks <code>If-None-Match: W/&quot;medium.webp&quot;</code>, the image server reads the row, and answers 304.</p>
+<h3 id="deleting">Deleting</h3>
+<ol>
+<li><strong>The commit is the delete.</strong> From now on each image server refuses, as soon as it reads the row again: within 30 seconds, plus the delay of its replica, normally far below a second.</li>
+<li>The worker lists the two prefixes and destroys what it finds, then the original.</li>
+<li>It purges the CDN. At CloudFront this takes effect <a href="https://aws.amazon.com/blogs/networking-and-content-delivery/manage-caches-with-precision-using-amazon-cloudfront-invalidation-by-cache-tag/">in under 5 seconds</a> in 95 of 100 cases.</li>
+<li>One transaction removes this job and adds the second pass.</li>
+</ol>
+<p>The order in step 2 and 3 has a reason. If the purge came first, an edge could fetch the picture again before the files are gone, from an image server that still remembers the row. The other order leaves the smaller gap, and the second pass closes it.</p>
+<p>If the worker dies anywhere, its job comes back after 2 minutes, and everything is done again. Destroying what is gone is not an error.</p>
+<p><strong>The row stays</strong>, without its placeholder, which is a small picture of the photo after all. A row that says &quot;deleted&quot; is called a <strong>tombstone</strong>. Without it, a late maker would find no row and could not tell &quot;deleted&quot; from &quot;not known yet&quot;.</p>
+<h2 id="store-the-data">Store the data</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>How often</th>
+<th>How it is found</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>May this photo be shown?</td>
+<td>Up to 4,000 a second, less what the memory answers</td>
+<td>Primary key, on a replica</td>
+</tr>
+<tr>
+<td>Data for the page</td>
+<td>Up to 13,900 a second, less what the memory answers</td>
+<td>Primary key, on a replica</td>
+</tr>
+<tr>
+<td>Store a new photo, once for each <code>upload_id</code></td>
+<td>23 a second</td>
+<td>Unique key</td>
+</tr>
+<tr>
+<td>Which job is next?</td>
+<td>12 makers and 2 workers, several times a second</td>
+<td>Index on kind and time</td>
+</tr>
+<tr>
+<td>Which uploads were never finished?</td>
+<td>Once an hour</td>
+<td>A partial index, nearly empty</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-tables">The tables</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE photos (
+  photo_id    text PRIMARY KEY,          -- 16 random characters
+  owner_id    bigint NOT NULL,
+  upload_id   uuid NOT NULL,             -- made by the browser
+  state       text NOT NULL DEFAULT 'waiting' CHECK (state IN
+              ('waiting', 'processing', 'ready', 'failed',
+               'deleted')),
+  type        text NOT NULL,
+  bytes       integer NOT NULL CHECK (bytes BETWEEN 1 AND 26214400),
+  sha256      bytea NOT NULL CHECK (length(sha256) = 32),
+  width       integer,                   -- after turning upright
+  height      integer,
+  placeholder bytea CHECK (length(placeholder) &lt;= 64),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  deleted_at  timestamptz,
+  UNIQUE (owner_id, upload_id)
+);
+CREATE INDEX photos_waiting ON photos (created_at)
+  WHERE state = 'waiting';
+
+CREATE TABLE jobs (
+  photo_id  text NOT NULL REFERENCES photos,
+  kind      text NOT NULL CHECK (kind IN ('make', 'destroy')),
+  pass      smallint NOT NULL DEFAULT 1,
+  due_at    timestamptz NOT NULL DEFAULT now(),
+  attempts  smallint NOT NULL DEFAULT 0,
+  PRIMARY KEY (photo_id, kind, pass)
+);
+CREATE INDEX jobs_due ON jobs (kind, due_at);</code></pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>photo_id</th>
+<th>state</th>
+<th>width, height</th>
+<th>deleted_at</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>q7Rk2mXw9LsT4vNb</code></td>
+<td><code>ready</code></td>
+<td>3000, 4000</td>
+<td></td>
+</tr>
+<tr>
+<td><code>Zc81hQpL0aYtWm3e</code></td>
+<td><code>processing</code></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>m4Vb7TgKx2RsN9dU</code></td>
+<td><code>deleted</code></td>
+<td>4080, 3072</td>
+<td>2026-12-27 10:02</td>
+</tr>
+</tbody></table></div>
+<p>With a million rows, PostgreSQL 18 used 314 bytes for each photo, indexes included. So a year adds 229 GB. Finding a row by its key, on the same laptop on battery, went at 43,900 to 47,400 a second in three runs with 16 connections. We need up to 18,000. But a million rows fit in memory, and those of a year do not. Then a lookup may have to read from disk. Recent photos get most views, so most of what is needed is in memory all the same.</p>
+<p>After two years the disks of 500 GB are nearly full. A restore at 200 MB/s then takes 40 minutes. That is the moment to cut the table into <a href="../partitioning-sharding/">shards</a> by <code>photo_id</code>. It is easy here: every question names one photo, and none needs two.</p>
+<p><strong>Why no table of variants?</strong> It would grow by four rows for each photo, be written by makers and by the lifecycle rule (which cannot write into our database), and be wrong after each crash. The question &quot;does this file exist?&quot; has an exact answer in the object store, and one request finds it.</p>
+<h3 id="take-a-job-finish-a-job">Take a job, finish a job</h3>
+<p>These statements were tried on PostgreSQL 18. A maker with two free places takes two jobs:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH next AS (
+  SELECT photo_id, kind, pass FROM jobs
+  WHERE kind = 'make' AND due_at &lt;= now()
+  ORDER BY due_at LIMIT 2 FOR UPDATE SKIP LOCKED
+)
+UPDATE jobs SET due_at = now() + interval '2 minutes',
+                attempts = attempts + 1
+FROM next WHERE jobs.photo_id = next.photo_id
+  AND jobs.kind = next.kind AND jobs.pass = next.pass
+RETURNING jobs.photo_id, attempts;</code></pre></figure>
+<p><code>SKIP LOCKED</code> leaves out the rows that another maker is just taking. Moving <code>due_at</code> two minutes ahead is a <strong>lease</strong>: if the maker dies, the job is due again. With 50,000 jobs in line the plan read three pages of <code>jobs_due</code> to find the two, so a long line does not make taking slower.</p>
+<p>When the files are stored:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH ready AS (
+  UPDATE photos SET state = 'ready', width = $2, height = $3,
+                    placeholder = $4
+  WHERE photo_id = $1 AND state = 'processing' RETURNING photo_id
+), gone AS (
+  DELETE FROM jobs WHERE photo_id = $1 AND kind = 'make'
+)
+SELECT count(*) FROM ready;
+-- 0: another maker was first, or the photo was deleted.
+-- Read the state. If it is 'deleted', destroy v/{id}/ again.</code></pre></figure>
+<p>And the delete, in one statement and so in one transaction:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH gone AS (
+  UPDATE photos SET state = 'deleted', deleted_at = now(),
+                    placeholder = NULL
+  WHERE photo_id = $1 AND owner_id = $2 AND state &lt;&gt; 'deleted'
+  RETURNING photo_id
+)
+INSERT INTO jobs (photo_id, kind)
+SELECT photo_id, 'destroy' FROM gone;</code></pre></figure>
+<p>If a maker finishes and Mia deletes in the same moment, both want the same row. The database lets one go first. Either the maker is first, and then the delete finds <code>ready</code> and changes it. Or the delete is first, and the maker&#39;s <code>state = &#39;processing&#39;</code> no longer fits. There is no third way.</p>
+<h3 id="every-key-and-its-lifetime">Every key and its lifetime</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Key</th>
+<th>Lives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Object storage</td>
+<td><code>o/{id}</code>, the original</td>
+<td>Until the delete</td>
+</tr>
+<tr>
+<td></td>
+<td><code>v/{id}/thumb.webp</code>, <code>v/{id}/small.webp</code></td>
+<td>Until the delete</td>
+</tr>
+<tr>
+<td></td>
+<td><code>d/{id}/{size}.{format}</code>, the other six</td>
+<td>90 days, by a lifecycle rule</td>
+</tr>
+<tr>
+<td>Image server and API server</td>
+<td><code>photo_id</code>: state, width, height</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td>Edge and browser</td>
+<td><code>/v1/photos/{id}</code>, if <code>ready</code></td>
+<td>30 s</td>
+</tr>
+<tr>
+<td>Edge, shield, browser</td>
+<td><code>/p/{id}/{size}.{format}</code></td>
+<td>30 minutes together, and 20 more on errors</td>
+</tr>
+<tr>
+<td></td>
+<td>The same, with 404 or 410</td>
+<td>60 s, and not at all while <code>processing</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="the-jobs-in-the-background">The jobs in the background</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Who, how often</th>
+<th>If it dies halfway</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Make thumb, small, placeholder</td>
+<td>Makers, always</td>
+<td>The lease ends, another maker does it again</td>
+</tr>
+<tr>
+<td>Destroy and purge, two passes</td>
+<td>Worker, always</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>Remove uploads that never came</td>
+<td>Worker, each hour</td>
+<td>The rows are still there. Runs again</td>
+</tr>
+<tr>
+<td>Destroy <code>d/</code> after 90 days</td>
+<td>The object store, each day</td>
+<td>Not ours</td>
+</tr>
+<tr>
+<td>Compare all objects with all rows</td>
+<td>Worker, each week</td>
+<td>Runs again</td>
+</tr>
+</tbody></table></div>
+<p>When pass 1 is done, one statement orders pass 2:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH done AS (
+  DELETE FROM jobs
+  WHERE photo_id = $1 AND kind = 'destroy' AND pass = 1
+  RETURNING photo_id
+)
+INSERT INTO jobs (photo_id, kind, pass, due_at)
+SELECT photo_id, 'destroy', 2, now() + interval '15 minutes'
+FROM done;</code></pre></figure>
+<p>Uploads that were announced and never finished:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT photo_id FROM photos
+WHERE state = 'waiting' AND created_at &lt; now() - interval '1 day'
+ORDER BY created_at LIMIT 500 FOR UPDATE SKIP LOCKED;
+-- delete the objects o/{id} of these rows, then:
+DELETE FROM photos WHERE photo_id = ANY ($1);
+COMMIT;</code></pre></figure>
+<p>The locks matter. If the browser says <code>complete</code> for one of them right now, it waits, and then finds no row: 404, and it starts again. Without the lock the photo could become <code>processing</code> with its original just destroyed. And a repeated <code>POST</code> for a waiting photo sets <code>created_at = now()</code>, so that no address is ever handed out for a row that is about to go.</p>
+<p>Once a week the store gives a list of all its objects (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-inventory.html">an inventory</a>). It is loaded into a table and compared, in both directions:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT DISTINCT stored.photo_id          -- files that must not exist
+FROM stored LEFT JOIN photos USING (photo_id)
+WHERE photos.photo_id IS NULL OR state = 'deleted';
+
+SELECT photo_id FROM photos              -- photos without an original
+WHERE state = 'ready' AND created_at &lt; $1 AND NOT EXISTS (
+  SELECT 1 FROM stored WHERE key = 'o/' || photo_id);</code></pre></figure>
+<p><code>$1</code> is the time of the list, so that photos uploaded since then do not count as missing. The first question catches whatever both passes have missed. The second must always give nothing. One row is a lost photo, and wakes somebody.</p>
+<h2 id="build-it">Build it</h2>
+<p>The part that is most often wrong is the maker, because it works with every photo of the developer and fails with those of strangers. <code>maker.py</code> is one that can be used. It needs Pillow. Read <code>open_original</code> first.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import io
+import warnings
+from PIL import Image, ImageCms, ImageDraw, ImageOps
+
+MOST_PIXELS = 50_000_000
+SIDES = {&quot;thumb&quot;: 160, &quot;small&quot;: 480, &quot;medium&quot;: 1080, &quot;large&quot;: 2048}
+TYPES = [&quot;JPEG&quot;, &quot;PNG&quot;, &quot;WEBP&quot;]           # nothing else is even tried
+SRGB = ImageCms.createProfile(&quot;sRGB&quot;)
+warnings.simplefilter(&quot;ignore&quot;, Image.DecompressionBombWarning)
+
+
+class Refused(Exception):
+    pass
+
+
+def open_original(data, side):
+    &quot;&quot;&quot;Checked, upright, in sRGB, without anything but pixels.&quot;&quot;&quot;
+    try:
+        image = Image.open(io.BytesIO(data), formats=TYPES)
+        # Only the header has been read so far.
+        if image.width * image.height &gt; MOST_PIXELS:
+            raise Refused(f&quot;{image.width} x {image.height} pixels&quot;)
+        width, height = image.size
+        if image.getexif().get(0x0112, 1) &gt;= 5:     # lies on its side
+            width, height = height, width
+        image.draft(&quot;RGB&quot;, (2 * side, 2 * side))    # JPEG: read less
+        image = ImageOps.exif_transpose(image)      # decodes
+        profile = image.info.get(&quot;icc_profile&quot;)
+        if profile and image.mode == &quot;RGB&quot;:
+            image = ImageCms.profileToProfile(
+                image, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                SRGB)
+        layer = image.convert(&quot;RGBA&quot;)
+    except Refused:
+        raise
+    except Exception as error:            # any broken file ends here
+        raise Refused(type(error).__name__)
+    clean = Image.new(&quot;RGB&quot;, layer.size, &quot;white&quot;)   # new: no metadata
+    clean.paste(layer, mask=layer.getchannel(&quot;A&quot;))
+    return clean, width, height
+
+
+def variant(clean, size, form):
+    image = clean.copy()                  # thumbnail() never enlarges
+    image.thumbnail((SIDES[size],) * 2, Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    if form == &quot;webp&quot;:
+        image.save(out, &quot;WEBP&quot;, quality=82, method=2)
+    else:
+        image.save(out, &quot;JPEG&quot;, quality=85, progressive=True)
+    return out.getvalue()
+
+
+def after_upload(data):
+    clean, width, height = open_original(data, SIDES[&quot;small&quot;])
+    files = {f&quot;{size}.webp&quot;: variant(clean, size, &quot;webp&quot;)
+             for size in (&quot;thumb&quot;, &quot;small&quot;)}
+    shape = (4, 3) if width &gt;= height else (3, 4)
+    placeholder = clean.resize(shape, Image.Resampling.BOX).tobytes()
+    return width, height, placeholder, files
+
+
+# --- Four uploads -------------------------------------------------
+def photo_with_place():
+    image = Image.new(&quot;RGB&quot;, (4000, 3000), &quot;skyblue&quot;)
+    ImageDraw.Draw(image).rectangle((0, 1800, 4000, 3000), &quot;green&quot;)
+    exif = Image.Exif()
+    exif[0x0112] = 6                      # &quot;turn me to the right&quot;
+    exif[0x8825] = {1: &quot;N&quot;, 2: (52.0, 5.0, 24.0),
+                    3: &quot;E&quot;, 4: (4.0, 18.0, 0.0)}      # the place
+    out = io.BytesIO()
+    image.save(out, &quot;JPEG&quot;, exif=exif)
+    return out.getvalue()
+
+
+def bomb():
+    out = io.BytesIO()
+    Image.new(&quot;1&quot;, (13_000, 13_000)).save(out, &quot;PNG&quot;)
+    return out.getvalue()
+
+
+good = photo_with_place()
+place = Image.open(io.BytesIO(good)).getexif().get_ifd(0x8825)
+print(&quot;place in the original:&quot;, place[2], place[1],
+      place[4], place[3])
+uploads = {&quot;holiday.jpg&quot;: good, &quot;bomb.png&quot;: bomb(),
+           &quot;half.jpg&quot;: good[:len(good) // 2],
+           &quot;page.jpg&quot;: b&quot;&lt;script&gt;alert(1)&lt;/script&gt;&quot;}
+for name, data in uploads.items():
+    print(f&quot;\n{name}: {len(data):,} bytes&quot;)
+    try:
+        width, height, placeholder, files = after_upload(data)
+    except Refused as reason:
+        print(&quot;  failed:&quot;, reason)
+        continue
+    print(f&quot;  ready: {width} x {height}, &quot;
+          f&quot;placeholder {len(placeholder)} bytes&quot;)
+    for file, made in files.items():
+        image = Image.open(io.BytesIO(made))
+        print(f&quot;  {file}: {image.size}, {len(made):,} bytes, &quot;
+              f&quot;metadata: {dict(image.getexif()) or 'none'}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>place in the original: (52.0, 5.0, 24.0) N (4.0, 18.0, 0.0) E
+
+holiday.jpg: 192,122 bytes
+  ready: 3000 x 4000, placeholder 36 bytes
+  thumb.webp: (120, 160), 208 bytes, metadata: none
+  small.webp: (360, 480), 628 bytes, metadata: none
+
+bomb.png: 20,588 bytes
+  failed: 13000 x 13000 pixels
+
+half.jpg: 96,061 bytes
+  failed: OSError
+
+page.jpg: 25 bytes
+  failed: UnidentifiedImageError</code></pre></figure>
+<p>Go through the five decisions in <code>open_original</code>.</p>
+<ol>
+<li><strong>Only three types are tried.</strong> The library can read dozens of formats, and each is code that a stranger could attack. The type is taken from the bytes. The name <code>page.jpg</code> and the header of the upload prove nothing.</li>
+<li><strong>Count the pixels before decoding.</strong> <code>Image.open</code> reads only the header. The bomb is 20 KB and claims 169 million pixels. Opened without this check, that file made the program grow from 24 MB to <strong>868 MB</strong>. Ten of them at the same time stop a server. The library has its own limit, but at <a href="https://pillow.readthedocs.io/en/stable/reference/Image.html">about 89 million pixels it only warns</a>, and it raises an error at twice that. 50 megapixels are enough for nearly every phone. At 4 bytes for each pixel, a maker needs up to 200 MB for each of its 8 places, and some for the copies.</li>
+<li><strong><code>draft</code> saves work.</strong> A JPEG is stored in blocks of 8 × 8 pixels, and a decoder can make 4 × 4 or 2 × 2 out of each directly. For our small sizes, decoding at half the width took 110 ms in place of 185 on average, in one test with the ten photos.</li>
+<li><strong>Turn it upright, and then drop everything but the pixels.</strong> A phone stores the picture as the sensor saw it, and a note &quot;turn me to the right&quot;. Whoever drops the notes first gets pictures that lie on their side.</li>
+<li><strong>Convert the colours to sRGB.</strong> Many phones store wider colours, and a profile that explains them. Without the profile the numbers mean something else, and faces look pale. So convert first, and then drop the profile.</li>
+</ol>
+<p>The new image on a white ground has no metadata, because it was never given any. This is safer than a list of fields to remove, which would miss the next one. A photo often contains a small preview of itself too, sometimes from before it was cropped. That is gone as well.</p>
+<p>All broken files end in one place, as <code>Refused</code>. A photo of a stranger must never raise an error that nobody has planned.</p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of Amazon in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>: storage as published on 14 December 2026, CloudFront on 18 December, read on 27 December. It counts all views as coming from the United States and Europe. The other continents cost more. It assumes that 400 of 1,000 requests travel from an edge to the shield.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS, G = 730, 2**30              # a month; Amazon's &quot;GB&quot;
+END = float(&quot;inf&quot;)
+
+
+def tiers(amount, steps):
+    &quot;&quot;&quot;Each part of the amount at the price of its own step.&quot;&quot;&quot;
+    total, start = 0, 0
+    for end, price in steps:
+        total += max(0, min(amount, end) - start) * price
+        start = end
+    return total
+
+
+STANDARD = [(51_200, .023), (512_000, .022), (END, .021)]
+EDGE = [(10_240, .085), (51_200, .08), (153_600, .06),
+        (512_000, .04), (1_048_576, .03), (5_242_880, .025),
+        (END, .02)]
+UPLOADS, VIEWS = 60e6, 12e9        # a month
+COLD = 20e-6 + .33 * (3e6 / G * .03 + 10e-6)     # move, read again
+UP = UPLOADS * 3e6 / G             # GB of new originals a month
+
+traffic = {
+    &quot;CDN, bytes: 960 TB&quot;: tiers(VIEWS * 80e3 / G, EDGE),
+    &quot;CDN, requests&quot;: VIEWS * 1e-6 + VIEWS * .4 * .75e-6,
+    &quot;requests to object storage&quot;:
+        UPLOADS * 5 * 5e-6 + VIEWS * .286 * .4e-6,
+}
+machines = {
+    &quot;12 makers, 8 cores each&quot;: 12 * .29 * HOURS,
+    &quot;15 API, 6 image servers, 2 workers&quot;: 23 * .0725 * HOURS,
+    &quot;3 databases, 500 GB&quot;: 3 * (.478 * HOURS + 500 * .115),
+}
+steady = sum(traffic.values()) + sum(machines.values())
+
+
+def storage(month, move):
+    &quot;&quot;&quot;Dollars in that month for (originals, all variants).&quot;&quot;&quot;
+    small = UPLOADS * 45e3 * month / G
+    demand = UPLOADS * 106e3 * 365 / 30 / G      # full after 90 days
+    fresh = min(month, 3 if move else END) * UP
+    old = month * UP - fresh
+    return (tiers(fresh, STANDARD) + old * .004
+            + (UPLOADS * COLD if old else 0),
+            (small + demand) * .021)
+
+
+for name, dollars in (traffic | machines).items():
+    print(f&quot;{name:38}{dollars:9,.0f}&quot;)
+print(f&quot;{'without storage, each month':38}{steady:9,.0f}&quot;)
+print(&quot;\n        all originals ready      old ones in a cold class&quot;)
+print(&quot;month   originals     total      originals     total&quot;)
+for month in (1, 6, 12, 24, 36, 60):
+    row = f&quot;{month:5}&quot;
+    for move in (False, True):
+        first, rest = storage(month, move)
+        row += f&quot;{first:12,.0f}{steady + first + rest:10,.0f}   &quot;
+    print(row)
+first = next(m for m in range(1, 99) if storage(m, False)[0]
+             &gt; traffic[&quot;CDN, bytes: 960 TB&quot;])
+print()
+print(f&quot;originals cost more than the CDN's bytes from month {first}&quot;)
+total = steady + sum(storage(12, True))
+print(f&quot;after a year, a million views: {total / 12000:.2f} dollars; &quot;
+      f&quot;a photo: {total / UPLOADS * 100:.2f} cents&quot;)
+print(f&quot;purging each deleted photo twice, 3% of the uploads: &quot;
+      f&quot;{UPLOADS * .03 * 2 * .005:,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>CDN, bytes: 960 TB                       36,089
+CDN, requests                            15,600
+requests to object storage                2,873
+12 makers, 8 cores each                   2,540
+15 API, 6 image servers, 2 workers        1,217
+3 databases, 500 GB                       1,219
+without storage, each month              59,539
+
+        all originals ready      old ones in a cold class
+month   originals     total      originals     total
+    1       3,739    64,845          3,739    64,845   
+    6      21,686    83,055         16,185    77,554   
+   12      42,808   104,494         20,208    81,894   
+   24      85,053   147,373         28,255    90,574   
+   36     127,298   190,251         36,301    99,255   
+   60     211,787   276,008         52,394   116,615   
+
+originals cost more than the CDN's bytes from month 11
+after a year, a million views: 6.82 dollars; a photo: 0.14 cents
+purging each deleted photo twice, 3% of the uploads: 18,000</code></pre></figure>
+<p>Not included: people, support, logs, backups, tax, and the discounts that everybody of this size negotiates.</p>
+<p><strong>The largest line changes.</strong> In the first month, the bytes of the CDN are more than half of the bill, and storage is 6%. But traffic is the same each month, and storage is not. Each month brings 180 TB of new originals, and each of them must be paid again in <strong>every</strong> month that follows. So the line grows by about $3,500 a month, for ever. In month 11 it passes the CDN&#39;s bytes. After five years it is three quarters of the bill.</p>
+<p>An engineer who looks at the bill in March works on traffic. The same engineer should have looked at the slope.</p>
+<p><strong>What does that change in the design?</strong> Originals are written once, read when a variant is made, and then hardly ever. After 90 days they move to a colder class. We take S3 Glacier Instant Retrieval: <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/glacier-storage-classes.html">the same milliseconds for a read</a>, $0.004 for a GB and month in place of $0.021, and a price for each GB that is read. The sum in the program contains the move ($0.02 for 1,000 objects) and the reads for variants that are made after 90 days, 0.33 for each photo in <code>when.py</code>. After five years it saves about $159,000 <strong>each month</strong>.</p>
+<p>Three rules of such classes bite the careless:</p>
+<ul>
+<li>There is a smallest size. An object under 128 KB <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">is charged as 128 KB</a> in these classes. A thumb of 6 KB would cost 21 times its size. So move originals, never small variants.</li>
+<li>There is a shortest stay, 90 days here. Who deletes earlier pays for the rest.</li>
+<li>Reading costs. If somebody decides to make all old photos again in a new format, that is $0.03 for each GB: $60,000 for the 2.2 PB of one year.</li>
+</ul>
+<p><strong>The CDN&#39;s requests are the third line</strong>, $15,600, as much as three times all our servers. A page that shows 50 thumbs makes 50 requests. If they were free, thumbs could be smaller and more. They are not.</p>
+<p><strong>A purge has a price too.</strong> This list asks $0.005 for each path or tag after the first 1,000 in a month. If 3% of the photos are deleted, two passes for 60,000 photos a day cost <strong>$18,000 a month</strong>, more than all machines together, for something that <code>max-age</code> does within half an hour for nothing. There is a limit as well: <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html">one wildcard purge a second</a>, or 150 single paths or <strong>cache tags</strong>. We would need 1.4 a second on average. So on this CDN:</p>
+<ul>
+<li>each picture carries a tag with the id of its photo, and the worker purges the tag and not <code>/p/{id}/*</code>,</li>
+<li>it does so only if the person ticks &quot;This is urgent&quot;, or if our own team removes the photo. For the others, the end does the work.</li>
+</ul>
+<p>Cloudflare documents <a href="https://developers.cloudflare.com/cache/how-to/purge-cache/">limits for purges and not a price for each</a>: on its largest plan 50 requests a second, with up to 100 tags or prefixes in one. There you purge every time, as our map does. <strong>The design is the same, and the price list decides about one line of it.</strong> This is safe only because the promise never rested on the purge.</p>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to some 10,000 uploads a day</td>
+<td>Two servers that do everything, one managed database with a standby, object storage with presigned uploads, a CDN. All sizes made after the upload</td>
+<td>Variants on demand, a separate image server</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, towards some 100,000</td>
+<td>Makers of their own, the mix, the end after 90 days</td>
+<td>A shield, if one region has most of the visitors</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, our brief</td>
+<td>All of it, and the cold class</td>
+<td>Shards, for about two years</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day, because it is hard to change later: originals private and never served, sizes from a fixed list, the size in the address, two prefixes, <code>max-age</code> with a reason, and a row that is asked before each answer.</p>
+<p>If you do not want to run makers at all, several CDNs sell <a href="https://developers.cloudflare.com/images/">resizing at the edge</a>. You pay for each variant and leave the bombs to them. The questions about sizes, originals and deleting stay with you.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>At 5 times the uploads</strong>, 60 makers, and the database is cut into shards. Nothing new is needed, since each photo is independent of all others.</p>
+<p><strong>The first real limit is a flood of old photos.</strong> A search engine that reads a million old pages asks for a million pictures that are made on demand. A crawler with 1,000 requests a second needs 350 cores, and we have 72 places. The makers refuse, the crawler gets small pictures, and so do people. So a crawler has its own limit at the CDN, and gets only sizes that exist.</p>
+<p><strong>The second is a change for all.</strong> Suppose a release changes how addresses look. All edges are empty at once, and not 286 but close to 1,000 of 1,000 requests come to us, each with bytes. Wolt met this when it added new formats: its cache had answered over 98% of the requests, and then <a href="https://careers.wolt.com/en/blog/tech/enhancing-user-experience-with-advanced-image-formats">the cold cache and the heavier work overloaded the service</a>. Change addresses for 1% of the photos first, then for 10%.</p>
+<p><strong>The third is the size of the table</strong>, <a href="../design-image-hosting/#the-tables">as shown above</a>.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One API server</td>
+<td>Nothing, or one repeated request</td>
+<td>The balancer removes it. <code>upload_id</code> makes the repetition safe</td>
+</tr>
+<tr>
+<td>All API servers</td>
+<td>No uploads, no deletes, no new page data. Pictures go on</td>
+<td>Pictures use other servers</td>
+</tr>
+<tr>
+<td>The primary</td>
+<td>For about a minute no uploads, no deletes, and <code>small</code> for sizes that do not exist yet</td>
+<td>A replica takes over. If that lasts over 60 s, all replicas count as too old, and the edges go on alone</td>
+</tr>
+<tr>
+<td>All of PostgreSQL</td>
+<td>Pictures only from the edges, for 20 to 50 minutes. Then none</td>
+<td>We rather show nothing than a deleted photo</td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>No pictures</td>
+<td>Sending 9 Gbit/s ourselves is not possible. A second CDN, prepared, is the only help</td>
+</tr>
+<tr>
+<td>Image servers</td>
+<td>The same as without PostgreSQL</td>
+<td><code>stale-if-error</code>. Start them within 20 minutes, or people notice</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>No uploads. The edges show what they have, and 304 still works</td>
+<td>An ETag needs only the name</td>
+</tr>
+<tr>
+<td>Makers</td>
+<td>New photos stay &quot;being prepared&quot;. Medium and large are shown small</td>
+<td>The jobs wait. Nothing is lost</td>
+</tr>
+<tr>
+<td>One maker</td>
+<td>Its requests get <code>small</code> for some seconds</td>
+<td>Its jobs are due again after 2 minutes, its photos go to others</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>Nothing</td>
+<td>Refused at once, destroyed later. An alarm on the age of its oldest job</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>See <a href="../design-image-hosting/#where-the-parts-stand">where the parts stand</a></td>
+<td></td>
+</tr>
+<tr>
+<td>A bad release of the maker</td>
+<td>New pictures are wrong, sideways or grey</td>
+<td>Originals are untouched. Make them again</td>
+</tr>
+</tbody></table></div>
+<p>Two rows deserve a second look.</p>
+<p><strong>All of PostgreSQL away.</strong> Many would let the image servers answer without the check: &quot;better a picture than none&quot;. It is a real choice, and it is made by the brief. If deleting means that a person is protected, an outage must not undo it. If your photos are pictures of products, choose the other way.</p>
+<p><strong>After a long failure</strong> the edges are empty, and all visitors come back at once. This is the flood described above. Let the image servers accept a fixed number of requests at a time and refuse the rest with 503. Each accepted one fills the edge, and after some minutes the edges carry the load again.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p>The general part is in <a href="../design-url-shortener/#run-it-every-day">the first design</a>. This is special here:</p>
+<p><strong>Release a maker</strong> on one machine first, and compare: for 1,000 recent photos make the pictures with the old and the new version. Look at the sizes in bytes, at width and height, and at twenty pictures with your eyes. A bug in the orientation does not raise any error.</p>
+<p><strong>When a mistake is in the pictures</strong>, for example too low a quality for three days: add jobs of kind <code>make</code> for the photos of these days, a few thousand at a time, and set <code>v/</code> right. The <code>d/</code> files of these photos are deleted, and come back by themselves. The addresses stay, so visitors see the better picture after half an hour. This is one reason to keep originals.</p>
+<p><strong>A photo that exists only once.</strong> The worker has the right to destroy originals, and one wrong <code>WHERE</code> destroys the wrong ones. So the originals live in a bucket of their own with <strong>versioning</strong>: a delete <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DeletingObjectVersions.html">only hides the object behind a marker</a>, and a rule removes the bytes 7 days later. With 3% deletes this keeps 1.3 TB more, some $26 a month. Nobody but two named people can read such a hidden version. Say it in the privacy notice: gone from view within an hour, <strong>destroyed within 8 days</strong>. For photos that the law tells you to destroy at once, the worker deletes the version itself.</p>
+<p>Know what your store does without being asked. Google&#39;s Cloud Storage <a href="https://docs.cloud.google.com/storage/docs/soft-delete">keeps deleted objects for seven days by default</a> in new buckets. If nobody knows that, the privacy notice is wrong.</p>
+<p><strong>Restore the database to an earlier time.</strong> You go back from 10:05 to 9:55. Mia deleted the photo at 10:00, and now its row says <code>ready</code> again. A restored database has forgotten the deletes, <a href="../design-pastebin/">as with the pastes</a>. The steps:</p>
+<ol>
+<li>Stop the worker and the makers. Let the image servers answer 503. The edges go on for up to 50 minutes, so there is time, and not more.</li>
+<li>Restore to a new machine, and look at it.</li>
+<li>Take a fresh list of the originals. Run the second question of the weekly comparison: <code>ready</code>, but without an original. These were deleted after 9:55. Set them to <code>deleted</code>. If the worker was behind at that time, some deletes are not among them, so also repeat those in the log of the API servers.</li>
+<li>If the number is far larger than the deletes of ten minutes, stop and think. Something else is wrong.</li>
+<li>Photos uploaded after 9:55 have objects and no rows. Their owners upload again. Do not let the worker clean them up for a week.</li>
+<li>Open for 1% of the photos, then for all.</li>
+</ol>
+<p><strong>Rights.</strong> An API server may sign uploads under <code>o/</code>, and nothing else. An image server may read <code>v/</code> and <code>d/</code>. A maker may read <code>o/</code>, and write and delete under <code>v/</code> and <code>d/</code>. Only the worker may delete under <code>o/</code>. In the database the makers may change <code>photos</code> and <code>jobs</code>, and the image servers read three columns.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Picture requests without a 5xx, seen from outside</td>
+<td>Over 99.95%</td>
+<td>Below 99.5% for 5 minutes</td>
+</tr>
+<tr>
+<td>From <code>complete</code> to <code>ready</code>, 99th percentile</td>
+<td>Under 5 s</td>
+<td>Over 60 s for 10 minutes</td>
+</tr>
+<tr>
+<td><strong>Test photo</strong>: uploaded, opened from five regions, deleted, asked again after an hour</td>
+<td>Refused everywhere</td>
+<td><strong>At the first one that answers</strong></td>
+</tr>
+<tr>
+<td>Oldest job of kind <code>destroy</code> that is due</td>
+<td>Under a minute</td>
+<td>Over an hour</td>
+</tr>
+<tr>
+<td>Delay of each replica</td>
+<td>Under a second</td>
+<td>Over 60 s, since its image servers stop</td>
+</tr>
+<tr>
+<td>Photos without an original</td>
+<td><strong>0</strong></td>
+<td>At the first one</td>
+</tr>
+</tbody></table></div>
+<p><strong>The test photo</strong> is the only measure of the real promise. All others look at our parts. It runs every ten minutes, and it asks <strong>the edges</strong>, with an empty cache, in every region. It would find a CDN setting that somebody has changed with good intentions.</p>
+<p><strong>What does 99.95% allow?</strong> 22 minutes in a month without pictures, or 6 million failed requests of 12 billion. <code>stale-if-error</code> hides 20 minutes of them for photos at the edge.</p>
+<p>Look at these in working hours:</p>
+<ul>
+<li><strong>Requests that reach the image servers</strong>, about 286 of 1,000. A jump means that a header or an address has changed.</li>
+<li><strong>Share of <code>small</code> sent in place of another size.</strong> Near zero. If it grows, makers are missing.</li>
+<li><strong>Share of <code>failed</code>.</strong> Under 1%. A jump on one day is usually a new phone with a new format, and not an attack.</li>
+<li><strong>Bytes under <code>d/</code>.</strong> Should stop growing after 90 days. If not, the lifecycle rule does not work.</li>
+</ul>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p><strong>Your makers open files from strangers.</strong> A decoder is a large program in a language where a wrong length means writing into foreign memory. In 2023 such a fault was found in <a href="https://nvd.nist.gov/vuln/detail/CVE-2023-4863">libwebp, the library that nearly everybody uses for WebP</a>. A picture was enough to attack. So assume that a maker will be taken over one day, and make that boring:</p>
+<ul>
+<li>Decode in a process of its own, without a network, with at most 1 GB of memory and 30 seconds. The parent fetches and stores.</li>
+<li>The maker has no rights that are not in the list above. It cannot read the table of users, and cannot delete an original.</li>
+<li>Update the library within a day when a fault is published, and not with the next release.</li>
+</ul>
+<p><strong>The size bomb</strong> was <a href="../design-image-hosting/#build-it">tried above</a>: 20 KB that become 868 MB. The check of the pixels must come before the decoding, and must be your own.</p>
+<p><strong>The place in the photo.</strong> Phones write where a photo was taken. In 2012 a magazine published a picture of a man who was hiding from the police, and <a href="https://www.wired.com/2012/12/oops-did-vice-just-give-away-john-mcafees-location-with-this-photo/">the coordinates were still in the file</a>. It is not rare: 5 of the 10 public photos measured for this chapter contain a latitude. Mia&#39;s kitchen is at Mia&#39;s home. Our variants have no metadata, and originals are never served. If you ever add &quot;download the original&quot; for the owner, make sure that the address is not one that can be shared.</p>
+<p><strong>A picture that is a web page.</strong> A file can be a valid image and valid HTML at once. If it is served from your domain and a browser believes the wrong half, a stranger&#39;s script runs on your site. We serve only what our makers have written, with the right type and <code>nosniff</code>.</p>
+<p><strong>Others who use you as their disk.</strong> Somebody puts your addresses into a page with a million visitors, and you pay the $0.03 for each GB. Watch the traffic of each photo, look at the <code>Referer</code>, and give such photos the small size only. A request without <code>Referer</code> is normal, so never refuse on that alone.</p>
+<p><strong>Illegal pictures.</strong> Everybody who takes photos from strangers gets them. Before <code>ready</code>, compare the photo with lists of known ones, by a hash that survives resizing. Keep a way for anyone to report a photo, a person who answers, and the urgent delete above. A photo that was removed for this reason leaves its SHA-256 in a small table of blocked files, and the first request looks there before it signs an address.</p>
+<h2 id="worked-example-a-photo-on-the-evening-news">Worked example: a photo on the evening news</h2>
+<p>At 20:00 a news site links to one of Mia&#39;s photos. <strong>20,000 people a second</strong> open the link, more than all other visitors together. The medium and the large size were never asked for before.</p>
+<p><strong>The first second.</strong> The edges ask the shield, and the shield asks once for each variant. <code>medium.webp</code>, <code>large.webp</code> and <code>medium.jpg</code> are missing. All three requests go to the same maker, take three of its six places and about 1.2 seconds of computing together. For half a second, people see the placeholder.</p>
+<p><strong>Then the pictures are the easy part.</strong> At 155 KB, 20,000 a second are 25 Gbit/s, almost three times our normal peak, and all of it is the CDN&#39;s. Our image servers get three questions in half an hour.</p>
+<p><strong>What breaks is the page data.</strong> Each view also asks <code>GET /v1/photos/{id}</code>, in all 33,900 a second with the normal peak. Our 15 servers do 22,500. The small, cheap answer that nobody had thought about would stop uploads and deletes for everybody. This is why it says <code>max-age=30</code>: the edge now answers, and we get a handful of questions in half a minute. <strong>A hot photo makes every request around it hot too.</strong> <a href="../hot-spots/">Hot spots</a> has more on this.</p>
+<p><strong>At 20:40 somebody notices</strong> that the photo shows a house number. Mia presses &quot;urgent delete&quot;.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Time</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>20:40:00</td>
+<td>The row says <code>deleted</code>, and Mia gets 204</td>
+</tr>
+<tr>
+<td>20:40:01</td>
+<td>The worker has destroyed the files and calls the purge</td>
+</tr>
+<tr>
+<td>20:40:06</td>
+<td>The edges are empty, and all ask again</td>
+</tr>
+<tr>
+<td>Until 20:40:30</td>
+<td>An image server that still remembers <code>ready</code> finds no file, asks a maker, and the maker reads the primary: refused</td>
+</tr>
+<tr>
+<td>20:41:00</td>
+<td>The page data is old at every edge. New visitors see &quot;deleted&quot;</td>
+</tr>
+<tr>
+<td>20:55</td>
+<td>The second pass finds nothing</td>
+</tr>
+<tr>
+<td>21:11</td>
+<td>The last copy in a browser needs our permission, and does not get it</td>
+</tr>
+</tbody></table></div>
+<p><strong>Now a surprise.</strong> Interest does not end with the photo. 20,000 people a second still ask, and each gets a refusal. If the CDN does not keep it, all of them reach our 6 image servers, which can do 9,000. <strong>A deleted photo would do what the existing one could not.</strong> This is why the refusal has <code>max-age=60</code>, and why you must check that your CDN honours it for the code you send.</p>
+<p><strong>What did it cost?</strong> 48 million views in 40 minutes, at 155 KB each, are 6,900 GB. At $0.03 that is $208, and $48 for the requests.</p>
+<p><strong>What would have broken it?</strong> Making everything on demand without joining requests: 20,000 requests for <code>medium</code> in the first second, 6,600 seconds of computing, on 72 places. Or <code>max-age=31536000</code>, as is usual for files that never change: then people would see the house number in their browser until next year.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-a-photo-is-only-for-some-people">What if a photo is only for some people?</h3>
+<p>Now the link alone must not be enough. Two things change.</p>
+<p><em>Who checks?</em> The edge must, or each view comes to us. The page data, which checks who is asking, gives out addresses with a signature and an end: <code>/p/{id}/medium.webp?until=1798362000&amp;sig=...</code>. CDNs can <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/PrivateContent.html">check such signatures at the edge</a>. The signature must not be part of the cache key, or each person has a copy of their own.</p>
+<p><em>What may be kept?</em> The answer to a browser becomes <code>private</code>, and the CDN keeps the shared copy under its own rule.</p>
+<p>What it does not give: an address can be passed on until it ends. Take 10 minutes. And remove the page data from the shared cache, since it now depends on who asks.</p>
+<h3 id="what-if-we-want-avif-too">What if we want AVIF too?</h3>
+<p>By the measurement above, AVIF would save about 36 to 41% of the bytes of WebP. On $36,000 a month that looks like $13,000. Three things reduce it.</p>
+<p>Making takes two to three times as long, so do not make a visitor wait for it. Give <code>webp</code> at the first request, and make the AVIF afterwards for photos with, say, over 1,000 views. In <code>when.py</code>, 1% of the photos have 62% of the views.</p>
+<p>The address stays honest: the page data says for each photo which formats exist, and the page writes one more <code>&lt;source&gt;</code>.</p>
+<p>And measure on phones before you celebrate. Meta tried AVIF in 2021 and saw <a href="https://aomedia.org/docs/ICIP-2024-Adopting-Modern-Image-Codecs-at-Scale.pdf">about 30% smaller files, and pictures that loaded slower overall</a>, because decoding on the phones took 141 ms in place of 43. Phones have become faster since. The lesson has not changed: <strong>measure until the picture is on the screen, not until the file has arrived.</strong></p>
+<h3 id="what-if-a-photo-may-be-edited">What if a photo may be edited?</h3>
+<p>Never change the bytes behind an address. Mia cuts the photo, and the browser uploads a new original, with a new id. The page then points to the new id, and the old photo is deleted as always. With the same address, for half an hour some people would see the old one, some the new one, and one unlucky person a new medium beside an old thumb.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>The server takes the upload.</strong> The browser sends the photo to the API as a form, and the server passes it on. It is easy to understand, and right for small files and small sites. Here it means 1.7 Gbit/s through our machines twice, and an upload dies with each release.</p>
+<p><strong>A function for each upload.</strong> The object store sends an event, and a small program that somebody else runs makes the sizes. No servers, and a price for each photo. It fits our upload half well. Two details are often missing in the drawing: events can come twice or late, so the work must be repeatable, and a photo whose event is lost needs somebody who notices. Our job in the same transaction as the state cannot be lost.</p>
+<p><strong>A message broker between API and makers.</strong> Right when several systems want to hear of each photo, for example search, moderation and statistics. For one listener and 23 messages a second it adds a system, and the question what to do when the row is stored and the message is not. The <a href="../outbox-sagas/">outbox</a> answers it, and our table is one.</p>
+<p><strong>Object storage directly behind the CDN.</strong> No image servers, and the cheapest design by far. A deleted photo is refused as soon as its file is gone and the copies have ended. But story 1 becomes a public photo that nobody knows of. It is good when deleting is a wish and not a promise, as with product pictures.</p>
+<p><strong>Everything computed at the edge.</strong> The CDN keeps the original and resizes at each location. It is comfortable, and the least code. You pay for each change of size, and the original leaves your store.</p>
+<p><strong>A year in the cache, with a hash in the address.</strong> The best design for files of your own program, where <a href="../cdn-multilayer/#purging-and-versioned-urls">an old copy is never wrong</a>. For photos of people it makes deleting impossible.</p>
+<p><strong>Sizes in the database.</strong> Pictures as rows make deleting a transaction, with none of our races. But 45 KB for each photo would be 33 TB in the first year, on the most expensive disks we have, and in every backup.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<details><summary>Why do you keep the original at all? The large size is enough for the page.</summary><p>It is the largest line of the bill after a year, so ask it seriously. An original has 3 MB, a <code>large.webp</code> 0.4. Throwing originals away would make the storage 7 times smaller. But then a better format in five years starts from a picture that has already lost detail, larger screens get nothing, and a bug in a maker damages the only copy. And &quot;we keep your photos&quot; is what many people believe they get. If the product is a chat where photos are looked at for a day, throw the originals away. In a photo archive never. The cold class makes the honest way affordable.</p>
+</details><details><summary>Why not simply purge the CDN on each delete? Why the short lifetime?</summary><p>A purge is a message, and a message can be lost, late, or overtaken by an answer that is already travelling. It also ends at the CDN and never reaches browsers. The lifetime needs nothing from us at the moment of the delete. It holds when the worker, the network and the CDN&#39;s interface are all broken. So the lifetime is the promise, and the purge makes it faster.</p>
+</details><details><summary>286 of 1,000 requests come to your servers. Is that not a bad cache?</summary><p>It is a deliberate one. Nearly all of them ask &quot;still valid?&quot; and get a few hundred bytes. The large bytes stay at the edge. Lifetimes of a day would bring it to 79, and make deleted photos live for a day. If the servers were a large part of the bill, we would think again. They are 6%.</p>
+</details><details><summary>Two makers make the same picture. Do you need a lock?</summary><p>No. Both read the same original, and write equally good pictures under one key. The last one wins, and nobody can see a difference. A lock would need an owner, an end, and an answer to &quot;what if the owner dies?&quot;, all to save 330 ms now and then.</p>
+</details><details><summary>What if somebody uploads the same photo a thousand times?</summary><p>Then a thousand photos exist, each with its own link and its own delete. We could store equal originals once and count the users, as <a href="../design-file-storage/#hard-decision-3-when-may-bytes-be-destroyed">a block store does</a>. But that brings the counter, its races and a way to ask &quot;does this photo exist already?&quot;. Flickr looked at it and <a href="https://code.flickr.net/2017/01/05/a-year-without-a-byte/">found its rate of duplicates too low</a>. The limit for each person deals with the abuse.</p>
+</details><details><summary>Why PostgreSQL and not a key-value store?</summary><p>The questions are nearly all &quot;one row by its key&quot;, so a key-value store would do, and would grow without shards of our own. What we use from PostgreSQL is the transaction over photo and job, the unique <code>upload_id</code>, and the queue. With 229 GB a year it fits for two years. A team that already runs DynamoDB or Cassandra well can build the same, with the job written by <a href="../outbox-sagas/">change data capture</a>.</p>
+</details><details><summary>The replica is behind, and Mia sees "not found" right after the upload. What now?</summary><p>The page asks for the state right after <code>complete</code>. For its own photos, the API reads from the primary, which is <a href="../consistency-models/">read your own writes</a>. Strangers read from a replica. They have the link only after Mia has sent it, which takes longer than the replica needs.</p>
+</details><details><summary>How sure is "within an hour"?</summary><p>The largest sum is 51.5 minutes, for caches that follow the rules. It is wrong if a setting of the CDN is wrong, which the test photo finds. It is wrong if a clock or a cache on the way does not count <code>Age</code>, for example an old proxy in a company. For that we have the nine minutes that are left, and no guarantee. The two reasons why the sum has an end at all are the check of the row and the refusal to use a replica that is far behind.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bytes go straight to object storage</td>
+<td>Through the API</td>
+<td>1.7 Gbit/s and long connections stay away</td>
+<td>Files must be checked before they are stored</td>
+</tr>
+<tr>
+<td>Two sizes ahead, the rest on demand</td>
+<td>All, or none</td>
+<td>A sixth of the cost, and the first friend does not wait</td>
+<td>Every photo is opened in every size</td>
+</tr>
+<tr>
+<td>Variants on demand end after 90 days</td>
+<td>Keep them</td>
+<td>Keeping costs as much as making after 87 days</td>
+<td>Computing or storage changes its price</td>
+</tr>
+<tr>
+<td>Copies live for 30 minutes</td>
+<td>A year, with purges</td>
+<td>The promise holds even if we are down</td>
+<td>Nobody needs a delete within the hour</td>
+</tr>
+<tr>
+<td>The row is asked before each answer</td>
+<td>The CDN reads the store</td>
+<td>One check makes all races invisible</td>
+<td>Deleting is only tidying</td>
+</tr>
+<tr>
+<td>No picture when the database is away</td>
+<td>Show it unchecked</td>
+<td>The brief puts deleting first</td>
+<td>Photos of products, not of people</td>
+</tr>
+<tr>
+<td>Originals kept, in a cold class</td>
+<td>Only the large size</td>
+<td>Nobody can make them again</td>
+<td>Photos are looked at for a day</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? For the pictures of your own site, make all sizes when you publish, give each file a name with a hash, and let the CDN keep them for a year. For a product with a few thousand photos, take stage 1 with object storage. For anything between, look first at a service that resizes for you, and compare its price for your views with <code>cost.py</code>.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Facebook</strong> wrote in 2009 that it <a href="https://engineering.fb.com/2009/04/30/core-infra/needle-in-a-haystack-efficient-storage-of-billions-of-photos/">made four sizes of each photo and stored them all</a>: 15 billion photos, 60 billion files. Four years later a study of its photo caches describes the mix. The store <a href="https://www.cs.cornell.edu/~qhuang/papers/sosp_fbanalysis.pdf">keeps four commonly requested sizes</a>, and servers beside the origin cache make every other size on request. In the same study, 65.5% of the requests were answered by the browser&#39;s own cache, 20.0% by the edges, 4.6% by the origin cache, and 9.9% went to the store.</p>
+<p><strong>Facebook, the placeholder.</strong> In 2015 its engineers fitted a preview of a cover photo <a href="https://engineering.fb.com/2015/08/06/android/the-technology-behind-preview-photos/">into 200 bytes</a>, so that it travels with the first answer of the app. The header of a JPEG alone was larger than that. So the app has the header built in, and only the rest is sent.</p>
+<p><strong>Flickr</strong> went from storing its sizes to making them. In 2015 it kept the largest one, usually 2,048 pixels, and wanted to <a href="https://code.flickr.net/2015/06/25/real-time-resizing-of-flickr-images-using-gpus/">&quot;create any other moderate or large-sized resizes on-the-fly from this source&quot;</a>. A usual program needed over 225 ms for one step, so the team used graphics processors and came under 16 ms. Together with better compression this <a href="https://code.flickr.net/2017/01/05/a-year-without-a-byte/">cut the storage for thumbnails by 65%</a>. For old photos it removed only thumbnails of the less popular ones.</p>
+<p><strong>Wikimedia</strong> makes thumbnails on request and keeps them without an end. It once allowed any width. Now there are <a href="https://www.mediawiki.org/wiki/Common_thumbnail_sizes">eleven standard widths from 20 to 3,840 pixels</a>, and direct requests for others are refused. Its engineers noted that fixed steps <a href="https://phabricator.wikimedia.org/T402792">raised the hit rate of the CDN</a>.</p>
+<p><strong>Wolt</strong> went the other way for its new formats: after the overload it makes AVIF and WebP <a href="https://careers.wolt.com/en/blog/tech/enhancing-user-experience-with-advanced-image-formats">ahead of time in batches</a>, and only JPEG on demand, with a shorter lifetime, until the batch has caught up. It has far fewer pictures than views, so nothing is made in vain.</p>
+<p>They do not contradict each other. Each asked the question of <code>when.py</code> with its own numbers.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong><code>max-age</code> of a year on photos of people.</strong> It is the right header for a logo. For a photo it is a promise to visitors&#39; browsers that you can never take back.</p>
+<p><strong>Relying on the purge.</strong> It works in the test and on most days. Then a queue is stuck for an afternoon, and nobody finds out, because deleted photos do not complain.</p>
+<p><strong>Asking the store and not the row.</strong> &quot;The file is gone, so it cannot be shown&quot; is true until a late maker puts it back.</p>
+<p><strong>Trusting the name, the type or the size that the browser claims.</strong> Each is typed by a stranger. Look at the bytes, and count the pixels before decoding.</p>
+<p><strong>Dropping the metadata before using it.</strong> First turn the picture, then convert the colours, then drop everything. Otherwise photos lie on their side, or faces turn grey.</p>
+<p><strong>Serving the original &quot;for now&quot;.</strong> Every location and every megabyte goes out with it. And addresses that were once public are in the caches and search engines of others.</p>
+<p><strong>Sizes from the address.</strong> <code>?w=800</code> looks flexible. A script asks for all widths from 1 to 4,000, and you compute, store and pay.</p>
+<p><strong>One prefix for everything.</strong> The lifecycle rule that should remove the medium sizes cannot tell them from the thumbs, and nobody wants to rename a billion objects.</p>
+<p><strong>Sending the small picture under the tag of the large one.</strong> The next question is answered with 304, and the visitor keeps the blurred picture for as long as the cache lives.</p>
+<p><strong>Counting attempts when they fail.</strong> A file that kills its maker never reports a failure. Count when the job is taken.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-a-new-size">1. A new size</h3>
+<p>The product wants a fifth size, <code>tiny</code> with 64 pixels, for all photos of the last year: 730 million. Making one costs one read of the original, 100 ms of a core, and one write. Should it be made ahead for all? Use the prices of <code>when.py</code>.</p>
+<details><summary>Solution</summary><p>A write is $0.000005, a read $0.0000004, and 100 ms of a core at $0.0000101 a second about $0.000001. Together $0.0000064, for 730 million photos about <strong>$4,700</strong>. In time: 73 million core seconds, or 9 days on all 96 cores, which are not free.</p>
+<p>Two things make it cheaper. Make <code>tiny</code> from <code>thumb.webp</code>, which has 160 pixels: no large original is read (from the cold class that would cost almost another $70,000), and the work falls to a few milliseconds. And do not make it for photos that nobody opens: put it on demand for the old ones, and ahead only for new ones. Then the cost is spread, and 28% of the photos never need it.</p>
+</details><h3 id="2-within-ten-minutes">2. Within ten minutes</h3>
+<p>The law now demands that deleted photos disappear within 10 minutes. Which numbers do you change, and what does it cost?</p>
+<details><summary>Solution</summary><p>The sum must stay under 600 seconds: 60 for the replica, 30 for the memory, and the rest for <code>max-age</code> and <code>stale-if-error</code>. For example <code>max-age=300, stale-if-error=200</code>, together 590. It is safer to lower the first two as well: refuse a replica that is 20 seconds behind, and take back 40 seconds.</p>
+<p>Add <code>5</code> to the list of minutes in the last loop of <code>when.py</code>. It prints <strong>454</strong> of 1,000 in place of 286. So the image servers get 1.6 times the questions, up to 6,300 a second, and need 9 or 10 machines. That is cheap. The real price is the outage: when our servers are away, pictures now disappear after 3 to 8 minutes and not after 20 to 50.</p>
+</details><h3 id="3-a-maker-that-never-dies">3. A maker that never dies</h3>
+<p>In <code>delete.py</code>, remove the two lines that yield &quot;maker dies&quot;. Predict which answers change from YES to never. Then put them back and turn off <code>rereads</code> in the last design. What does the program say, and do you believe it?</p>
+<details><summary>Solution</summary><p>Without the deaths, reading the row again is enough for the files: &quot;file left in the store&quot; becomes <code>never</code> in the third design. The copy at the edge stays, since it has nothing to do with makers.</p>
+<p>With the last design set to <code>(True, False, True)</code> the program finds nothing either. It is right <strong>about the model</strong>, in which the second pass starts only when nothing is travelling any more. A real clock knows nothing of that. A machine that froze for 20 minutes would store its picture after the second pass. The reading after the store does not need the clock. A proof is as good as its assumptions, so look for them first.</p>
+</details><h3 id="4-a-backup-for-phones">4. A backup for phones</h3>
+<p>Another product stores photos as a backup. The average photo is opened once in a year, and three quarters never. In <code>when.py</code>, set <code>draw = NormalDist(-1, 1.5)</code> and <code>scale = 1</code>. What would you build?</p>
+<details><summary>Solution</summary><p>All on demand costs $13 for a million photos in the first year, the mix with 90 days $27, and all at upload still $398. But 552 of 1,000 views wait if nothing is made ahead, against 210 with the mix.</p>
+<p>What does a person open in a backup? The list of all photos, as thumbs. If each of 40 thumbs on a screen had to be made from an original of 3 MB, the list would be useless. So make <code>thumb.webp</code> ahead for each photo, and everything else on demand. The originals can go to a cold class on the first day. The average over all views hides <strong>which</strong> views wait.</p>
+</details><h3 id="5-the-late-complaint">5. The late complaint</h3>
+<p>A person writes: &quot;I deleted my photo yesterday, and it is still there&quot;, with a link to a page of your service. List your checks in order, and what each result would mean.</p>
+<details><summary>Solution</summary><ol>
+<li><strong>The row.</strong> If it is not <code>deleted</code>, the delete never arrived, or a restore has undone it.</li>
+<li><strong>Ask the edge from outside</strong>, with an empty cache. A 404 or 410 means that our side is right, and the person sees a page that is still open, or a copy that a browser keeps against the rules.</li>
+<li>If the edge answers 200, look at <code>Age</code> and <code>Cache-Control</code>. An <code>Age</code> over 3,000 means that the CDN does not follow the rules that you think it does: look for a changed setting.</li>
+<li>If <code>Age</code> is small, an image server has confirmed the picture just now. So it does not see the delete: a replica that hangs, and whose delay is not measured.</li>
+<li><strong>Look at the address.</strong> Often it is another photo: the same picture uploaded twice, or a copy on another site.</li>
+</ol>
+<p>Then ask why the test photo has not found it. The next complaint should come from your own alarm.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Bytes go around us.</strong> The browser sends a photo straight to object storage with a presigned URL. Our servers see a wish, a hash and a <code>complete</code>, and believe nothing until a <strong>maker</strong> has opened the file.</li>
+<li><strong>Two sizes ahead, the rest on demand.</strong> Views are spread so unevenly that making everything costs six times as much. Variants made on demand end after 90 days, about when keeping them has cost as much as making them again.</li>
+<li><strong>A visitor always sees something:</strong> a local file for the uploader, &quot;being prepared&quot;, a <strong>placeholder</strong> in the right shape, a stretched small picture, and then the real one.</li>
+<li><strong>The lifetime is the promise.</strong> 30 minutes, 20 more if our servers fail, and 90 seconds for replicas and memory: 51.5 minutes at the worst. The <strong>purge</strong> only makes it faster.</li>
+<li><strong>Ask the row before each answer.</strong> Then late makers and lost purges cannot show a deleted photo. Reading the row again and a <strong>second pass</strong> remove what they leave behind.</li>
+<li><strong>Files from strangers</strong> are counted before they are decoded, turned, converted, and copied without their metadata, in a process that has no rights.</li>
+<li><strong>Storage is a slope, traffic is a level.</strong> Originals become the largest line in month 11, unless old ones move to a colder class.</li>
+</ul>
+<p>Here a photo stood alone, and somebody had to have its link. Now put it into a stream: each person follows 200 others, and wants the newest photos of all of them, in order, the moment the app opens. Do you collect them when the person looks, or write them into 200 lists when somebody posts? And what if that somebody has 50 million followers? That is the <a href="../design-social-feed/">social feed</a>. And when the picture starts to move, one upload becomes hundreds of small files in several qualities, which is <a href="../design-video/">video</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain how an upload reaches object storage without passing my servers, and what is checked when</li><li>I can decide which variants to make ahead from the spread of the views, with numbers for cost and waiting</li><li>I can say how long a variant made on demand should be kept, and why</li><li>I can add up the longest life of a deleted photo over replica, memory, caches and errors</li><li>I can describe two races between a delete and work that is already moving, and what closes each</li><li>I can name three CDN settings that would silently break the promise</li><li>I can write a maker that survives a size bomb, a broken file and a photo that lies on its side</li><li>I can show in which month storage becomes the largest cost, and what to change then</li><li>I can list the copies that are out of our hands, and say so honestly to users</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-file-storage/" class="prev"><span class="aside">Previous</span><span>11.5 Design: File Storage and Sync</span></a><a href="../design-messaging/" class="next"><span class="aside">Next</span><span>11.7 Design: Chat, Then WhatsApp Scale</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-photo-lab">Start with a photo lab</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#hard-decision-1-which-sizes-are-made-when">Hard decision 1: which sizes are made when?</a></li><li><a href="#hard-decision-2-how-does-a-photo-disappear">Hard decision 2: how does a photo disappear?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-a-photo-on-the-evening-news">Worked example: a photo on the evening news</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
