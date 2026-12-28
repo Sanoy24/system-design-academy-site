@@ -13,7 +13,7 @@ export function buildSidebar(nav) {
     const tally = h('span', { class: 'tally' });
     const items = list.map(c => {
       const mark = h('span', { class: 'mark' });
-      const a = h('a', { href: href(c.slug) }, h('span', { class: 'num' }, c.number), h('span', { class: 'name' }, c.title), mark);
+      const a = h('a', { href: href(c.slug) }, h('span', { class: 'num' }, c.number), h('span', { class: 'name' }, c.title.replace(/^Design: /, '')), mark);
       links.set(c.slug, { a, mark, c });
       return h('li', {}, a);
     });
@@ -22,7 +22,10 @@ export function buildSidebar(nav) {
   });
 
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
-  nav.append(scroller);
+  // The foot leads to the Progress page.
+  const bar = h('span', {}), percent = h('span', { class: 'figure' });
+  const foot = h('a', { class: 'side-foot', href: href('progress') }, h('span', { class: 'side-foot-row' }, 'Your progress', percent), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar));
+  nav.append(h('p', { class: 'side-head' }, 'Course overview'), scroller, foot);
 
   function refresh() {
     const state = getState();
@@ -36,9 +39,13 @@ export function buildSidebar(nav) {
       g.tally.replaceChildren(`${done}/${g.list.length}`, hidden(' finished'));
       g.el.classList.toggle('complete', done === g.list.length);
     }
+    const share = Math.round(100 * chapters.filter(c => statusOf(c, state) === 'done').length / chapters.length);
+    percent.textContent = `${share}%`;
+    bar.style.width = `${share}%`;
   }
 
   let current = '';
+  let currentPart = null;
   function reveal() {
     const a = links.get(current)?.a;
     if (!a) return;
@@ -51,6 +58,9 @@ export function buildSidebar(nav) {
     const open = slug || getState().current || chapters[0].slug;
     const part = bySlug[open]?.part ?? 1;
     groups[part - 1].el.open = true;
+    currentPart?.classList.remove('here');
+    currentPart = slug ? groups[part - 1].el : null;
+    currentPart?.classList.add('here');
     links.get(slug)?.a.setAttribute('aria-current', 'page');
     reveal();
   }

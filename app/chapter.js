@@ -6,6 +6,7 @@ import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
 import { parseQuiz, quizBlock } from './quiz.js';
 import { countEvent } from './stats.js';
+import { callouts } from './callout.js';
 
 let markedReady, hljsReady;
 export const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
@@ -13,10 +14,10 @@ const loadHljs = () => (hljsReady ??= import('../vendor/highlight.js').then(m =>
 
 function header(c, state, minutes) {
   return h('header', { class: 'ch-head' },
-    h('p', { class: 'ch-part' }, `Part ${c.part}: ${parts[c.part - 1].title}`),
+    h('p', { class: 'ch-part' }, h('a', { href: href(''), 'aria-label': 'Home' }, icon('home')), icon('chevron'), `Part ${c.part}: ${parts[c.part - 1].title}`),
     h('h1', { tabindex: '-1' }, h('span', { class: 'num' }, c.number), ' ', c.title),
-    h('p', { class: 'ch-meta' }, minutes && h('span', {}, `${minutes} min read`),
-      c.needs.length > 0 && h('span', {}, 'Builds on ', c.needs.flatMap((n, i) => [i ? ', ' : '', h('a', { href: href(n), class: state.chapters[n]?.done ? 'is-done' : null }, bySlug[n].title)]))));
+    h('p', { class: 'ch-meta' }, minutes && h('span', {}, icon('clock'), `${minutes} min read`),
+      c.needs.length > 0 && h('span', {}, icon('cap'), 'Prerequisites: ', c.needs.flatMap((n, i) => [i ? ', ' : '', h('a', { href: href(n), class: state.chapters[n]?.done ? 'is-done' : null }, bySlug[n].title)]))));
 }
 
 function pager(c) {
@@ -134,10 +135,16 @@ function finishBar(c) {
   return { box, fill };
 }
 
+// The next chapter, below the contents list at the side.
+function nextUp(c) {
+  const next = chapters[chapters.indexOf(c) + 1];
+  return next && h('a', { class: 'next-up', href: href(next.slug) }, h('span', {}, 'Next up'), h('strong', {}, `${next.number} ${next.title}`));
+}
+
 // ---- page ----
 
 // Contents list, inline and at the side, that follows the reading position. `onHere` gets the id of the current heading.
-export function contents(body, slug, view, onHere = () => {}) {
+export function contents(body, slug, view, onHere = () => {}, below = null) {
   const heads = [...body.querySelectorAll('h2')];
   const links = heads.map(x => h('a', { href: href(slug, x.id) }, x.textContent));
   const list = cls => h('ol', { class: cls }, links.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));
@@ -152,12 +159,16 @@ export function contents(body, slug, view, onHere = () => {}) {
     if (i === here) return;
     here = i;
     links.forEach((a, n) => a.toggleAttribute('data-here', n === i));
+    // Keep the current entry in sight in a long list, without moving the page.
+    const a = links[Math.max(i, 0)], box = a?.closest('.toc-list'), r = a?.getBoundingClientRect(), b = box?.getBoundingClientRect();
+    if (i < 0) box?.scrollTo(0, 0);
+    else if (box && (r.top < b.top + 30 || r.bottom > b.bottom - 30)) box.scrollTop += r.top - b.top - b.height / 3;
     onHere(heads[i]?.id);
   };
   const onScroll = () => { frame ||= requestAnimationFrame(spy); };
   return {
     inline: many && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), list('')),
-    side: many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, 'On this page'), list('toc-list')),
+    side: (many || below) && h('div', { class: 'aside-col' }, many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, icon('chapters'), 'On this page'), list('toc-list')), below),
     // Call once the page is in the document. Goes to the heading `at` first, if there is one.
     async start({ at, alive }) {
       view.goTo = id => {
@@ -197,12 +208,12 @@ export async function renderChapter(c, ctx) {
   if (!alive()) return;
 
   const body = h('div', { class: 'prose' });
-  body.innerHTML = marked.parse(text); // chapters are our own files, not user input
+  body.innerHTML = callouts(marked.parse(text)); // chapters are our own files, not user input
   const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
   enhance(body, c, marked);
   const toc = contents(body, c.slug, view, at => {
     if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
-  });
+  }, nextUp(c));
   const finish = finishBar(c);
   main.replaceChildren(h('div', { class: 'with-toc' },
     h('article', { class: 'page' }, header(c, state, minutes),

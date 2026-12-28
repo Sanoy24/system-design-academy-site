@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Choose when to do the work of a feed: when somebody writes, or when somebody reads.
+
 Ana writes a post. Ana has 200 followers, and each of them should find it at the top of their screen a few seconds later. That sounds easy: write it into 200 lists.
 
 Now Star writes a post. Star has 50 million followers. Do you write it into 50 million lists? At 300,000 a second that takes almost three minutes, and Star's friends answer after ten seconds. Some people then see the answer before the question.
