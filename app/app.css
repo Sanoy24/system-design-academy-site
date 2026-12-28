@@ -87,7 +87,7 @@ summary::-webkit-details-marker { display: none; }
 .complete .tally { color: var(--ok); }
 .sidebar ol { list-style: none; margin: 0 0 .5rem; padding: 0; }
 .sidebar li a { display: flex; gap: .5rem; align-items: baseline; padding: .4rem .5rem .4rem 1.8rem; border-radius: 6px; color: var(--text); text-decoration: none; line-height: 1.35; }
-.sidebar li .num { min-width: 2.2rem; font-size: .875rem; }
+.sidebar li .num { min-width: 2.4rem; font-size: .875rem; }
 .sidebar [data-status=unwritten], .sidebar [data-status=locked] { color: var(--muted); }
 .sidebar [aria-current=page] { background: var(--tint); color: var(--strong); font-weight: 500; }
 .sidebar [aria-current=page] .num { color: var(--here); }
@@ -456,7 +456,7 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
   .with-toc { display: grid; grid-template-columns: minmax(0, var(--measure)) 13rem; gap: 4rem; justify-content: center; }
   .with-toc .page { margin: 0; }
   .toc-inline { display: none; }
-  .toc { display: block; position: sticky; top: calc(var(--top) + 2.5rem); align-self: start; max-height: calc(100vh - var(--top) - 5rem); overflow-y: auto; font-size: .9375rem; line-height: 1.4; }
+  .toc { display: block; position: sticky; top: calc(var(--top) + 2.5rem); align-self: start; max-height: calc(100vh - var(--top) - 5rem); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; font-size: .9375rem; line-height: 1.4; }
   .toc p { margin: 0 0 .5rem; color: var(--strong); font-weight: 500; }
   .toc ol { list-style: none; margin: 0; padding: 0; }
   .toc a { display: block; padding: .35rem 0; color: var(--muted); text-decoration: none; }
@@ -473,6 +473,16 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
 [data-side=hidden]:not([data-compact]) .sidebar { display: none; }
 [data-side=hidden]:not([data-compact]) main { margin-left: 0; }
 [data-side=hidden]:not([data-compact]) .prose { font-size: 1.25rem; }
+
+/* beside an open chapter list the page starts at a fixed distance from it: centred, it would float far from both edges */
+:root:not([data-compact]):not([data-side=hidden]) main { padding-left: clamp(3rem, 4.5vw, 5.5rem); }
+:root:not([data-compact]):not([data-side=hidden]) :is(.page, .dash) { margin-left: 0; }
+:root:not([data-compact]):not([data-side=hidden]) .with-toc { justify-content: start; }
+@media (min-width: 1600px) {
+  :root:not([data-compact]):not([data-side=hidden]) { --measure: 50rem; }
+  :root:not([data-compact]):not([data-side=hidden]) .prose { font-size: 1.25rem; }
+  :root:not([data-compact]):not([data-side=hidden]) .with-toc { grid-template-columns: minmax(0, var(--measure)) 16rem; gap: 5rem; }
+}
 @media (max-width: 999px) {
   main { padding: 2.5rem 2rem 5rem; }
   .side-toggle { display: none; } /* "Chapters" does it */
