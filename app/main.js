@@ -12,7 +12,7 @@ import { buildSearch } from './search-dialog.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), side = $('sidebar'), scrim = $('scrim'), sideBtn = $('side-toggle');
-const wide = matchMedia('(min-width: 1000px)');
+const wide = matchMedia('(min-width: 900px)');
 
 // ---- theme ----
 function setTheme(theme) {
@@ -39,7 +39,7 @@ function themeButton(theme) {
 const markPage = page => document.querySelectorAll('[data-page]').forEach(a => (a.dataset.page === page ? a.setAttribute('aria-current', page === 'chapters' ? 'true' : 'page') : a.removeAttribute('aria-current')));
 
 // ---- the chapter list ----
-// Two controls do the same: the button at the left of the navbar (from 1000px) and "Chapters". On a wide screen they show or hide the column, and the choice is saved.
+// Two controls do the same: the button at the left of the navbar (from 900px) and "Chapters". On a wide screen they show or hide the column, and the choice is saved.
 // Compact (narrow screens, the home page and the map): they open the list over the page.
 let full = ''; // 'home' or 'map': pages that use the whole width
 const compact = () => !!full || !wide.matches;

@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11171b">
+<meta name="theme-color" content="#11161a">
 <link rel="icon" href="../../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../app/icon-180.png">
 <link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -38,6 +38,7 @@
 <link rel="modulepreload" href="../../app/chapter.js">
 <link rel="modulepreload" href="../../app/diagram.js">
 <link rel="modulepreload" href="../../app/quiz.js">
+<link rel="modulepreload" href="../../app/callout.js">
 <link rel="modulepreload" href="../../app/search-dialog.js">
 <link rel="modulepreload" href="../../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/">
@@ -48,7 +49,7 @@
 <meta property="article:modified_time" content="2026-12-25">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/#article","url":"https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/","name":"Build a Cache with Eviction","headline":"Build a Cache with Eviction in Python","description":"Write a cache in Python: a linked list, capacity, TTL, LRU, LFU, statistics and a lock, then compare the policies on traffic.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-25","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Lab","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Build a Cache with Eviction","item":"https://sanoy24.github.io/system-design-academy-site/lab/cache-eviction/"}]}]}</script>
 <link rel="stylesheet" href="../../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 900px)').matches);</script>
 <script type="module" src="../../app/main.js"></script>
 </head>
 <body>
@@ -268,7 +269,7 @@ print(sorted(cache.data))</code></pre></figure>
 </ul>
 <p>This cache is a teaching tool. It limits entries, not bytes, it has one lock for everything, and it lives in one process. For real Python programs, <code>functools.lru_cache</code> covers the simple cases, and a shared cache such as <a href="../../redis/">Redis</a> covers many processes.</p>
 </div></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#the-initial-version">The initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios">Failure scenarios</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div>
+<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#the-initial-version">The initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios">Failure scenarios</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
