@@ -64,7 +64,7 @@ The request is: "Users upload photos and share them by link. Each photo is shown
 - **The first small picture is there within 5 seconds** after the upload has ended, on a normal day.
 - **A deleted photo is gone within an hour**, also when a part of our system is broken at that moment. That last half sentence decides much.
 
-Out of scope: albums, comments, search, recognising what is in a photo, editing. A feed that shows photos of friends is [another design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md), and so is [video](https://sanoy24.github.io/system-design-academy-site/design-video/).
+Out of scope: albums, comments, search, recognising what is in a photo, editing. A feed that shows photos of friends is [another design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md), and so is [video](https://sanoy24.github.io/system-design-academy-site/design-video/index.md).
 
 ### Words
 
@@ -1829,7 +1829,7 @@ Then ask why the test photo has not found it. The next complaint should come fro
 - **Files from strangers** are counted before they are decoded, turned, converted, and copied without their metadata, in a process that has no rights.
 - **Storage is a slope, traffic is a level.** Originals become the largest line in month 11, unless old ones move to a colder class.
 
-Here a photo stood alone, and somebody had to have its link. Now put it into a stream: each person follows 200 others, and wants the newest photos of all of them, in order, the moment the app opens. Do you collect them when the person looks, or write them into 200 lists when somebody posts? And what if that somebody has 50 million followers? That is the [social feed](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md). And when the picture starts to move, one upload becomes hundreds of small files in several qualities, which is [video](https://sanoy24.github.io/system-design-academy-site/design-video/).
+Here a photo stood alone, and somebody had to have its link. Now put it into a stream: each person follows 200 others, and wants the newest photos of all of them, in order, the moment the app opens. Do you collect them when the person looks, or write them into 200 lists when somebody posts? And what if that somebody has 50 million followers? That is the [social feed](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md). And when the picture starts to move, one upload becomes hundreds of small files in several qualities, which is [video](https://sanoy24.github.io/system-design-academy-site/design-video/index.md).
 
 ## Mastery checklist
 

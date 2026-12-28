@@ -1750,7 +1750,7 @@ A table `close_friends (author_id, user_id)` on the author's shard, and a column
 - **Lists can always be made again**, so they live only for people who come. The danger is that all are lost at once: limit the rebuilds, and show the board meanwhile.
 - **Compare with the truth each night.** A missing post causes no error anywhere.
 
-A post is small, and a copy of it costs almost nothing. That was the reason why push works. Now let the thing that people upload be a film of two hours. Nobody can copy that to a million lists, and nobody can even send it in one piece: each viewer has another screen and another network, and the network changes while they watch. One upload becomes hundreds of small files in several qualities. That is [video streaming](https://sanoy24.github.io/system-design-academy-site/design-video/).
+A post is small, and a copy of it costs almost nothing. That was the reason why push works. Now let the thing that people upload be a film of two hours. Nobody can copy that to a million lists, and nobody can even send it in one piece: each viewer has another screen and another network, and the network changes while they watch. One upload becomes hundreds of small files in several qualities. That is [video streaming](https://sanoy24.github.io/system-design-academy-site/design-video/index.md).
 
 ## Mastery checklist
 

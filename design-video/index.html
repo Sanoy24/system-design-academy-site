@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Video Streaming, Then YouTube Scale · System Design Academy</title>
-<meta name="description" content="Video streaming platform, YouTube-like architecture, transcoding and adaptive bitrate.">
+<title>Video Streaming System Design: YouTube Step by Step · System Design Academy</title>
+<meta name="description" content="Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: Video Streaming, Then YouTube Scale">
-<meta property="og:description" content="Video streaming platform, YouTube-like architecture, transcoding and adaptive bitrate.">
+<meta property="og:title" content="Video Streaming System Design: YouTube Step by Step">
+<meta property="og:description" content="Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-video/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-video/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-video/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-28">
+<meta property="article:modified_time" content="2026-12-28">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-video/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-video/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-video/","name":"Design: Video Streaming, Then YouTube Scale","headline":"Video Streaming System Design: YouTube Step by Step","description":"Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-28","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Video streaming platform","YouTube-like architecture","transcoding and adaptive bitrate"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Video Streaming, Then YouTube Scale","item":"https://sanoy24.github.io/system-design-academy-site/design-video/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1897 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-video"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.9</span> Design: Video Streaming, Then YouTube Scale</h1><p class="ch-meta"><span>Builds on <a href="../design-image-hosting/">Design: Image Hosting Platform</a>, <a href="../schedulers-workflows/">Distributed Schedulers and Workflows</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Video streaming platform</li><li>YouTube-like architecture</li><li>transcoding and adaptive bitrate</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-social-feed/" class="prev"><span class="aside">Previous</span><span>11.8 Design: Social Feed, Then Twitter/X Scale</span></a><a href="../design-ride-sharing/" class="next"><span class="aside">Next</span><span>11.10 Design: Ride Sharing, Then Uber Scale</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>Ben starts a film on the train. The picture is sharp. Then the train enters a tunnel, the network drops to a tenth of its speed, and the film goes on. It looks a little softer for a minute. Ben does not notice.</p>
+<p>Nobody at the company did anything in that minute. No server knew about the tunnel. And if the servers that started the film had all been switched off, Ben would have seen the end anyway.</p>
+<p>Now look at the other side. Ana uploads a film of four hours. To make it ready for every screen and every network, one strong machine works for three hours. Ana&#39;s audience is waiting, and it can be watched after a few minutes.</p>
+<p>Both tricks have the same source: <strong>the film is not a film any more</strong>. It is thousands of small files, each a few seconds long, that know nothing of each other. That makes it possible to send them, to choose between them, to lose them and to make them side by side. And it makes a new kind of error possible, where one of the thousand is missing and everybody says &quot;done&quot;.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Explain how a player changes the quality in the middle of a film without asking a server, and compare the rules that it can follow.</li>
+<li>Cut a long film into parts, encode them on many machines, and prove that no picture and no sound is missing or doubled at the joins.</li>
+<li>Find the last of 264 jobs when they end at the same moment, and survive an encoder that dies, or worse, one that is slow and comes back.</li>
+<li>Decide with a price list which videos deserve a newer format, and when to decide it.</li>
+<li>Say what the length of a segment costs, in waiting and in dollars.</li>
+<li>Keep films running while the API, the database or all encoders are down.</li>
+<li>Describe what changes for live video, for films that people pay for, and at the size of YouTube.</li>
+</ul>
+<p>You need <a href="../design-image-hosting/">image hosting</a> and <a href="../schedulers-workflows/">schedulers and workflows</a>. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-a-book-in-slices">Start with a book in slices</h2>
+<p>A publisher prints a very long book for readers all over the country. Some have good eyes, some need large print. So there are four editions. Page 200 begins with the same word in each of them.</p>
+<p>The book is not sold as one block. It is sold in <strong>slices of ten pages</strong>. A reader takes slice 7 in small print, finds it too dark on the train, and takes slice 8 in large print. The story goes on without a gap, because every edition is cut at the same words.</p>
+<p>The slices lie in every bookshop. The publisher is not asked when somebody takes one.</p>
+<p>And the printing? One press would need weeks. So the text is given to 240 presses, and each prints a few slices in all four editions. The book goes on sale when the last slice is there. <strong>Somebody has to notice that it is the last one.</strong></p>
+<p>The comparison breaks in one place. A reader who waits for a slice looks out of the window. A viewer who waits for two seconds may leave. People begin to give up when a video <a href="https://www.eurekalert.org/news-releases/803145">takes more than two seconds to start</a>, and whoever sees it stop for 1% of its length watches 5% less of it.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem before you read on. Decide who chooses the quality, and what happens if one of the machines that convert a film dies.</p>
+<p><design-video></design-video></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People upload videos. Others watch them on phones, laptops and televisions, over fast and slow networks.&quot; The brief adds the numbers: 5 million people a day watch 30 minutes each. 50,000 new videos arrive each day, 10 minutes long on average and 4 hours at most. A new video can be watched 10 minutes after its upload, also the longest. Half of all videos are played fewer than 40 times.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Live, or uploaded first?</td>
+<td>Uploaded first</td>
+<td>A film can be cut and made in parallel. <a href="../design-video/#what-if-it-is-live">Later</a> we go live</td>
+</tr>
+<tr>
+<td>How soon does a video start?</td>
+<td>Within 2 seconds on a usual network</td>
+<td>The first segment must be small</td>
+</tr>
+<tr>
+<td>Which devices?</td>
+<td>Everything that plays H.264. Seven of ten can also play AV1</td>
+<td>Two formats, not one</td>
+</tr>
+<tr>
+<td>May a video be watched before all of it is ready?</td>
+<td>No</td>
+<td>There is one moment at which it appears</td>
+</tr>
+<tr>
+<td>How fast does a delete work?</td>
+<td>New plays at once, running ones within 10 minutes</td>
+<td>A ticket alone is not enough</td>
+</tr>
+<tr>
+<td>Do people continue where they stopped?</td>
+<td>Yes, on every device</td>
+<td>The player reports its position</td>
+</tr>
+<tr>
+<td>Must the number of views be exact?</td>
+<td>No. A few seconds of counts may be lost</td>
+<td>We count in memory</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>: upload a video, also over a bad network; watch it in a quality that fits the network; jump to any place; continue on another device; see the number of views; delete it.</p>
+<p><strong>Non-functional requirements:</strong></p>
+<ul>
+<li><strong>It starts within 2 seconds</strong> for most people, and stands still for less than 0.5% of the time.</li>
+<li><strong>A film that runs goes on</strong>, whatever happens to our own servers.</li>
+<li><strong>Starting a film works 99.95% of the time.</strong> That is 22 minutes of failure in a month.</li>
+<li><strong>Nobody ever sees half a film.</strong> A missing or doubled part is an error, not a delay.</li>
+<li><strong>An uploaded original is never lost.</strong></li>
+</ul>
+<p>Out of scope: recommendations, comments (a <a href="../design-social-feed/">feed</a> and its counters solve them), advertisements, and the recognition of forbidden material, for which the <a href="../design-video/#security-and-abuse">security section</a> shows only the place.</p>
+<h3 id="words">Words</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Codec</strong></td>
+<td>A way to compress moving pictures. <strong>H.264</strong> plays everywhere. <strong>AV1</strong> is newer, needs fewer bytes and much more work</td>
+</tr>
+<tr>
+<td><strong>Bitrate</strong></td>
+<td>How many bits one second of video has. 3 Mbit/s are 1.35 GB for each hour</td>
+</tr>
+<tr>
+<td><strong>Quality</strong></td>
+<td>One version of a film: a picture size with its bitrate, such as 720p. All of them together are often called the <strong>ladder</strong></td>
+</tr>
+<tr>
+<td><strong>Frame</strong></td>
+<td>One single picture. A film has 24 or more a second</td>
+</tr>
+<tr>
+<td><strong>Key frame</strong></td>
+<td>A frame that is stored whole. The others only say what changed. A player can begin only at a key frame</td>
+</tr>
+<tr>
+<td><strong>Segment</strong></td>
+<td>6 seconds of one quality, in a file that begins with a key frame</td>
+</tr>
+<tr>
+<td><strong>Playlist</strong></td>
+<td>A text file with the names of all segments in order</td>
+</tr>
+<tr>
+<td><strong>Part</strong></td>
+<td>One minute of the film, the work of one encoder at a time</td>
+</tr>
+<tr>
+<td><strong>Build</strong></td>
+<td>All parts of one film in one codec</td>
+</tr>
+<tr>
+<td><strong>Encode</strong></td>
+<td>Make the compressed version. From an existing video this is also called <strong>transcoding</strong></td>
+</tr>
+</tbody></table></div>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>How large is a video, and how long does it take to make one? That depends on the pictures, so there is no honest answer without a measurement. The table comes from four scenes, together 48 seconds, of the free film <a href="https://mango.blender.org/about/">Tears of Steel</a>, encoded by <a href="https://ffmpeg.org/">FFmpeg</a> on a laptop on battery. The film is wider than a television, 1,920 by 800, so a full 1080p picture has 35% more points and needs more of everything.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Quality</th>
+<th>H.264: Mbit/s, work</th>
+<th>AV1: Mbit/s, work</th>
+<th>How good, H.264 and AV1</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>360p</td>
+<td>0.52, 0.74</td>
+<td>0.38, 1.92</td>
+<td>74 and 76</td>
+</tr>
+<tr>
+<td>480p</td>
+<td>0.82, 0.98</td>
+<td>0.54, 3.07</td>
+<td>84 and 85</td>
+</tr>
+<tr>
+<td>720p</td>
+<td>1.52, 1.57</td>
+<td>0.87, 3.73</td>
+<td>92 and 92</td>
+</tr>
+<tr>
+<td>1080p</td>
+<td>2.95, 2.88</td>
+<td>1.63, 6.90</td>
+<td>96 and 96</td>
+</tr>
+<tr>
+<td><strong>All four</strong></td>
+<td><strong>5.81, 6.17</strong></td>
+<td><strong>3.42, 15.62</strong></td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>&quot;Work&quot; is the processor time in seconds for each second of video. &quot;How good&quot; is <a href="https://github.com/Netflix/vmaf">VMAF</a>, a score by Netflix that predicts how people judge a picture, from 0 to 100, seen here on a 1080p screen. The commands were <code>-c:v libx264 -preset medium -crf 23</code> and <code>-c:v libsvtav1 -preset 6</code> with <code>-crf 30</code> for 1080p and 32 for the others, a key frame every two seconds. <code>crf</code> asks for equal quality and lets the bitrate follow. So a quiet scene becomes small and a storm large.</p>
+<p>Two things to remember: at the same quality <strong>AV1 needs over 40% fewer bytes</strong> in the two large sizes, and <strong>two and a half times the work</strong>.</p>
+<p><code>size.py</code> puts this together with the brief. An original from a phone has 8 Mbit/s here, and people see 2.3 Mbit/s on average, sound included. The peak is 3 times the average.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>DAY, PEAK = 86_400, 3
+PEOPLE, MINUTES, UPLOADS, LENGTH = 5e6, 30, 50_000, 10   # minutes
+SEEN, ORIGINAL = 2.3, 8                        # Mbit/s
+H264, AV1 = (.52, .82, 1.52, 2.95), (.38, .54, .87, 1.63)
+SOUND, CORES = .128, 6.17                      # core-seconds a second
+
+
+def show(name, value, unit):
+    print(f&quot;{name:43}{value:&gt;11,.1f} {unit}&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    hours = PEOPLE * MINUTES / 60
+    new = UPLOADS * LENGTH / 60
+    show(&quot;hours watched a day, millions&quot;, hours / 1e6, &quot;&quot;)
+    show(&quot;hours uploaded a day&quot;, new, &quot;&quot;)
+    show(&quot;  watched for each hour uploaded&quot;, hours / new, &quot;hours&quot;)
+    print()
+    viewers = hours / 24 * PEAK
+    show(&quot;people watching at the peak&quot;, viewers, &quot;&quot;)
+    show(&quot;  their traffic&quot;, viewers * SEEN / 1e6, &quot;Tbit/s&quot;)
+    show(&quot;  segments of 6 s, picture and sound&quot;, viewers / 3,
+         &quot;a second&quot;)
+    show(&quot;bytes sent in 30 days&quot;,
+         hours * 30 * 3600 * SEEN / 8 / 1e9, &quot;PB&quot;)
+    show(&quot;reports of the players, one each 30 s&quot;, viewers / 30,
+         &quot;a second&quot;)
+    show(&quot;plays started, 5 a person&quot;, PEOPLE * 5 / DAY * PEAK,
+         &quot;a second&quot;)
+    print()
+    show(&quot;uploads, peak&quot;, UPLOADS / DAY * PEAK, &quot;a second&quot;)
+    show(&quot;  their traffic&quot;, new * 3600 / DAY * PEAK * ORIGINAL / 1e3,
+         &quot;Gbit/s&quot;)
+    show(&quot;cores to encode, on average&quot;, new * 3600 / DAY * CORES, &quot;&quot;)
+    show(&quot;  at the peak&quot;, new * 3600 / DAY * CORES * PEAK, &quot;&quot;)
+    year = new * 365 * 3600 / 8 / 1e9          # PB for each Mbit/s
+    show(&quot;originals, a year&quot;, year * ORIGINAL, &quot;PB&quot;)
+    show(&quot;four qualities and sound, a year&quot;,
+         year * (sum(H264) + SOUND), &quot;PB&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>hours watched a day, millions                      2.5 
+hours uploaded a day                           8,333.3 
+  watched for each hour uploaded                 300.0 hours
+
+people watching at the peak                  312,500.0 
+  their traffic                                    0.7 Tbit/s
+  segments of 6 s, picture and sound         104,166.7 a second
+bytes sent in 30 days                             77.6 PB
+reports of the players, one each 30 s         10,416.7 a second
+plays started, 5 a person                        868.1 a second
+
+uploads, peak                                      1.7 a second
+  their traffic                                    8.3 Gbit/s
+cores to encode, on average                    2,142.4 
+  at the peak                                  6,427.1 
+originals, a year                                 11.0 PB
+four qualities and sound, a year                   8.1 PB</code></pre></figure>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>Every hour uploaded is watched for 300 hours.</strong> Whatever makes the watched bytes smaller may cost a lot of work once.</li>
+<li><strong>0.7 Tbit/s at the peak.</strong> A server with a 10 Gbit/s connection feeds 4,300 people. 73 such servers in one place would only move the problem to the lines that lead there.</li>
+<li><strong>104,000 files a second</strong> go out. No program of ours should be asked for any of them.</li>
+<li><strong>Everything else is small.</strong> 868 starts a second and 10,000 reports are work for some servers and one database.</li>
+<li><strong>Encoding is the largest computer in the system</strong>: 2,100 cores all day and 6,400 at the peak, for the first format alone.</li>
+<li><strong>Originals need more space than all four qualities together.</strong></li>
+</ul>
+<h2 id="define-the-api">Define the API</h2>
+<p>Uploading has three steps. The bytes never pass through our servers.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST /v1/videos
+Idempotency-Key: 0f6c3a1e-9f0b-4a53-9a43-6a3f0f3f7b10
+{&quot;title&quot;: &quot;Harbour, four hours&quot;, &quot;bytes&quot;: 14400000000,
+ &quot;type&quot;: &quot;video/mp4&quot;}
+
+201 Created
+{&quot;id&quot;: &quot;7301&quot;, &quot;piece_bytes&quot;: 16777216,
+&quot;pieces&quot;: [{&quot;n&quot;: 1, &quot;put&quot;: &quot;https://up.example.com/7301/...&amp;sig=...&quot;},
+            ...]}</code></pre></figure>
+<p>Each address is <strong>signed</strong>: it allows one <code>PUT</code> of one piece for a few hours, and nothing else, <a href="../design-image-hosting/#define-the-api">as with photos</a>. Object storage can put pieces together, which is called a <strong>multipart upload</strong>. Amazon&#39;s S3 allows <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html">10,000 pieces of 5 MB or more</a>. With 16 MB our longest film has 859. The app sends four at a time. When the network fails, it repeats one piece and not 14 GB. The first answer has 100 addresses, and <code>GET /v1/videos/7301/pieces?from=101</code> gives more.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST /v1/videos/7301/uploaded
+{&quot;pieces&quot;: [{&quot;n&quot;: 1, &quot;etag&quot;: &quot;\&quot;9b2cf5...\&quot;&quot;}, ...]}
+
+202 Accepted
+{&quot;id&quot;: &quot;7301&quot;, &quot;state&quot;: &quot;working&quot;}
+
+GET /v1/videos/7301
+200 OK
+{&quot;id&quot;: &quot;7301&quot;, &quot;title&quot;: &quot;Harbour, four hours&quot;, &quot;state&quot;: &quot;working&quot;,
+ &quot;done&quot;: 0.61, &quot;views&quot;: 0}</code></pre></figure>
+<p>202 means: accepted, but not ready. <code>done</code> is the share of the parts that exist, so the app can show a bar.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST /v1/videos/7301/plays
+{&quot;formats&quot;: [&quot;h264&quot;, &quot;av1&quot;]}
+
+200 OK
+Set-Cookie: ticket=...; Domain=example.com; Path=/7301; Secure
+{&quot;play&quot;: &quot;5d0c...&quot;, &quot;continue_at&quot;: 1284, &quot;report_every&quot;: 30,
+ &quot;hosts&quot;: [&quot;v1.example.com&quot;, &quot;v2.example.com&quot;],
+ &quot;list&quot;: &quot;/7301/h264+av1.m3u8&quot;}</code></pre></figure>
+<p>This is the only request that a viewer must have answered by us. The rest are files. The cookie is the <strong>ticket</strong>: a signed text that says &quot;may read everything under <code>/7301/</code> for two hours&quot;. CDNs check it at the edge without asking us. Amazon&#39;s CloudFront calls it a signed cookie, and <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-choosing-signed-urls-cookies.html">recommends it for exactly this case</a>, &quot;all of the files for a video in HLS format&quot;. Signing thousands of addresses one by one would make a new playlist for each viewer.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST /v1/plays/5d0c.../reports
+{&quot;at&quot;: 1314, &quot;seen&quot;: 30, &quot;waited_ms&quot;: 0, &quot;quality&quot;: &quot;720p&quot;}
+
+204 No Content</code></pre></figure>
+<p><code>at</code> is the place in the film, <code>seen</code> how many seconds were watched in this play so far. A report that is lost is not repeated: the next one contains everything. In the last hour of a ticket, the answer brings a new one.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>DELETE /v1/videos/7301     -&gt; 204, also when repeated</code></pre></figure>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>When</th>
+<th>What the app does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>No title, or a type that is not video</td>
+<td>Show it. Do not repeat</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Login missing or ended</td>
+<td>Log in, repeat with the same key</td>
+</tr>
+<tr>
+<td>404</td>
+<td>No such video, deleted, or not yours to change</td>
+<td>Say that it was removed</td>
+</tr>
+<tr>
+<td>409</td>
+<td>Not ready to be watched yet</td>
+<td>Show <code>done</code>, ask again after 10 s</td>
+</tr>
+<tr>
+<td>413</td>
+<td>Over 100 GB or 4 hours</td>
+<td>Say so before the upload</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many uploads today</td>
+<td>Wait for <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>503</td>
+<td>Database or API away</td>
+<td>Starting: try again after 1, 2, 4 s plus a random part. Running films do nothing</td>
+</tr>
+<tr>
+<td>403 from the CDN</td>
+<td>Ticket ended</td>
+<td>Start a new play at the same place</td>
+</tr>
+</tbody></table></div>
+<h2 id="hard-decision-1-who-chooses-the-quality">Hard decision 1: who chooses the quality?</h2>
+<p>The server could choose. It would have to know how fast Ben&#39;s network is, how much Ben&#39;s player still has, and when the train reaches the tunnel. The player knows the first two without asking anybody. So the <strong>player chooses, for each segment again</strong>. This is <strong>adaptive streaming</strong>. The servers only offer the choice.</p>
+<p>For this, all qualities must be cut at the same moments. The standard for playlists, <a href="https://www.rfc-editor.org/rfc/rfc8216">HLS</a>, demands it: &quot;Matching content in Variant Streams MUST have matching timestamps.&quot; So every quality gets a key frame every two seconds and a new file every six, wherever the scenes change.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>#EXTM3U
+#EXT-X-INDEPENDENT-SEGMENTS
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=&quot;a&quot;,NAME=&quot;Original&quot;,DEFAULT=YES,
+  URI=&quot;h264/sound.m3u8&quot;
+#EXT-X-STREAM-INF:BANDWIDTH=1100000,RESOLUTION=640x360,AUDIO=&quot;a&quot;,
+  CODECS=&quot;avc1.4d401e,mp4a.40.2&quot;
+h264/360p.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5200000,RESOLUTION=1920x1080,AUDIO=&quot;a&quot;,
+  CODECS=&quot;avc1.640028,mp4a.40.2&quot;
+h264/1080p.m3u8</code></pre></figure>
+<p>This is the first playlist, with two of its qualities. Lines that begin with a space belong to the line before and are broken here only for the page. <code>BANDWIDTH</code> is the peak of a quality, not its average. Each name leads to a second playlist with the segments:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:6
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-MAP:URI=&quot;1-1/1080p/init.mp4&quot;
+#EXTINF:6.000,
+1-1/1080p/0000.m4s
+...
+#EXTINF:6.000,
+2-2/1080p/0010.m4s
+...
+#EXT-X-ENDLIST</code></pre></figure>
+<p><code>init.mp4</code> is a small header that the decoder needs once. The sound has segments of its own, so it is stored once and not in every quality. A second language is then only a second list. The same segment files also work with <a href="https://developer.mozilla.org/en-US/docs/Web/API/Media_Source_Extensions_API/DASH_Adaptive_Streaming">DASH</a>, the other common kind of playlist.</p>
+<h3 id="which-rule-should-the-player-follow">Which rule should the player follow?</h3>
+<p>The player keeps a <strong>buffer</strong>, here up to 30 seconds of video that has arrived and was not shown yet. As long as something is in it, nobody notices the network. <code>player.py</code> lets five rules watch the same film of 20 minutes over the same 300 bad networks. Each network has a usual speed between 1 and 8 Mbit/s, weak phases with a tenth to a third of that, and gaps with nothing at all, like a phone on a train.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+from statistics import mean
+
+RUNGS = [.65, .95, 1.65, 3.08]      # Mbit/s with sound, 360p to 1080p
+SECONDS, FULL, FILM = 6, 30, 1200           # segment, buffer, film
+
+
+def network(seed):
+    &quot;&quot;&quot;Mbit/s for each tenth of a second, like a phone on a train.&quot;&quot;&quot;
+    r = random.Random(seed)
+    usual, speed, left = r.uniform(1, 8), 0, 0
+    while True:
+        if left &lt;= 0:
+            kind = r.random()
+            speed = (0 if kind &lt; .04 else usual * r.uniform(.1, .3)
+                     if kind &lt; .16 else usual * r.uniform(.6, 1.4))
+            left = r.uniform(2, 8) if speed == 0 else r.uniform(5, 40)
+        left -= .1
+        yield speed
+
+
+def highest(limit):
+    return max([i for i, rate in enumerate(RUNGS) if rate &lt;= limit],
+               default=0)
+
+
+def always(rung):
+    return lambda speed, buffer: rung
+
+
+def by_speed(speed, buffer):                 # what the last one had
+    return highest(speed * .8)
+
+
+def by_buffer(speed, buffer):                # full: high, empty: low
+    if buffer &lt; 8:
+        return 0
+    return min(3, int((buffer - 8) / (FULL - 14) * 4))
+
+
+def by_both(speed, buffer):
+    if buffer &lt; 8:
+        return highest(speed * .5)               # careful
+    return highest(speed * (.8 if buffer &lt; 20 else 1.1))
+
+
+def watch(choose, seed, seconds=SECONDS, gives_up=False):
+    line = network(seed)
+    clock = buffer = stalled = speed = 0
+    start, got, rungs = None, 0, []
+    while got &lt; FILM:
+        while start is not None and buffer &gt; FULL - seconds:
+            next(line)                           # full: wait a little
+            clock += .1
+            buffer -= .1
+        rung = choose(speed, buffer) if rungs else 0
+        bits, began = RUNGS[rung] * seconds, clock
+        clock += .1                          # the way there and back
+        buffer -= .1 if start is not None else 0
+        while bits &gt; 0:
+            got_now = next(line) * .1
+            bits -= got_now
+            if (gives_up and rung and rungs and buffer &lt; 10
+                    and bits &gt; got_now * 10 * buffer):
+                rung, bits = 0, RUNGS[0] * seconds   # take 360p
+            clock += .1
+            if start is not None:
+                buffer -= .1
+                if buffer &lt; 0:
+                    stalled += .1
+                    buffer = 0
+        speed = RUNGS[rung] * seconds / (clock - began)
+        buffer += seconds
+        got += seconds
+        rungs.append(rung)
+        start = clock if start is None else start
+    jumps = sum(a != b for a, b in zip(rungs, rungs[1:]))
+    return (start, stalled / FILM * 100, stalled &gt; 0,
+            mean(RUNGS[r] for r in rungs), jumps)
+
+
+if __name__ == &quot;__main__&quot;:
+    print(f&quot;{'':22}waits  films that  Mbit/s  changes&quot;)
+    print(f&quot;{'the player takes':22}  in %  stopped      seen  a film&quot;)
+    for name, choose in ((&quot;always 1080p&quot;, always(3)),
+                         (&quot;always 360p&quot;, always(0)),
+                         (&quot;by speed&quot;, by_speed),
+                         (&quot;by buffer&quot;, by_buffer),
+                         (&quot;by both&quot;, by_both),
+                         (&quot;by both, gives up&quot;, by_both)):
+        runs = [watch(choose, seed, gives_up=&quot;gives&quot; in name)
+                for seed in range(300)]
+        _, stalled, stopped, rate, jumps = map(mean, zip(*runs))
+        print(f&quot;{name:22}{stalled:6.2f}{stopped:9.0%}{rate:12.2f}&quot;
+              f&quot;{jumps:8.0f}&quot;)
+    print(&quot;\nsegment  start, median  start, 95 of 100  waits in %&quot;)
+    for seconds in (2, 4, 6, 10):
+        runs = [watch(by_both, s, seconds, True) for s in range(300)]
+        starts = sorted(r[0] for r in runs)
+        print(f&quot;{seconds:5} s{starts[150]:12.1f} s{starts[285]:16.1f}&quot;
+              f&quot; s{mean(r[1] for r in runs):12.2f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>                      waits  films that  Mbit/s  changes
+the player takes        in %  stopped      seen  a film
+always 1080p           29.44      94%        3.07       1
+always 360p             0.18      16%        0.65       0
+by speed                0.34      39%        2.05      28
+by buffer               1.01      57%        2.49      46
+by both                 0.47      47%        2.36      28
+by both, gives up       0.37      31%        2.35      27
+
+segment  start, median  start, 95 of 100  waits in %
+    2 s         0.5 s             2.5 s        0.15
+    4 s         0.9 s             4.3 s        0.22
+    6 s         1.2 s             6.4 s        0.37
+   10 s         1.9 s             8.8 s        0.74</code></pre></figure>
+<p>The networks are invented, and far worse than most. Compare the lines and not the values:</p>
+<ul>
+<li><strong>Always 1080p</strong> stands still for 29% of the time. This is what a plain video file on a web page does.</li>
+<li><strong>Always 360p</strong> hardly ever stops, and looks poor even on the best network. And it still stops for one film in six: some gaps are longer than any buffer.</li>
+<li><strong>By speed</strong> takes the largest quality below 80% of what the last segment had. It is careful, and the last speed is a bad forecast when a tunnel comes.</li>
+<li><strong>By buffer</strong> looks only at how much it has. It gives the best picture of the three, and is caught when a large segment meets a sudden gap.</li>
+<li><strong>By both</strong> uses the buffer to decide how far to trust the speed.</li>
+<li><strong>Gives up</strong> changes something else. A segment that will not arrive in time is dropped halfway, and asked for in 360p. Fewer films stop, 31% and not 47%, for the same picture.</li>
+</ul>
+<p>The last line is the lesson. <strong>The decision is not made only between two segments.</strong> The most harmful moment is in the middle of one, when a large file is on its way and the network breaks.</p>
+<p>In a famous experiment at Netflix, rules based on the buffer had <a href="https://web.stanford.edu/class/cs244/papers/sigcomm2014-video.pdf">10 to 20% fewer stops</a> than the rule of that time, with a similar picture. Since then players mix both, as in our fifth line. You will not write this yourself: hls.js, Shaka Player and ExoPlayer have it. But you choose the qualities, the segment length and the size of the buffer, and these decide what any rule can reach.</p>
+<h3 id="how-long-is-a-segment">How long is a segment?</h3>
+<p>The second table of the program says: short segments are better. With 2 seconds the film starts in half a second, and stands still half as often. Why not 2, then? Because somebody pays for each file.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Segment</th>
+<th>Key frame every</th>
+<th>Size at 720p</th>
+<th>Requests, dollars a month</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2 s</td>
+<td>2 s</td>
+<td>100%</td>
+<td>273,750</td>
+</tr>
+<tr>
+<td>4 s</td>
+<td>4 s</td>
+<td>94%</td>
+<td>136,875</td>
+</tr>
+<tr>
+<td>6 s</td>
+<td>6 s</td>
+<td>92%</td>
+<td>91,250</td>
+</tr>
+<tr>
+<td>10 s</td>
+<td>10 s</td>
+<td>93%</td>
+<td>54,750</td>
+</tr>
+</tbody></table></div>
+<p>Sizes from the same film, 36 seconds of it. A key frame is much larger than the others, but after four seconds there is not much left to gain, since scenes change anyway. The dollars are the price of the CDN for each request, from <a href="../design-video/#what-it-costs">the bill</a>, with one file for the pictures and one for the sound.</p>
+<p>We take <strong>6 seconds</strong>. The start is fast enough, because every player begins with 360p: 6 seconds of it are half a megabyte. Inside a segment we set <strong>a key frame every 2 seconds</strong>, for people who jump to a place: the decoder then has at most two seconds to work through. Apple recommends <a href="https://streaminglearningcenter.com/articles/apple-makes-sweeping-changes-to-hls-encoding-recommendations.html">the same pair</a>. The table shows what this comfort costs, some 8% of the bytes. <a href="../design-video/#1-fewer-key-frames">Exercise 1</a> comes back to it.</p>
+<h2 id="hard-decision-2-how-is-a-long-film-ready-in-minutes">Hard decision 2: how is a long film ready in minutes?</h2>
+<p>A film of four hours has 14,400 seconds. With 6.17 seconds of work for each, a machine with 8 cores needs <strong>three hours</strong>. And if it dies after two, everything starts again.</p>
+<p>So cut it. A <strong>part</strong> is one minute, or 46 seconds of work for 8 cores. With 240 machines, all 240 parts of the longest film are ready after a minute. Each part contains exactly ten segments of each quality, so nothing has to be joined later. The playlist simply names the files of all parts in order.</p>
+<p>An encoder does not need the whole original either. The file has an index with the place of every key frame. Object storage can send a piece of a file, from byte 60,000,000 on for example. So the encoder reads from the last key frame before its minute, throws away what comes before, and starts at the exact frame.</p>
+<p>Now two questions decide if this works. Do the parts really fit together? And who notices the last one?</p>
+<h3 id="do-the-parts-fit">Do the parts fit?</h3>
+<p><code>cut.py</code> needs <code>ffmpeg</code> and <code>ffprobe</code> in your path. It makes a film of 64 seconds, cuts it into 4 parts that are encoded side by side, and puts the results one behind the other.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import hashlib
+import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+LENGTH, PART, SEGMENT, FPS = 64, 16, 4, 24       # seconds; frames
+here = Path(tempfile.mkdtemp())
+SHAPE = (&quot;frag_discont+negative_cts_offsets&quot;  # time in each segment
+         &quot;:use_editlist=0&quot;)                   # and not in the header
+
+
+def run(tool, *args):
+    done = subprocess.run([tool, &quot;-v&quot;, &quot;error&quot;, *map(str, args)],
+                          stdin=subprocess.DEVNULL,
+                          cwd=here, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(done.stderr)
+    return done.stdout
+
+
+def video(folder, start, length):
+    &quot;&quot;&quot;Encode one part. Knows nothing about the others.&quot;&quot;&quot;
+    (here / folder).mkdir()
+    run(&quot;ffmpeg&quot;, &quot;-ss&quot;, start, &quot;-t&quot;, length, &quot;-i&quot;, &quot;film.mp4&quot;,
+        &quot;-an&quot;, &quot;-c:v&quot;, &quot;libx264&quot;, &quot;-preset&quot;, &quot;veryfast&quot;, &quot;-bf&quot;, 0,
+        &quot;-g&quot;, SEGMENT * FPS, &quot;-sc_threshold&quot;, 0,
+        &quot;-output_ts_offset&quot;, start, &quot;-f&quot;, &quot;hls&quot;, &quot;-hls_time&quot;, SEGMENT,
+        &quot;-hls_playlist_type&quot;, &quot;vod&quot;, &quot;-hls_segment_type&quot;, &quot;fmp4&quot;,
+        &quot;-hls_segment_options&quot;, &quot;movflags=+&quot; + SHAPE,
+        &quot;-hls_fmp4_init_filename&quot;, &quot;init.mp4&quot;,
+        &quot;-start_number&quot;, start // SEGMENT,
+        &quot;-hls_segment_filename&quot;, f&quot;{folder}/%04d.m4s&quot;,
+        f&quot;{folder}/list.m3u8&quot;)
+
+
+def sound(first, last, extra=0):
+    &quot;&quot;&quot;AAC blocks first to last. Each has 1,024 samples.&quot;&quot;&quot;
+    begin = max(0, first - extra)
+    cut = (f&quot;atrim=start_sample={begin * 1024}&quot;
+           f&quot;:end_sample={(last + extra) * 1024},asetpts=N/SR/TB&quot;)
+    name = f&quot;{first}-{last}-{extra}.aac&quot;
+    run(&quot;ffmpeg&quot;, &quot;-i&quot;, &quot;film.mp4&quot;, &quot;-vn&quot;, &quot;-af&quot;, cut,
+        &quot;-c:a&quot;, &quot;aac&quot;, &quot;-f&quot;, &quot;adts&quot;, name)
+    data, blocks = (here / name).read_bytes(), []
+    while data:                                  # length: 13 bits
+        size = (data[3] &amp; 3) &lt;&lt; 11 | data[4] &lt;&lt; 3 | data[5] &gt;&gt; 5
+        blocks.append(data[:size])
+        data = data[size:]
+    if extra:                              # throw the edges away
+        return blocks[first - begin:][:last - first]
+    return blocks
+
+
+def times(file):
+    lines = run(&quot;ffprobe&quot;, &quot;-select_streams&quot;, &quot;v&quot;, &quot;-show_entries&quot;,
+                &quot;packet=pts_time&quot;, &quot;-of&quot;, &quot;csv=p=0&quot;, file).split()
+    return sorted(float(line.strip(&quot;,&quot;)) for line in lines)
+
+
+run(&quot;ffmpeg&quot;, &quot;-f&quot;, &quot;lavfi&quot;, &quot;-i&quot;, f&quot;testsrc2=s=640x360:r={FPS}&quot;,
+    &quot;-f&quot;, &quot;lavfi&quot;, &quot;-i&quot;, &quot;sine=440:r=48000&quot;, &quot;-t&quot;, LENGTH,
+    &quot;-c:v&quot;, &quot;libx264&quot;, &quot;-preset&quot;, &quot;veryfast&quot;, &quot;-g&quot;, 250,
+    &quot;-c:a&quot;, &quot;aac&quot;, &quot;film.mp4&quot;)
+starts = range(0, LENGTH, PART)
+with ThreadPoolExecutor(4) as pool:              # four machines
+    list(pool.map(lambda s: video(f&quot;part{s}&quot;, s, PART), starts))
+
+headers = {hashlib.sha256((here / f&quot;part{s}/init.mp4&quot;).read_bytes())
+           .hexdigest() for s in starts}
+pieces = sorted(here.glob(&quot;part*/*.m4s&quot;), key=lambda p: p.name)
+joined = here / &quot;joined.mp4&quot;
+joined.write_bytes((here / &quot;part0/init.mp4&quot;).read_bytes()
+                   + b&quot;&quot;.join(p.read_bytes() for p in pieces))
+seen = times(joined)
+steps = [b - a for a, b in zip(seen, seen[1:])]
+print(f&quot;video in {len(starts)} parts: {len(pieces)} segments,&quot;
+      f&quot; {len(headers)} header, {len(seen)} frames&quot;)
+print(f&quot;  from {seen[0]:.3f} s to {seen[-1]:.3f} s, steps of&quot;
+      f&quot; {min(steps) * 1000:.1f} to {max(steps) * 1000:.1f} ms&quot;)
+
+blocks = LENGTH * 48000 // 1024
+each = blocks // len(starts)
+cuts = [(i * each, (i + 1) * each) for i in range(len(starts))]
+for name, extra, wanted in ((&quot;in one piece&quot;, 0, [(0, blocks)]),
+                            (&quot;in 4 parts&quot;, 0, cuts),
+                            (&quot;in 4 parts, overlapping&quot;, 4, cuts)):
+    n = sum(len(sound(a, b, extra)) for a, b in wanted)
+    print(f&quot;sound {name:24}{n} blocks, {n * 1024 / 48000:.3f} s&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>video in 4 parts: 16 segments, 1 header, 1536 frames
+  from 0.000 s to 63.958 s, steps of 41.7 to 41.7 ms
+sound in one piece            3001 blocks, 64.021 s
+sound in 4 parts              3004 blocks, 64.085 s
+sound in 4 parts, overlapping 3000 blocks, 64.000 s</code></pre></figure>
+<p><strong>The pictures fit.</strong> 64 seconds with 24 frames are 1,536, none is missing or doubled, and the four parts even have the same header. Three settings make that true, and each is easy to forget:</p>
+<ol>
+<li><strong>A key frame at every start of a segment.</strong> <code>-g</code> sets the distance, and <code>-sc_threshold 0</code> stops the encoder from starting a new count at each cut in the film.</li>
+<li><strong>Each part writes its own time.</strong> The second part starts at 16.0 and not at 0. Without the line <code>SHAPE</code>, FFmpeg writes this offset into the header of each part. Then the headers differ, and a player that keeps the first one puts all parts at the beginning of the film.</li>
+<li><strong>All parts are encoded with the same settings and the same version of the encoder.</strong> During a release, some encoders are new and some old. So a build stores its version, and an encoder with another one leaves its parts alone.</li>
+</ol>
+<p><strong>The sound does not fit.</strong> AAC, the usual codec for sound, works in blocks of 1,024 samples, and each block needs its neighbour. So the encoder puts a block of silence in front of everything it makes. In one piece this happens once. In parts it happens at each join: 21 ms of silence, and everything after it is later. Cut a film of four hours into 240 parts, and at the end the lips move <strong>5 seconds</strong> before the voice.</p>
+<p>The cure is to cut with an <strong>overlap</strong>. Each part of the sound begins four blocks early and ends four blocks late, and these are thrown away afterwards. Then the first block that we keep had a real neighbour, and the count is right. The parts must begin at whole blocks. One minute at 48,000 samples a second is 2,812.5 blocks. Ten minutes are 28,125. So <strong>parts of the sound have ten minutes</strong>. The encoder needs 25 seconds for them. In one piece, four hours would take ten minutes, longer than all the pictures.</p>
+<p>For a jump to a place, the player uses the time written in the segments, so sound segments need not end exactly where picture segments do.</p>
+<h3 id="who-notices-the-last-part">Who notices the last part?</h3>
+<p>240 parts and 24 pieces of sound are ready at nearly the same time. After the last one, and only then, the playlists may be written. The obvious way: each encoder marks its part as done and counts what is left.</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+UPDATE jobs SET done_at = now() WHERE job_id = $1;
+SELECT count(*) FROM jobs WHERE build_id = $2 AND done_at IS NULL;
+-- 0? Then I was the last: store the job &quot;publish&quot;
+COMMIT;</code></pre></figure>
+<p>Two sessions of PostgreSQL finish the last two parts at the same moment:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>A: UPDATE part 263          B: UPDATE part 264
+A: count -&gt; 1 left          B: count -&gt; 1 left
+A: COMMIT                   B: COMMIT</code></pre></figure>
+<p>Each sees its own change, and not that of the other, because the other is not committed yet. Both go home. <strong>All 264 parts are done, and the film never appears.</strong> No error, no log line, and it happens most often to long films with many encoders at work.</p>
+<p>A <strong>counter</strong> in one row cannot do that:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE builds SET parts_left = parts_left - 1
+WHERE build_id = $2 RETURNING parts_left;</code></pre></figure>
+<p>The second session has to wait for the row until the first has committed, and then it reads the new value. Run with the same two sessions, A gets 1, and B waits and gets 0. Exactly one gets the 0. And since the job &quot;publish&quot; is stored in the same transaction as the 0, a crash after it loses nothing.</p>
+<h3 id="an-encoder-dies-or-is-slow">An encoder dies, or is slow</h3>
+<p>A job is taken for five minutes. Whoever does not finish loses it to somebody else. This is a <strong>lease</strong>, <a href="../schedulers-workflows/">as in every scheduler</a>. A dead encoder costs five minutes and one part. A <strong>slow</strong> one is worse: two encoders now work on the same part, and both will finish. Three rules make this harmless:</p>
+<ol>
+<li><strong>Each attempt has a number, and a folder with this number</strong>: <code>2-1</code> for part 2, attempt 1, and <code>2-2</code> for the next. So no attempt ever touches the files of another.</li>
+<li><strong>A part is finished once.</strong> The database accepts &quot;done&quot; only from the attempt that has the job. The counter moves once for each part, however many encoders report it.</li>
+<li><strong>The playlist names the winner.</strong> Whatever the loser writes is garbage that nobody finds, until the film is deleted.</li>
+</ol>
+<p>Why not let both write the same names? The result would be nearly the same. &quot;Nearly&quot; is the trap: the CDN keeps a file for a year, because names never change their content. If a file is written again, some edges have the old bytes and some the new, and one wrong mix of a header and a segment is a green picture for one city.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>Start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-one-file-on-one-server">Stage 1: one file on one server</h3>
+<p>Put <code>film.mp4</code> on a web server and <code>&lt;video src=&quot;film.mp4&quot;&gt;</code> on a page. A browser asks for pieces of the file with a <code>Range</code> header, so jumping works, too.</p>
+<p>One detail decides if it starts at once. An MP4 file has an index, called <code>moov</code>, and many programs write it at the <strong>end</strong>, when they know everything. In Tears of Steel it is 0.6 MB behind 583 MB of pictures. The browser must first find it. <code>ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4</code> moves it to the front without encoding again.</p>
+<p>For 20 training films inside a company this is the final design.</p>
+<p><strong>What breaks first?</strong> Ben&#39;s network. The file has one quality, and Ben has a tunnel.</p>
+<h3 id="stage-2-four-qualities-in-segments">Stage 2: four qualities in segments</h3>
+<ol>
+<li>The app sends the original straight to object storage. The app server stores a row and a job.</li>
+<li>An <strong>encoder</strong> takes the job, reads the original, and makes segments in four qualities and the playlists.</li>
+<li>The player reads the playlist and the segments from object storage.</li>
+</ol>
+<p>A video of ten minutes takes 7.7 minutes on 8 cores. That is good enough for a while.</p>
+<p><strong>What breaks next?</strong> The bytes. At a thousand viewers, 2.3 Gbit/s leave one place, and somebody on the other side of the world waits a quarter of a second for each request.</p>
+<h3 id="stage-3-copies-near-the-viewers">Stage 3: copies near the viewers</h3>
+<p>A CDN keeps copies in hundreds of places. Our files are made for it: they are small, they never change, and everybody gets the same. So they are marked <code>Cache-Control: public, max-age=31536000, immutable</code>.</p>
+<p>The <strong>shield</strong> is one more cache between all edges and the storage. Without it, each edge would fetch a new segment by itself. With it, <a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html">one request reaches the storage</a>. We assume that 95 of 100 requests are answered without the storage. Popular films are far above that, and those with 40 plays far below.</p>
+<p><strong>What breaks next?</strong> Ana&#39;s film of four hours. It takes three hours, and behind it 200 short videos wait.</p>
+<h3 id="stage-4-parts">Stage 4: parts</h3>
+<p>This is <a href="../design-video/#hard-decision-2-how-is-a-long-film-ready-in-minutes">the second hard decision</a>. It solves the time, the crash, and also <strong>fairness</strong>. A long film is now 240 small jobs, and they could still stand in front of everybody else. So each part gets a <strong>place in the line</strong>: the first 60 parts stand at the time of the upload, the next 60 a minute later, and so on. If encoders are free, all are taken at once. If there is a line, a short video that comes ten seconds later is done long before part 200.</p>
+<p><strong>What breaks next?</strong> The bill of the CDN.</p>
+<h3 id="stage-5-a-second-format-for-some">Stage 5: a second format, for some</h3>
+<p>AV1 sends 41% fewer bytes to the same people. But making it costs two and a half times as much work, and three of ten devices cannot play it, so H.264 must stay. Is it worth it? For which videos? <code>formats.py</code> compares the price of an hour of video in AV1, made once and kept a year, with what it saves in each hour watched. The prices are from <a href="../design-video/#what-it-costs">the bill</a>, and <code>mix</code> is our assumption of how much time is seen in each quality.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from size import AV1, H264, LENGTH, SEEN, SOUND, UPLOADS
+
+CORE, SEND, STORE = .31904 / 8, .02, .021   # hour; GB; GB, month
+G, KNOW_IT = 2**30, .7                        # 70% can play AV1
+WORK = 15.6                                   # core-seconds a second
+
+mix = (.05, .10, .30, .55)                    # time seen, by quality
+gb = 3600 / 8 * 1e6 / G                       # an hour at 1 Mbit/s
+h264 = sum(m * r for m, r in zip(mix, H264)) + SOUND
+av1 = sum(m * r for m, r in zip(mix, AV1)) + SOUND
+make = WORK * CORE + sum(AV1) * gb * STORE * 12
+save = (h264 - av1) * gb * SEND * KNOW_IT
+
+if __name__ == &quot;__main__&quot;:
+    print(f&quot;seen on average: H.264 {h264:.2f}, AV1 {av1:.2f} Mbit/s&quot;)
+    print(f&quot;an hour in AV1, made and kept a year: {make:.2f} dollars&quot;)
+    print(f&quot;saved for each hour watched: {save:.4f} dollars&quot;)
+    even = make / save
+    print(f&quot;worth it from {even:.0f} full plays on\n&quot;)
+
+    # few videos have most of the plays
+    plays = [(r + 20) ** -1.2 for r in range(UPLOADS)]
+    scale = 300 * UPLOADS / sum(plays)
+    plays = [p * scale for p in plays]
+    hours = UPLOADS * LENGTH / 60
+    print(&quot;make AV1      share of  share of the  dollars a day&quot;)
+    print(&quot;after plays     videos  time watched  saved, net&quot;)
+    for start in (0, 20, 60, 200, 600, 2000, 10_000):
+        yes = [p for p in plays if p &gt;= start]
+        late = sum(p - start for p in yes)
+        net = (late * save - len(yes) * make) * LENGTH / 60
+        print(f&quot;{start:11}{len(yes) / UPLOADS:11.1%}&quot;
+              f&quot;{late / sum(plays):14.0%}{net:12,.0f}&quot;)
+    best = [p for p in plays if p &gt;= even]
+    net = (sum(best) * save - len(best) * make) * LENGTH / 60
+    print(f&quot;if we knew the future {net:12,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>seen on average: H.264 2.31, AV1 1.36 Mbit/s
+an hour in AV1, made and kept a year: 0.98 dollars
+saved for each hour watched: 0.0056 dollars
+worth it from 175 full plays on
+
+make AV1      share of  share of the  dollars a day
+after plays     videos  time watched  saved, net
+          0     100.0%          100%       5,829
+         20      82.0%           93%       6,390
+         60      32.8%           87%       9,497
+        200      12.0%           78%       9,975
+        600       4.8%           69%       9,217
+       2000       1.7%           56%       7,691
+      10000       0.4%           35%       4,895
+if we knew the future       11,105</code></pre></figure>
+<ul>
+<li><strong>AV1 pays from 175 full plays on.</strong> The length of the video does not matter: a video twice as long costs twice as much to make, and saves twice as much in each play.</li>
+<li><strong>For all videos</strong> it would save $5,800 a day. <strong>After 200 plays</strong> it saves $10,000, with an eighth of the work, although we wait and send the first 200 plays in the larger format.</li>
+<li><strong>Nobody knows the future</strong>, and that costs only $1,100 a day. This is an old and useful result: wait until you have lost as much as the better thing costs, then buy it. You are never worse than twice the best possible cost.</li>
+</ul>
+<p>So every video gets H.264 at once. When the counted seconds reach 200 times the length, a build in AV1 starts, an hour further back in the line. At night, when few people upload, the encoders have time for it.</p>
+<p>A guess can save more. If an account&#39;s last ten videos had 50,000 plays each, start at once. Facebook <a href="https://engineering.fb.com/2021/04/05/video-engineering/how-facebook-encodes-your-videos/">predicts the watch time</a> of each video and divides the benefit by the cost, and that order is its line of jobs.</p>
+<p><strong>What breaks next?</strong> Nothing. But we do not know what people see.</p>
+<h3 id="stage-6-the-players-report">Stage 6: the players report</h3>
+<p>All other systems in this part can look at their own servers to see if they work. Here our servers may be perfect while a whole city looks at a still picture, because the CDN of that city has a problem. <strong>Only the player knows.</strong> So each report carries three things: the place, for &quot;continue on the television&quot;; the seconds watched, for the views and for AV1; and the time it had to wait, for us.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>Press <strong>Step</strong> to follow a film one hop at a time. The films on this map have three parts with two segments each, in two qualities. The buttons above the map act for Ana and Ben, the buttons in the parts stop them, and &quot;What goes wrong&quot; chooses an accident.</p>
+<p><viz-tour-video></viz-tour-video></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one, and leave &quot;What goes wrong&quot; at <strong>Nothing</strong> unless the line says otherwise.</p>
+<ol>
+<li><strong>Ana uploads a film</strong>, <strong>Ben watches</strong>. Which quality has the first segment, and why? Who is asked for the second one?</li>
+<li>Choose <strong>An encoder is very slow</strong>, <strong>Ana uploads a film</strong>. Which folder does the playlist name for part 2? What happens to the other?</li>
+<li><strong>Ana uploads a film</strong>, <strong>Ben watches</strong>, then <strong>Stop</strong> on API servers, on PostgreSQL and on Encoders. <strong>Ben watches</strong> again.</li>
+<li><strong>Ana uploads a film</strong>, <strong>Ben watches</strong>, <strong>Ana deletes the newest film</strong>, <strong>Ben watches</strong>.</li>
+<li><strong>Ana uploads a film</strong>, <strong>Ben watches</strong> twice, then <strong>Stop</strong> on Object storage. <strong>Ben watches</strong>. What works, and what does not?</li>
+<li>Choose <strong>Ben&#39;s network is slow</strong>, <strong>Ana uploads a film</strong>, <strong>Ben watches</strong>. Then set it back to <strong>Nothing</strong>, and <strong>Ben watches</strong>.</li>
+<li><strong>Ana uploads a film</strong>, <strong>200 people watch</strong>, choose <strong>H.264 only</strong>, <strong>Ben watches</strong>.</li>
+</ol>
+<details><summary>What happens</summary><ol>
+<li>360p, because the buffer is empty and a small file arrives soonest. Then 1080p. The CDN is asked each time, and fetches each file from the storage once.</li>
+<li><code>2-2</code>. The slow encoder writes into <code>2-1</code>, and its report is refused, since the part is done. The files stay until the film is deleted.</li>
+<li>The film runs to its end. The player has the list and the ticket. Only the report is lost, so the position is not saved.</li>
+<li>The player asks for the next segment. The CDN has forgotten the film, and the storage has no such file: 404, &quot;removed&quot;.</li>
+<li>The film starts from the beginning, and all of it works: Ben asks for the same files as before, and the CDN has them. On a slow network the player would ask for segment 2 in 360p. Nobody has fetched that one, so the film would stop there. A new upload stops at once, because its pieces have no place to go.</li>
+<li>All segments come in 360p, without a stop. Afterwards the player climbs to 1080p.</li>
+<li>Ben gets H.264. The list has both formats, and the player takes one that the device knows.</li>
+</ol>
+</details><h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API servers</td>
+<td>Uploads, starts of plays, reports</td>
+<td>Sums of a few seconds</td>
+<td>15</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Videos, jobs, positions</td>
+<td><strong>The truth about each video</strong></td>
+<td>1 primary, 2 replicas</td>
+</tr>
+<tr>
+<td>Encoders</td>
+<td>A part each: 46 s on 8 cores</td>
+<td>Nothing</td>
+<td>270 on average, 800 at the peak</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Originals, segments, playlists</td>
+<td><strong>The bytes</strong></td>
+<td>A service</td>
+</tr>
+<tr>
+<td>CDN with shield</td>
+<td>Nearly every request of a viewer</td>
+<td>Copies, can all be lost</td>
+<td>A service, and a second one</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why 15 API servers?</strong> 868 starts and 10,400 reports a second. We assume 1,500 for each server, <a href="../design-url-shortener/#stage-2-several-app-servers">as in the first design</a>. That needs 8. With 15 in three zones, one zone can be lost and 10 are left.</p>
+<p><strong>Why one database?</strong> 50,000 videos a day have some 650,000 jobs, 8 a second. The reports are the most work: 10,400 rows a second, in groups. The laptop writes <a href="../design-video/#one-statement-for-a-thousand-reports">69,000</a>.</p>
+<p><strong>Why is the number of encoders not fixed?</strong> They hold nothing, and the work waits in a line. A program counts the jobs that are due and starts or stops machines. This is the ideal case for machines that a provider sells cheaply and <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html">takes back with two minutes&#39; notice</a>: a part in H.264 takes less than one.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<p>If a zone is lost:</p>
+<ul>
+<li><strong>Every film that runs goes on.</strong> It needs the CDN, and the storage has its files in several zones.</li>
+<li><strong>10 API servers</strong> carry 15,000 requests a second, and the peak has 11,300.</li>
+<li><strong>A third of the encoders</strong> is gone, and their parts are due again after five minutes. New ones start in the other zones.</li>
+<li><strong>If it was the zone of the primary</strong>, a replica takes over, usually within a minute. Until then no new play starts for those whose film is not in the memory of an API server. No upload is lost, since each commit was in two zones.</li>
+</ul>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="uploading-and-encoding">Uploading and encoding</h3>
+<ol>
+<li>The app makes the key, keeps the file, and sends title and size. The row says that a video is coming.</li>
+<li>The pieces go to object storage. The app writes down which have arrived, so an upload continues after a restart, or tomorrow.</li>
+<li>At &quot;uploaded&quot;, object storage puts the pieces together. Then <code>uploaded()</code> stores a build and one job in one transaction.</li>
+<li>&quot;Plan&quot; reads the index of the file: length, frames a second, place of the key frames. A file that is no video fails here, before anybody works for an hour.</li>
+<li>An encoder takes a part, reads its minute, and decodes it <strong>once</strong> for all four qualities. The slowest step at small sizes is decoding, so four separate jobs would cost more.</li>
+<li>It writes 40 segments and 4 headers into its folder. When all of them are stored, it reports.</li>
+<li>&quot;Publish&quot; writes the playlists, reads them again, and asks the storage if each file exists. Then the row gets the name of the list. <strong>This is the moment at which the video exists.</strong></li>
+</ol>
+<p>Stop anybody anywhere:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>It stops after</th>
+<th>What is left</th>
+<th>What happens next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Some pieces</td>
+<td>An upload that is not complete</td>
+<td>The app continues. If it never does, the storage removes the pieces after two days</td>
+</tr>
+<tr>
+<td>Putting together, before the job</td>
+<td>A whole original, no job</td>
+<td>The app repeats &quot;uploaded&quot;. The storage says that it is complete, and the job is stored</td>
+</tr>
+<tr>
+<td><code>planned()</code></td>
+<td>264 jobs</td>
+<td>Normal. A second &quot;plan&quot; finds its job done and does nothing</td>
+</tr>
+<tr>
+<td>Half of the files of a part</td>
+<td>Garbage in the folder <code>7-1</code></td>
+<td>After 5 minutes another encoder writes <code>7-2</code></td>
+</tr>
+<tr>
+<td>All files, before the report</td>
+<td>The same</td>
+<td>The same. One minute of film is made twice</td>
+</tr>
+<tr>
+<td>The last report</td>
+<td>The job &quot;publish&quot;, from the same transaction</td>
+<td>Somebody takes it</td>
+</tr>
+<tr>
+<td>The playlists, before the row</td>
+<td>Lists that nobody knows</td>
+<td>&quot;Publish&quot; runs again and writes the same lists</td>
+</tr>
+</tbody></table></div>
+<p>The time for the longest film, if encoders are free: plan 2 seconds, parts about a minute, sound half a minute beside them, publish 3 seconds. The brief allows ten minutes. The rest is for a line, or for one part that dies and has to wait for its lease.</p>
+<h3 id="watching">Watching</h3>
+<ol>
+<li>The API server looks up the video and Ben&#39;s last place, second 1,284. It keeps each video in memory for 5 seconds. So a video that starts a thousand times a second is one question every five seconds for each server.</li>
+<li>The player reads the first playlist and those of two or three qualities. The list of a four-hour film has 2,400 lines with names. Compressed, that is some 10 KB.</li>
+<li>Second 1,284 lies in segment 214, counted from 0. The player starts there in 360p, and goes up as soon as the first files have shown how fast the network is.</li>
+<li>The edge checks the ticket, which needs a key and no question to us, and sends the file.</li>
+<li>When the buffer has 30 seconds, the player waits. Otherwise people who leave after a minute would have paid for the whole film.</li>
+</ol>
+<p>A start needs one round trip to us and three to the CDN, one after the other: list, list of the quality, segment. With 50 ms for each and 5 Mbit/s, the first picture is there after about one second.</p>
+<h3 id="deleting">Deleting</h3>
+<p><code>delete_video()</code> marks the row, empties the name of the list, and stores two jobs, one for now and one for tomorrow. The rest follows this order:</p>
+<ol>
+<li><strong>New plays end at once</strong>: the row has no list. Servers keep it for 5 seconds at most.</li>
+<li><strong>Running plays end at their next report.</strong> It gets a 404, and the player stops. That takes up to 30 seconds. A changed player could ignore this.</li>
+<li>A worker deletes all files under <code>7301/</code>, and <strong>then</strong> tells the CDN to forget everything with this prefix. In the other order, an edge could fetch a file once more between the two steps, and keep it for a year.</li>
+<li>The next day the second job does the same again. An encoder that was slow, or a request on its way, may have put a file back.</li>
+</ol>
+<p>The promise of ten minutes rests on step 3 and is needed only for changed players, <a href="../design-image-hosting/#hard-decision-2-how-does-a-photo-disappear">as with photos</a>. If the purge fails, tickets still end after two hours, and none is renewed.</p>
+<h2 id="store-the-data">Store the data</h2>
+<p>First the questions, then the tables:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>At the peak</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Which list does video 7301 have?</td>
+<td>868 a second, less with memory</td>
+<td><code>videos</code>, by primary key</td>
+</tr>
+<tr>
+<td>Where did Ben stop?</td>
+<td>868 a second</td>
+<td><code>positions</code>, by primary key</td>
+</tr>
+<tr>
+<td>Reports</td>
+<td>10,400 a second, in groups</td>
+<td><code>positions</code></td>
+</tr>
+<tr>
+<td>The next job</td>
+<td>20 a second, more while people wait</td>
+<td><code>jobs_line</code></td>
+</tr>
+<tr>
+<td>How many parts are left?</td>
+<td>20 a second</td>
+<td><code>builds</code>, by primary key</td>
+</tr>
+<tr>
+<td>Add up seconds and views</td>
+<td>1.5 a second for each busy video</td>
+<td><code>videos</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="the-tables">The tables</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE videos (
+  video_id bigint PRIMARY KEY,
+  owner_id bigint NOT NULL,
+  key uuid NOT NULL,
+  title text NOT NULL,
+  bytes bigint NOT NULL,
+  upload_id text,                        -- the open upload in storage
+  length_ms bigint,                      -- known after &quot;plan&quot;
+  master text,                          -- NULL: cannot be watched yet
+  seconds bigint NOT NULL DEFAULT 0,     -- watched by all people
+  views bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,
+  UNIQUE (owner_id, key)
+);
+CREATE TABLE builds (
+  build_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  video_id bigint NOT NULL REFERENCES videos,
+  codec text NOT NULL CHECK (codec IN ('h264', 'av1')),
+  state text NOT NULL DEFAULT 'working'
+    CHECK (state IN ('working', 'ready', 'failed')),
+  parts_left int,
+  UNIQUE (video_id, codec)
+);
+CREATE UNIQUE INDEX one_at_a_time ON builds (video_id)
+  WHERE state = 'working';
+
+CREATE TABLE jobs (
+  job_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  video_id bigint NOT NULL,
+  build_id bigint NOT NULL,
+  kind text NOT NULL,                   -- plan, video, sound, publish
+  part int NOT NULL DEFAULT 0,
+  place timestamptz NOT NULL DEFAULT now(),  -- its place in the line
+  due_at timestamptz NOT NULL DEFAULT now(),   -- not before this time
+  attempt int NOT NULL DEFAULT 0,
+  done_at timestamptz,
+  UNIQUE (build_id, kind, part)
+);
+CREATE INDEX jobs_line ON jobs (place) WHERE done_at IS NULL;
+
+CREATE TABLE erase_jobs (
+  video_id bigint, turn int, due_at timestamptz NOT NULL,
+  done_at timestamptz, PRIMARY KEY (video_id, turn)
+);
+CREATE TABLE positions (
+  viewer_id bigint, video_id bigint,
+  at_s int NOT NULL,                     -- where to continue
+  play uuid NOT NULL,                    -- the running play
+  counted boolean NOT NULL,              -- this play is a view
+  beat_at timestamptz NOT NULL,
+  PRIMARY KEY (viewer_id, video_id)
+) WITH (fillfactor = 85);</code></pre></figure>
+<p>A few rows, while a video of three minutes is being made:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>videos     7301 | Harbour | length_ms 180000 | master NULL
+builds       88 | 7301 | h264 | working | parts_left 1
+jobs   kind   part  attempt  done_at
+       plan      0        1  10:00:04
+       video     0        1  10:00:51
+       video     1        2  NULL          &lt;- first encoder died
+       video     2        1  10:00:50
+       sound     0        1  10:00:13
+positions  viewer 42 | video 6999 | at_s 1284 | counted true</code></pre></figure>
+<p>Two lines carry more than they show. <strong><code>UNIQUE (video_id, codec)</code></strong> makes &quot;uploaded&quot; harmless when it is repeated: the second call finds a build, and stores no second job. And <strong><code>one_at_a_time</code></strong> makes sure that AV1 is not published while H.264 still is, so two &quot;publish&quot; jobs never write the first playlist of one video at the same time.</p>
+<h3 id="the-functions">The functions</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION uploaded(v bigint) RETURNS void LANGUAGE sql
+BEGIN ATOMIC
+  WITH b AS (
+    INSERT INTO builds (video_id, codec)
+    SELECT video_id, 'h264' FROM videos
+    WHERE video_id = v AND deleted_at IS NULL
+    ON CONFLICT DO NOTHING RETURNING build_id)
+  INSERT INTO jobs (video_id, build_id, kind)
+  SELECT v, build_id, 'plan' FROM b;
+END;
+
+CREATE FUNCTION planned(j bigint, ms bigint) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE job jobs; n int;
+BEGIN
+  UPDATE jobs SET done_at = now()
+  WHERE job_id = j AND done_at IS NULL RETURNING * INTO job;
+  IF NOT FOUND THEN RETURN; END IF;
+  INSERT INTO jobs (video_id, build_id, kind, part, place)
+  SELECT job.video_id, job.build_id, 'video', p,
+         job.place + p / 60 * interval '1 minute'
+  FROM generate_series(0, (ms - 1) / 60000) p
+  UNION ALL
+  SELECT job.video_id, job.build_id, 'sound', p, job.place
+  FROM generate_series(0, (ms - 1) / 600000) p
+  WHERE (SELECT codec FROM builds
+         WHERE build_id = job.build_id) = 'h264';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  UPDATE builds SET parts_left = n WHERE build_id = job.build_id;
+  UPDATE videos SET length_ms = ms WHERE video_id = job.video_id;
+END $$;
+
+CREATE FUNCTION finished(j bigint, my_attempt int) RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE job jobs; n int;
+BEGIN
+  UPDATE jobs SET done_at = now()
+  WHERE job_id = j AND attempt = my_attempt AND done_at IS NULL
+  RETURNING * INTO job;
+  IF NOT FOUND THEN RETURN NULL; END IF;     -- somebody else has it
+  UPDATE builds SET parts_left = parts_left - 1
+  WHERE build_id = job.build_id RETURNING parts_left INTO n;
+  IF n = 0 THEN
+    INSERT INTO jobs (video_id, build_id, kind)
+    VALUES (job.video_id, job.build_id, 'publish');
+  END IF;
+  RETURN n;
+END $$;</code></pre></figure>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION published(j bigint, file text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE job jobs;
+BEGIN
+  UPDATE jobs SET done_at = now()
+  WHERE job_id = j AND done_at IS NULL RETURNING * INTO job;
+  IF NOT FOUND THEN RETURN; END IF;
+  UPDATE builds SET state = 'ready' WHERE build_id = job.build_id;
+  UPDATE videos SET master = file
+  WHERE video_id = job.video_id AND deleted_at IS NULL;
+END $$;
+
+CREATE FUNCTION delete_video(v bigint, who bigint) RETURNS boolean
+LANGUAGE sql BEGIN ATOMIC
+  WITH gone AS (
+    UPDATE videos SET deleted_at = now(), master = NULL
+    WHERE video_id = v AND owner_id = who AND deleted_at IS NULL
+    RETURNING video_id)
+  INSERT INTO erase_jobs
+  SELECT video_id, turn, now() + turn * interval '1 day'
+  FROM gone, generate_series(0, 1) turn;
+  SELECT deleted_at IS NOT NULL FROM videos
+  WHERE video_id = v AND owner_id = who;
+END;</code></pre></figure>
+<p>An encoder takes its next job like this:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE jobs SET attempt = attempt + 1,
+                due_at = now() + interval '5 minutes'
+WHERE job_id = (
+  SELECT job_id FROM jobs
+  WHERE done_at IS NULL AND due_at &lt;= now() AND attempt &lt; 5
+  ORDER BY place LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING job_id, video_id, build_id, kind, part, attempt;</code></pre></figure>
+<p><code>SKIP LOCKED</code> steps over jobs that another encoder is just taking, so nobody waits. <code>due_at</code> is the end of the lease. <code>finished()</code> compares the number of the attempt, and does the three steps in one transaction: job done, counter down, and at 0 the job &quot;publish&quot;.</p>
+<p>Why has the function <code>published()</code> the condition <code>deleted_at IS NULL</code>? Because Ana can delete the video while its last part is made. Without it, the video would come back with a list to files that are gone.</p>
+<h3 id="one-statement-for-a-thousand-reports">One statement for a thousand reports</h3>
+<p>An API server collects the reports of one second and writes them together:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>INSERT INTO positions AS p
+SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::int[],
+                     $4::uuid[], $5::boolean[], $6::timestamptz[])
+         AS b (viewer_id, video_id, at_s, play, counted, beat_at)
+ORDER BY viewer_id, video_id
+ON CONFLICT (viewer_id, video_id) DO UPDATE
+SET at_s = excluded.at_s, play = excluded.play,
+    counted = excluded.counted, beat_at = excluded.beat_at
+WHERE p.beat_at &lt; excluded.beat_at
+RETURNING video_id, new.counted AND (old.counted IS NOT TRUE
+                    OR old.play &lt;&gt; new.play) AS new_view;</code></pre></figure>
+<ul>
+<li><strong><code>WHERE p.beat_at &lt; excluded.beat_at</code></strong> ignores a report that comes late, and one that comes twice. Ben&#39;s position never jumps back.</li>
+<li><strong><code>new_view</code></strong> is true exactly once for each play, in the report that passes 30 seconds. <code>old</code> and <code>new</code> in <code>RETURNING</code> exist <a href="https://www.postgresql.org/docs/18/release-18.html">since PostgreSQL 18</a>.</li>
+<li><strong>Two reports by the same person for the same video</strong> in one group end in an error: &quot;ON CONFLICT DO UPDATE command cannot affect row a second time&quot;. Then the whole group is refused, a thousand positions because of one. So the server keeps only the newest of each pair before it sends.</li>
+<li><strong><code>ORDER BY</code></strong> makes all servers lock the rows in the same order. So they can wait for each other, but never in a circle.</li>
+</ul>
+<p>On the laptop, 5 connections wrote 69 such groups a second, 69,000 rows, into a table of 2 million. All of these updates were <strong>HOT</strong>: PostgreSQL put the new version of the row on the same page and did not touch the index. That needs free space on each page, which is what <code>fillfactor = 85</code> keeps, and <strong>no index on a column that changes</strong>. An index on <code>beat_at</code> for the nightly cleaning would look harmless, and would add a second write to each of 10,400 reports a second.</p>
+<p>Every ten seconds, each server adds its sums to the videos and looks at the same time if one has become popular:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH mine AS (
+  SELECT v.video_id, d.seconds, d.views
+  FROM unnest($1::bigint[], $2::bigint[], $3::bigint[])
+       AS d (video_id, seconds, views)
+  JOIN videos v USING (video_id)
+  WHERE v.deleted_at IS NULL ORDER BY v.video_id FOR UPDATE OF v),
+sums AS (
+  UPDATE videos v SET seconds = v.seconds + m.seconds,
+                      views = v.views + m.views
+  FROM mine m WHERE v.video_id = m.video_id
+  RETURNING v.video_id, v.seconds, v.length_ms),
+better AS (
+  INSERT INTO builds (video_id, codec)
+  SELECT video_id, 'av1' FROM sums
+  WHERE seconds * 1000 &gt;= 200 * length_ms
+  ON CONFLICT DO NOTHING RETURNING video_id, build_id)
+INSERT INTO jobs (video_id, build_id, kind, place)
+SELECT video_id, build_id, 'plan', now() + interval '1 hour'
+FROM better;</code></pre></figure>
+<p>The first step locks the videos in the order of their numbers. Without <code>ORDER BY ... FOR UPDATE</code>, eight sessions that added sums for 100 random videos of 200 locked each other out almost at once: one transaction in 8 seconds, in place of 445. If a server dies, up to 10 seconds of its sums are missing. We accepted that in the requirements. If views are paid for, they need <a href="../stream-processing/">a log that is counted again</a>.</p>
+<h3 id="every-key-and-its-lifetime">Every key and its lifetime</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+<th>Lifetime</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>7301/original</code></td>
+<td>Object storage</td>
+<td>30 days in the normal class, then a cold one</td>
+</tr>
+<tr>
+<td><code>7301/h264/2-2/720p/0010.m4s</code></td>
+<td>Storage, CDN</td>
+<td>Until the delete. The content never changes</td>
+</tr>
+<tr>
+<td><code>7301/h264/720p.m3u8</code></td>
+<td>Storage, CDN</td>
+<td>The same: one build for each codec</td>
+</tr>
+<tr>
+<td><code>7301/h264+av1.m3u8</code></td>
+<td>Storage, CDN</td>
+<td>The same. A new format gets a new name</td>
+</tr>
+<tr>
+<td>The row of a video</td>
+<td>Memory of an API server</td>
+<td>5 seconds</td>
+</tr>
+<tr>
+<td>The ticket</td>
+<td>The player&#39;s cookies</td>
+<td>2 hours</td>
+</tr>
+<tr>
+<td>A position</td>
+<td><code>positions</code></td>
+<td>90 days after the last report</td>
+</tr>
+</tbody></table></div>
+<p>No key in this table is ever written twice with another content. That is why the CDN may keep everything for a year, and why nothing here has to be refreshed.</p>
+<h3 id="the-jobs-in-the-background">The jobs in the background</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>-- every minute: a part that failed five times ends the build
+UPDATE builds b SET state = 'failed'
+WHERE state = 'working' AND EXISTS (
+  SELECT FROM jobs j WHERE j.build_id = b.build_id
+  AND j.done_at IS NULL AND j.attempt &gt;= 5 AND j.due_at &lt; now());
+
+-- every hour: uploads that nobody finished
+DELETE FROM videos v
+WHERE created_at &lt; now() - interval '2 days' AND length_ms IS NULL
+  AND NOT EXISTS (SELECT FROM builds b WHERE b.video_id = v.video_id)
+  AND deleted_at IS NULL;
+
+-- every night: jobs of finished builds
+DELETE FROM jobs j USING builds b
+WHERE b.build_id = j.build_id AND b.state = 'ready'
+  AND j.done_at &lt; now() - interval '7 days';
+
+-- all day, 10,000 viewers at a time: old positions
+DELETE FROM positions
+WHERE viewer_id &gt;= $1 AND viewer_id &lt; $1 + 10000
+  AND beat_at &lt; now() - interval '90 days';</code></pre></figure>
+<p>Each of them can stop halfway and simply run again, since each asks for the state and not for a list that somebody made earlier. The first statement is the important one: a file that kills the encoder would otherwise kill one after the other for ever. After five attempts the build is &quot;failed&quot;, the app says so, and a person looks at the file.</p>
+<p>The one for old positions goes through the numbers of the viewers, 10,000 at a time, all day long. So it needs no index.</p>
+<p>The erase worker deletes the files, then the rows in <code>jobs</code> and <code>builds</code>. The row in <code>videos</code> stays without its title, so that the number is never used again.</p>
+<h2 id="build-it">Build it</h2>
+<p>The parts most often wrong are not the pictures. They are the reports, repeats and deletes around them. <code>line.py</code> runs the assembly line without any video: two films, workers that die or stay away for a long time, one film that is deleted at a random moment. After <strong>each</strong> step it looks at the films as a viewer would. Every <code>yield</code> is a place where a worker can die, or another can overtake it.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+
+PARTS = 3
+jobs, builds, videos, store = {}, {}, {}, {}
+
+
+def upload(v):
+    videos[v] = {&quot;master&quot;: None, &quot;deleted&quot;: False}
+    jobs[v, &quot;plan&quot;, 0] = [0, &quot;open&quot;]             # attempt, state
+
+
+def take(job):
+    &quot;&quot;&quot;Also takes a job whose worker seems to be dead.&quot;&quot;&quot;
+    jobs[job][0] += 1
+    return jobs[job][0]
+
+
+def plan(v, attempt):
+    yield                                        # read the index
+    if (v, &quot;plan&quot;, 0) in jobs and jobs[v, &quot;plan&quot;, 0][1] == &quot;open&quot;:
+        jobs[v, &quot;plan&quot;, 0][1] = &quot;done&quot;           # one transaction
+        builds[v] = {&quot;left&quot;: PARTS, &quot;won&quot;: {}}
+        for part in range(PARTS):
+            jobs[v, &quot;part&quot;, part] = [0, &quot;open&quot;]
+
+
+def encode(v, part, attempt):
+    name = f&quot;{v}/{part}-{attempt}&quot;               # a folder of its own
+    for half in (0, 1):
+        yield
+        store[name, half] = f&quot;made by attempt {attempt}&quot;
+    yield
+    job = jobs.get((v, &quot;part&quot;, part))            # one transaction
+    if job and job[1] == &quot;open&quot; and job[0] == attempt:
+        job[1] = &quot;done&quot;
+        builds[v][&quot;won&quot;][part] = name
+        builds[v][&quot;left&quot;] -= 1
+        if builds[v][&quot;left&quot;] == 0:
+            jobs[v, &quot;publish&quot;, 0] = [0, &quot;open&quot;]
+
+
+def publish(v, attempt):
+    if v not in builds:
+        return
+    list_ = [(builds[v][&quot;won&quot;].get(p), half)
+             for p in range(PARTS) for half in (0, 1)]
+    yield
+    store[f&quot;{v}/master&quot;, 0] = list_              # first the file
+    yield
+    if (v, &quot;publish&quot;, 0) in jobs:                # then the row
+        jobs[v, &quot;publish&quot;, 0][1] = &quot;done&quot;
+        if not videos[v][&quot;deleted&quot;]:
+            videos[v][&quot;master&quot;] = f&quot;{v}/master&quot;
+
+
+def delete(v):                                   # one transaction
+    videos[v].update(deleted=True, master=None)
+    jobs[v, &quot;erase&quot;, 0] = [0, &quot;open&quot;]
+    jobs[v, &quot;erase&quot;, 1] = [0, &quot;later&quot;]           # due after a day
+
+
+def erase(v, turn, attempt):
+    for job in [j for j in jobs if j[0] == v and j[1] != &quot;erase&quot;]:
+        del jobs[job]                            # one transaction
+    builds.pop(v, None)
+    yield
+    for name in [n for n in store if n[0].startswith(f&quot;{v}/&quot;)]:
+        del store[name]
+    yield
+    jobs[v, &quot;erase&quot;, turn][1] = &quot;done&quot;
+
+
+def start(job):
+    v, kind, n = job
+    attempt = take(job)
+    return (plan(v, attempt) if kind == &quot;plan&quot; else
+            encode(v, n, attempt) if kind == &quot;part&quot; else
+            publish(v, attempt) if kind == &quot;publish&quot; else
+            erase(v, n, attempt))
+
+
+def check(cached):
+    &quot;&quot;&quot;What a viewer finds at this moment. Returns what is wrong.&quot;&quot;&quot;
+    for v, video in videos.items():
+        if not video[&quot;master&quot;]:
+            continue
+        for name in store.get((video[&quot;master&quot;], 0), [(&quot;no&quot;, 0)]):
+            if name not in store:
+                return &quot;a file is missing&quot;
+            if cached.setdefault(name, store[name]) != store[name]:
+                return &quot;a file has changed&quot;
+
+
+def world(seed):
+    r = random.Random(seed)
+    for table in (jobs, builds, videos, store):
+        table.clear()
+    running, cached = [], {}
+    for v in (1, 2):
+        upload(v)
+    for _ in range(150):
+        open_ = [j for j in jobs if jobs[j][1] == &quot;open&quot;]
+        what = r.random()
+        if what &lt; .25 and open_:
+            running.append(start(r.choice(open_)))
+        elif what &lt; .26 and not videos[1][&quot;deleted&quot;]:
+            delete(1)
+        elif running:
+            story = r.choice(running)
+            if r.random() &lt; .04 or next(story, &quot;end&quot;) == &quot;end&quot;:
+                running.remove(story)            # finished, or died
+        if wrong := check(cached):
+            return wrong
+    for later in (False, True):
+        for story in running if later else ():
+            list(story)                          # slow ones end, too
+        for job in jobs:
+            if later and jobs[job][1] == &quot;later&quot;:
+                jobs[job][1] = &quot;open&quot;            # the next day
+        while open_ := [j for j in jobs if jobs[j][1] == &quot;open&quot;]:
+            list(start(open_[0]))
+        if wrong := check(cached):
+            return wrong
+    if any(not v[&quot;deleted&quot;] and not v[&quot;master&quot;]
+           for v in videos.values()):
+        return &quot;never ready&quot;
+    if videos[1][&quot;deleted&quot;] and any(n[0][0] == &quot;1&quot; for n in store):
+        return &quot;files of a deleted video&quot;
+
+
+if __name__ == &quot;__main__&quot;:
+    ends = [world(seed) for seed in range(20_000)]
+    print(f&quot;{len(ends):,} histories, {sum(map(bool, ends))} wrong&quot;)
+    for wrong in sorted({e for e in ends if e}):
+        print(f&quot;  {wrong}: {ends.count(wrong)}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>20,000 histories, 0 wrong</code></pre></figure>
+<p>It takes some 12 seconds. The parts to read closely:</p>
+<ol>
+<li><strong><code>encode</code></strong> writes into a folder with the number of its attempt, and reports last.</li>
+<li><strong>The transaction in <code>encode</code></strong> has no <code>yield</code> inside: job done, counter down, and &quot;publish&quot; at 0 happen together or not at all.</li>
+<li><strong><code>publish</code></strong> writes the file first and the row second, and looks if the film was deleted meanwhile.</li>
+<li><strong><code>check</code></strong> remembers what each file contained when somebody first saw it, as a CDN does. &quot;A file has changed&quot; means that some viewers would get a mix.</li>
+<li><strong>The end of <code>world</code></strong> lets all slow workers finish after the first erase, as they would in the worst case, before the second erase runs.</li>
+</ol>
+<p><strong>Does this test find anything?</strong> Break the program in one place at a time:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What we broke</th>
+<th>Wrong histories of 20,000</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>All attempts write into the same folder</td>
+<td>12,763: a file has changed</td>
+</tr>
+<tr>
+<td>The row before the playlist</td>
+<td>9,301: a file is missing</td>
+</tr>
+<tr>
+<td>The report is accepted without any check</td>
+<td>5,924: a file is missing</td>
+</tr>
+<tr>
+<td>Only one erase</td>
+<td>3,735: files of a deleted video</td>
+</tr>
+<tr>
+<td>&quot;Publish&quot; ignores a delete</td>
+<td>1,186: a file is missing</td>
+</tr>
+<tr>
+<td>&quot;Plan&quot; may run twice</td>
+<td>2: a file is missing</td>
+</tr>
+<tr>
+<td>Only the state is checked, not the attempt</td>
+<td>0</td>
+</tr>
+</tbody></table></div>
+<p>The last line is no mistake of the test. If a part is finished once and the playlist names the winner, it does not matter <strong>who</strong> wins. A slow encoder that is ready before the second one may well win. The number in <code>finished()</code> is a second lock on the same door. We keep it, because it costs nothing and somebody will change the first one some day.</p>
+<p>And the line before it: 2 of 20,000. No demonstration will ever show you that.</p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of Amazon in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>, read on 28 December 2026: storage as published on 14 December, CloudFront on 18 December, machines on 24 December. All viewers count as if they were in the United States or Europe. An encoder costs $0.319 an hour with 8 cores. The numbers for AV1 are the line &quot;200&quot; of the table above: it is sent for 55% of the time (78% of it after the 200 plays, on 70% of the devices), and 12% of the videos have it.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from formats import CORE, G, SOUND, WORK, av1, h264
+from size import AV1, CORES, H264, LENGTH, MINUTES, ORIGINAL
+from size import PEOPLE, UPLOADS
+
+HOURS, DAYS = 730, 730 / 24
+EDGE = [(10_240, .085), (51_200, .08), (153_600, .06),
+        (512_000, .04), (1_048_576, .03), (5_242_880, .025),
+        (float(&quot;inf&quot;), .02)]
+
+
+def tiers(amount, steps):
+    total, start = 0, 0
+    for end, price in steps:
+        total += max(0, min(amount, end) - start) * price
+        start = end
+    return total
+
+
+watched = PEOPLE * MINUTES / 60 * DAYS           # hours a month
+new = UPLOADS * LENGTH / 60 * DAYS               # hours a month
+gb = 3600 / 8 * 1e6 / G                          # an hour, 1 Mbit/s
+
+
+def bill(share, videos, segment=6):
+    &quot;&quot;&quot;share of the time sent in AV1, videos that have it&quot;&quot;&quot;
+    rate = h264 + share * (av1 - h264)
+    asked = watched * 3600 / segment * 2
+    kept = 12 * new * gb * (sum(H264) + SOUND + videos * sum(AV1))
+    return {
+        &quot;CDN, bytes&quot;: tiers(watched * rate * gb, EDGE),
+        &quot;CDN, requests&quot;: asked * 1e-6,
+        &quot;encoding&quot;: new * (CORES + videos * WORK) * CORE,
+        &quot;storage after a year, to watch&quot;: kept * .021,
+        &quot;  originals, 11 months of them cold&quot;:
+            new * ORIGINAL * gb * (.022 + 11 * .004),
+        &quot;requests to storage, 5% of all&quot;: asked * .05 * .4e-6,
+        &quot;15 API servers, 3 databases&quot;:
+            15 * .0725 * HOURS + 3 * (.478 * HOURS + 1000 * .115),
+    }
+
+
+if __name__ == &quot;__main__&quot;:
+    plain, both = bill(0, 0), bill(.55, .12)
+    print(f&quot;{'dollars a month':37}{'H.264':&gt;10}{'and AV1':&gt;11}&quot;)
+    for name in plain:
+        print(f&quot;{name:37}{plain[name]:10,.0f}{both[name]:11,.0f}&quot;)
+    a, b = sum(plain.values()), sum(both.values())
+    print(f&quot;{'together':37}{a:10,.0f}{b:11,.0f}&quot;)
+    a, b = a / watched * 100, b / watched * 100
+    print(f&quot;{'for an hour watched, in cents':37}{a:10.2f}{b:11.2f}\n&quot;)
+    for s in (2, 4, 6, 10):
+        print(f&quot;segments of {s:2} s: requests cost &quot;
+              f&quot;{bill(0, 0, s)['CDN, requests']:8,.0f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>dollars a month                           H.264    and AV1
+CDN, bytes                            1,515,926  1,180,795
+CDN, requests                            91,250     91,250
+encoding                                 62,369     81,292
+storage after a year, to watch          158,958    169,945
+  originals, 11 months of them cold      56,089     56,089
+requests to storage, 5% of all            1,825      1,825
+15 API servers, 3 databases               2,186      2,186
+together                              1,888,604  1,583,382
+for an hour watched, in cents              2.48       2.08
+
+segments of  2 s: requests cost  273,750
+segments of  4 s: requests cost  136,875
+segments of  6 s: requests cost   91,250
+segments of 10 s: requests cost   54,750</code></pre></figure>
+<p>Not included: people, support, logs, backups, tax, and discounts. With a bill like this you do not pay list prices.</p>
+<ul>
+<li><strong>80% are the bytes of the CDN.</strong> All servers, databases and encoders together are 3 to 5%. A team that spends a year on a faster API works on a tenth of a percent.</li>
+<li><strong>So everything that makes bytes smaller is worth a lot.</strong> AV1 for an eighth of the videos saves $305,000 a month, after its own cost.</li>
+<li><strong>The price of requests is higher than that of encoding.</strong> It depends only on the length of the segments: with 2 seconds it would be $274,000.</li>
+<li><strong>Storage grows for ever.</strong> Each month brings 1.6 PB. After a year it is $215,000 a month, after three years about three times that. Originals are read again only when a new format comes, so they go to a cold class after a month.</li>
+<li><strong>An hour watched costs 2 cents.</strong> Compare that with what an hour brings in, from advertising or a subscription, before you build anything.</li>
+</ul>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to some hundred videos a day</td>
+<td>A service that does all of it, or one encoder with FFmpeg, object storage and a CDN</td>
+<td>Parts, AV1, own reports</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, thousands of videos a day</td>
+<td>Parts, the counter, reports of the players</td>
+<td>AV1 until the CDN costs more than an engineer</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, our brief</td>
+<td>All of it, and a second CDN</td>
+<td>Machines of your own</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day, because it is hard to change later: the original is kept, file names never change their content, all qualities are cut at the same times, and the player gets its hosts from the API and has none built in.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>The first limit is money</strong>, and it follows the hours watched. <a href="../design-video/#what-changes-at-the-size-of-youtube">At the size of YouTube</a> that changes the design.</p>
+<p><strong>The second is the line of jobs.</strong> On Sunday evening everybody uploads. At the peak we need 800 machines, and a provider may not have them at that minute. Then the line grows. Make 360p and 720p first for every video, as a build of its own, and the others afterwards. That is 37% of the work, and people can watch.</p>
+<p><strong>The third is one very long tail.</strong> Half of the videos have fewer than 40 plays, together 4% of all. Yet they cost as much storage as the other half. Their 1080p version could go after a year without a play, and be made again from the original if somebody comes.</p>
+<p><strong>The database is far from its limit</strong>: 6 times the reports would fit on the laptop. Before that, split <code>positions</code> by viewer. Nothing joins it with anything.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ben&#39;s network, for 20 seconds</td>
+<td>Nothing</td>
+<td>The buffer has up to 30 s</td>
+</tr>
+<tr>
+<td>Ben&#39;s network, slower for long</td>
+<td>A softer picture</td>
+<td>The player goes down, and up again later</td>
+</tr>
+<tr>
+<td>One CDN edge</td>
+<td>A short stop</td>
+<td>Names lead to another edge</td>
+</tr>
+<tr>
+<td>The whole CDN</td>
+<td>A stop of some seconds, then it goes on</td>
+<td>After two failed segments, the player takes the second host in <code>hosts</code></td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Popular films run, rare ones stop. Uploads wait</td>
+<td>The CDN has what somebody watched before</td>
+</tr>
+<tr>
+<td>API servers, all</td>
+<td>No new play, no upload. <strong>Running films go on</strong></td>
+<td>List and ticket are in the player</td>
+</tr>
+<tr>
+<td>Database, primary</td>
+<td>The same, for a minute or so</td>
+<td>A replica takes over. Videos in memory still start, from second 0</td>
+</tr>
+<tr>
+<td>One encoder</td>
+<td>One video is five minutes later</td>
+<td>The lease ends</td>
+</tr>
+<tr>
+<td>All encoders</td>
+<td>New videos stay &quot;working&quot;</td>
+<td>Jobs wait. Watching is not affected</td>
+</tr>
+<tr>
+<td>One bad file</td>
+<td>This video fails</td>
+<td>After five attempts it is set aside</td>
+</tr>
+<tr>
+<td>The keys for tickets</td>
+<td>Every film stops with 403</td>
+<td>The most dangerous line. See below</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>See <a href="../design-video/#where-the-parts-stand">where the parts stand</a></td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p><strong>A film that runs needs nothing from us for two hours.</strong> An outage of the API that lasts 30 minutes stops hardly anybody, if tickets are renewed in their second hour. Those with less than 30 minutes left are the reason not to wait until the last minute.</p>
+<p><strong>The key for the tickets</strong> is the one small thing that can stop everybody at the same second. When it is changed, the CDN must accept the <strong>old and the new one</strong> for longer than a ticket lives. First add the new key at the CDN, wait until it is known at all edges, then sign with it, and remove the old one a day later. Try that every month, so that it is a habit when it is urgent.</p>
+<p><strong>The second CDN is empty when it is needed.</strong> Its first hour goes to the storage: 312,000 viewers ask for 104,000 files a second, and even with 80% found at the edges, 21,000 a second reach the shield. So 5% of all plays use the second one <strong>every day</strong>. Then it has the popular films, and you know that it works.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p>The general part is in <a href="../design-url-shortener/#run-it-every-day">the first design</a>. This is special here:</p>
+<p><strong>A new version of the encoder.</strong> It can make files that are correct and look wrong, for one kind of phone or one kind of film. So a new version first encodes 200 test films: very dark ones, sport, a phone held upright, 25 and 59.94 frames a second, a film without sound. A program compares the VMAF score, the size and the number of frames with the old version. Then it gets 1% of the new videos for a day, and the reports of the players decide. A build stays with the version that began it.</p>
+<p><strong>Make everything again</strong>, because a mistake in a version was found, or a new format arrives. 3 million hours a year in AV1 are 47 million core hours, or $1.9 million. So nobody does this for all. Sort by the plays of the last month and stop where it no longer pays. Give these jobs a place far back in the line, so that Ana never waits for them.</p>
+<p><strong>Change the qualities</strong>, for example add 1440p. Old videos keep their list. A list names what it has, and a player takes what it finds. There is no day on which everything must be the same.</p>
+<p><strong>Restore the database</strong> to an earlier time. Videos published after it are &quot;working&quot; again or unknown, but their files exist. A program reads the names in the storage and compares: a build whose lists are complete is published again, without encoding. This is possible because the names contain everything: video, codec, part, attempt.</p>
+<p><strong>Rights.</strong> API servers may sign uploads for <code>original</code> only and cannot read files. Encoders may read originals and write under a video, and cannot delete. Only the erase worker may delete. Encoders have no way to the internet and no password of the database, since they <a href="../design-video/#security-and-abuse">open files made by strangers</a>.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Plays that start within 2 s</td>
+<td>95%</td>
+<td>Below 85% for 10 minutes</td>
+</tr>
+<tr>
+<td><strong>Time spent waiting</strong>, share of the time watched</td>
+<td>0.3%</td>
+<td>Over 1% for 5 minutes, also for a single country, CDN or type of device</td>
+</tr>
+<tr>
+<td>Plays that end with an error</td>
+<td>0.2%</td>
+<td>Over 1% for 5 minutes</td>
+</tr>
+<tr>
+<td>Starts answered with 200</td>
+<td>Over 99.95%</td>
+<td>Below 99.5% for 5 minutes</td>
+</tr>
+<tr>
+<td><strong>A test film</strong>, uploaded every 5 minutes and watched to the end</td>
+<td>Ready after 1 minute</td>
+<td>Not ready after 10, twice</td>
+</tr>
+<tr>
+<td>Oldest job in line, H.264</td>
+<td>Seconds</td>
+<td>Over 5 minutes</td>
+</tr>
+<tr>
+<td><strong>Builds with <code>parts_left</code> 0 and no list</strong>, older than 10 minutes</td>
+<td><strong>0</strong></td>
+<td>At the first one, in working hours</td>
+</tr>
+<tr>
+<td>Found at the edge or shield</td>
+<td>95%</td>
+<td>Below 85%: something has made names that differ</td>
+</tr>
+</tbody></table></div>
+<p>These values are examples. Take your own from a normal week.</p>
+<p><strong>An average over everybody hides the one that suffers.</strong> If a CDN fails in one country with 2% of the viewers, and they wait for half of their time, the total goes from 0.3% to 1.3%. If it is one internet provider with 0.2%, the total goes to 0.4%, which looks like any other evening. So look at the groups: country, provider, device, CDN, version of the app.</p>
+<p><strong>A trap:</strong> when things get very bad, the numbers can improve. People with a bad network give up and send no reports any more. So the number of running plays belongs beside every quality number. If waiting falls and plays fall too, nothing is better.</p>
+<p><strong>What does 99.95% allow?</strong> 22 minutes in a month without starts, or 375,000 of 750 million plays.</p>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p><strong>Encoders open files from strangers.</strong> A video file is a complicated thing, and programs that read them had many holes. So an encoder runs in a container without a network and without rights, gets one file, has a limit for memory and time, and is thrown away after a while. Set the kinds of input by name. A playlist is a valid input for FFmpeg, too, and could name <code>file:///etc/passwd</code> as its first segment. The option <code>-protocol_whitelist</code> and a fixed input format close that.</p>
+<p><strong>A small file can be a large film.</strong> 10 MB of black can last a hundred hours at 16,000 by 16,000 points. &quot;Plan&quot; checks length, size and frames a second before any part is stored.</p>
+<p><strong>A ticket can be passed on.</strong> Whoever has the cookie can watch for two hours. That is acceptable for free videos. For paid ones, bind it to a play, and count how many plays an account has at once: the reports show it.</p>
+<p><strong>Somebody uses you as a free film store.</strong> Limits for uploads each day, grown with the age of the account, and an alarm for a new video with a lot of traffic and no plays with reports.</p>
+<p><strong>Views can be bought.</strong> A program can send reports without watching. Count a play once, limit plays for each address and account, and compare with the CDN&#39;s own logs: a view without segments was none.</p>
+<p><strong>Forbidden material.</strong> Between &quot;0 left&quot; and &quot;publish&quot; there is a natural place: the build waits for one more job that compares the film with known fingerprints. It is one more part for the counter. When something is found later, <code>delete_video</code> with the reason &quot;blocked&quot; does the rest.</p>
+<h2 id="worked-example-the-last-episode">Worked example: the last episode</h2>
+<p>A series ends tonight. The last episode is announced for 20:00. On a usual evening 312,000 people watch. Tonight a million more press &quot;play&quot; between 20:00 and 20:02.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Usual peak</th>
+<th>Tonight</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Starts a second</td>
+<td>868</td>
+<td>9,200</td>
+<td>22,500 requests for all 15 API servers</td>
+</tr>
+<tr>
+<td>Reports a second</td>
+<td>10,400</td>
+<td>43,800</td>
+<td></td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>0.72 Tbit/s</td>
+<td>3.0 Tbit/s</td>
+<td>Ask before</td>
+</tr>
+<tr>
+<td>Files from the storage</td>
+<td>5,200 a second</td>
+<td>Hardly more</td>
+<td>It is one film</td>
+</tr>
+<tr>
+<td>Database, rows a second</td>
+<td>10,400</td>
+<td>43,800</td>
+<td>69,000 on the laptop</td>
+</tr>
+<tr>
+<td>Encoders</td>
+<td>6,400 cores</td>
+<td>The same</td>
+<td>The film was ready yesterday</td>
+</tr>
+</tbody></table></div>
+<p><strong>The API servers break first.</strong> 53,000 requests a second meet 22,500. Not because of the film, which costs us two requests for each viewer in the first minutes, but because of the <strong>reports</strong>. Three measures, in this order:</p>
+<ol>
+<li><strong>Ask for fewer reports.</strong> Each answer to a start contains <code>report_every</code>. Tonight it says 120. Then the reports of the new viewers fall to 8,300 a second. The app has understood this field since the first day, so nothing has to be released.</li>
+<li><strong>Spread the start.</strong> The app gets the list for the episode from 19:30 on, with <code>&quot;from&quot;: &quot;20:00:00&quot;</code>, and the first segments with it. At 20:00 it starts by itself without asking anybody.</li>
+<li><strong>Fill the edges.</strong> At 19:00, a program asks each region of the CDN for the first five minutes in all qualities.</li>
+</ol>
+<p>With 120 seconds and half of the starts done before, there are 5,000 starts, 10,400 usual and 8,300 new reports: 23,700. It is still slightly too much. So start 15 more servers for the evening. They hold nothing, and cost $1.10 an hour together.</p>
+<p><strong>What is no problem?</strong> The film itself. A million people ask for the same 600 segments, in four qualities. Each edge fetches a file once, and while it is on its way, all others wait for the same answer. For a CDN, a film that everybody watches is easier than a million that one person each watches.</p>
+<p><strong>What would have broken with another choice?</strong> If each viewer had a playlist of their own with signed names, we would have made a million lists in two minutes. And if the player had to ask us for permission before each segment, the million would be 167,000 requests a second.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-it-is-live">What if it is live?</h3>
+<p>A football match cannot be cut into parts that are made side by side: minute 60 does not exist yet. The picture arrives, and segments must leave at the same speed.</p>
+<p><code>O</code> feeds the CDN as before. What changes:</p>
+<ul>
+<li><strong>One encoder, all the time.</strong> It must be faster than real time for all qualities, and there is no second try. So <strong>two</strong> do the same work in two zones, with segments cut at the same clock times. The origin takes whichever comes first.</li>
+<li><strong>The playlist changes every segment.</strong> It names the last minutes, and its lifetime at the CDN is about half a segment. It is the only file here that is read again and again. The segments stay as they were.</li>
+<li><strong>The delay is made of segments.</strong> A player wants about three before it starts. With 6 seconds that is 18, plus encoding and transport: the neighbour with an antenna cheers half a minute earlier. Segments of 2 seconds bring it to about 8. <strong>Low-latency HLS</strong> sends pieces of a segment while it is still being made, and reaches two to five. Below a second you need another technique, <a href="../realtime/">WebRTC</a>, which gives up the CDN&#39;s simple files.</li>
+<li><strong>The buffer is small</strong>, so the player has less time to react, and stops are more frequent. Delay and stops are two ends of the same rope.</li>
+</ul>
+<p>After the match, the segments are the first build of an ordinary video.</p>
+<h3 id="what-if-people-pay-for-the-film">What if people pay for the film?</h3>
+<p>A ticket decides who gets the files. It does not decide what happens to them. Film companies ask for <strong>DRM</strong>: the segments are encrypted, and the key is given only to a protected part of the device, which decodes the picture without letting the program see it. Browsers offer it through <a href="https://www.w3.org/TR/encrypted-media-2/">Encrypted Media Extensions</a>.</p>
+<ol>
+<li>An encoder encrypts each segment. One encrypted file works for all common systems, if they agree on <a href="https://www.w3.org/TR/eme-stream-mp4/">the scheme</a>. So storage and CDN stay the same.</li>
+<li>The player asks a <strong>licence server</strong> for the key. It checks the subscription, the country and the number of devices, and answers with rules: until when, up to which quality, also without a network.</li>
+<li>The licence server is now needed for each start. It belongs to the 99.95%.</li>
+</ol>
+<p>It makes copying harder and does not end it. Somebody can always film a screen. A <strong>watermark</strong> at least tells who.</p>
+<h3 id="what-if-it-must-be-ready-faster">What if it must be ready faster?</h3>
+<p>A clip of 20 seconds in a chat should be there at once. Two ideas, both used by Facebook in <a href="https://www.cs.princeton.edu/~wlloyd/papers/sve-sosp17.pdf">its video system</a>:</p>
+<ul>
+<li><strong>Begin before the end.</strong> The app cuts the film at key frames and sends the pieces. Encoders work on the first while the last is still on its way. Then the waiting time is that of the last piece.</li>
+<li><strong>Shrink before sending.</strong> On a slow network, the phone encodes the film smaller first.</li>
+</ul>
+<p>In our design, &quot;plan&quot; would run after the first piece, and the number of parts would not be known. So the counter needs a second condition: 0 left <strong>and</strong> &quot;all pieces have arrived&quot;, both in the same row, changed under the same lock.</p>
+<h3 id="what-changes-at-the-size-of-youtube">What changes at the size of YouTube?</h3>
+<p>YouTube says that <a href="https://blog.youtube/inside-youtube/new-era-video-infrastructure/">over 500 hours of video</a> arrive each minute. That is 86 times our brief. Let 100 times as many people watch:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Our brief</th>
+<th>About 100 times</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Traffic at the peak</td>
+<td>0.72 Tbit/s</td>
+<td>72 Tbit/s</td>
+<td>Own caches inside internet providers</td>
+</tr>
+<tr>
+<td>Bytes at $0.02 a GB</td>
+<td>$1.5 million a month</td>
+<td>$150 million</td>
+<td>The same</td>
+</tr>
+<tr>
+<td>Cores for H.264</td>
+<td>2,100</td>
+<td>185,000</td>
+<td>Chips made for it</td>
+</tr>
+<tr>
+<td>Originals a year</td>
+<td>11 PB</td>
+<td>940 PB</td>
+<td>Cold storage, smaller originals</td>
+</tr>
+<tr>
+<td>Reports a second</td>
+<td>10,400</td>
+<td>1 million</td>
+<td>A log, and sums by stream processing</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Your own CDN.</strong> At this size it is cheaper to put your own servers <strong>into the networks of the providers</strong>. Google gives them <a href="https://support.google.com/interconnect/answer/9058809">servers of its Global Cache</a>, which answer 70 to 90% of what can be cached. The provider saves traffic to the outside, so both want it. Netflix does the same with <a href="https://openconnect.netflix.com/en/">Open Connect</a>, and because it knows its films, it <a href="https://openconnect.netflix.com/deploymentguide.pdf">fills the servers when there is little traffic</a>. YouTube cannot know what will be popular tomorrow, so its caches must learn it.</li>
+<li><strong>Your own chips.</strong> Google built <a href="https://research.google/pubs/warehouse-scale-video-acceleration-co-design-and-deployment-in-the-wild/">one for video</a>, 20 to 33 times more efficient than its programs on ordinary processors. That moves the line of <code>formats.py</code>: if the work costs a twentieth, a better format pays for nearly every video. <strong>A cheaper part changes a decision, not only the bill.</strong></li>
+<li><strong>Cells.</strong> Videos are divided by number into groups with their own database, line and encoders. The next video of a user may be in another cell, and a broken cell stops a tenth.</li>
+<li><strong>Reports become a stream.</strong> A million a second go into a <a href="../kafka/">log</a>. One reader keeps the positions, one counts views, one looks for places where people wait.</li>
+</ul>
+<p>What stays the same: segments, the player that chooses, names that never change, parts, and the counter that finds the last one.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>A service that does everything.</strong> Upload, encoding, CDN and player for a price by the minute. Right for most products. Compare its price for an hour watched with our 2 cents, and keep your originals in your own storage, so that you can leave.</p>
+<p><strong>A queue such as RabbitMQ or SQS in place of the table of jobs.</strong> Drawn in most designs. It hands out work well. But &quot;264 done, now publish&quot; is not a question that a queue can answer, so there is a database with a counter anyway. Then a job in the queue and the row in the database can disagree. With 8 jobs a second the table alone is simpler.</p>
+<p><strong>A workflow engine.</strong> It describes &quot;plan, then 264 parts, then publish&quot; as one program and <a href="../schedulers-workflows/">remembers how far it is</a>. A good choice as soon as there are more steps: subtitles, fingerprints, previews, a person who has to approve. The rule with the folder for each attempt remains, since an engine repeats steps, too.</p>
+<p><strong>Make a quality only when somebody asks.</strong> It fits photos, which take milliseconds. A segment of 6 seconds takes a second or more on several cores, so the first viewer would wait at every segment. It can be right for the long tail, one quality ready and the others on demand.</p>
+<p><strong>One file for each quality in place of segments.</strong> The playlist names ranges of bytes in one large file. There are fewer objects, and moving them to a cold class costs less. But parts made side by side must then be joined into one file.</p>
+<p><strong>Files from person to person.</strong> Viewers of the same film send segments to each other. It saves the CDN&#39;s bytes for a live event, and brings problems with networks, batteries and privacy.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<details><summary>Why does the player start low, when most people have a fast network?</summary><p>It does not know the network yet, and the first segment decides how long the screen is black. 6 seconds in 360p are half a megabyte, and in 1080p 2.3 MB. On 5 Mbit/s that is 0.8 seconds against 3.7. A player can do better if it remembers the speed of the last film on this network. Then it starts one step below it. Never start at the top.</p>
+</details><details><summary>What happens to people who watch while AV1 is published?</summary><p>Nothing. Their player has the old list, <code>h264.m3u8</code>, and all its files still exist. The new list has another name, <code>h264+av1.m3u8</code>, and only new plays get it. This is why no file is ever overwritten: old and new can live side by side for as long as somebody needs the old one.</p>
+</details><details><summary>Could two encoders both see 0 left?</summary><p>No. Each <code>UPDATE ... SET parts_left = parts_left - 1</code> locks the row of the build until its transaction ends, so the values come one after the other: 2, 1, 0. And a part can count only once, since <code>finished()</code> first closes the job and returns if that was done before. If somebody repeats a report, the counter does not move.</p>
+</details><details><summary>Why one minute for a part, and not six seconds?</summary><p>Each part has a price besides the encoding: take the job, start the program, read from the key frame before, report. That is one or two seconds of work that produces nothing. With 46 seconds of work it is a few percent, with 5 seconds a third. Smaller parts would make a long film ready sooner, but it already is after a minute. Larger ones lose more when a machine is taken away, and the last part decides the time for all.</p>
+</details><details><summary>What if one part takes much longer than all others?</summary><p>A minute full of confetti needs far more work than a face in front of a wall. The film waits for its slowest part. After most parts are done, the line can start the last ones a second time on other machines and take the first result. This is safe here, because attempts have their own folders and only one can win. It costs a little work and removes the longest waits.</p>
+</details><details><summary>Is the original really never touched again?</summary><p>It is read when a new format is made, and for a repair. For most videos that never happens. You could delete originals after a year and make new formats from the 1080p version, with a small loss of quality. That would save about a quarter of the storage bill, since most originals lie in a cold class. It cannot be taken back, so it is a decision for the business, and people should know it if they think of you as their archive.</p>
+</details><details><summary>Can a viewer get a quality that the subscription does not include?</summary><p>With one ticket for the whole folder, yes: the names of the files can be guessed from the list. If qualities are sold, the ticket must name them. Put each in a folder of its own at the front, such as <code>7301/uhd/</code>, and sign tickets for one or both. With DRM, use different keys, and the licence server gives out only those that were paid for.</p>
+</details><details><summary>Why are reports not sent to the CDN, which is always there?</summary><p>It is possible, and some do it: the player asks for a tiny file with the report in its address, and the CDN writes a log line. The logs arrive minutes later. That is fine for statistics, and too late for &quot;continue on the television&quot;. It is a good second way if the API is down.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The player chooses the quality</td>
+<td>The server chooses</td>
+<td>It knows its buffer, and files stay equal for all</td>
+<td>Never for films. Calls and games need the other way</td>
+</tr>
+<tr>
+<td>Segments of 6 s</td>
+<td>2 s</td>
+<td>A third of the requests</td>
+<td>It is live</td>
+</tr>
+<tr>
+<td>Parts of a minute</td>
+<td>The whole film</td>
+<td>A long film is ready in minutes, a crash costs one part</td>
+<td>Films are all shorter than two minutes</td>
+</tr>
+<tr>
+<td>A counter in one row</td>
+<td>Count the open parts</td>
+<td>Exactly one finds the 0</td>
+<td>Thousands of parts end each second in one build</td>
+</tr>
+<tr>
+<td>A folder for each attempt</td>
+<td>Write the same names</td>
+<td>A file never changes</td>
+<td>Never</td>
+</tr>
+<tr>
+<td>AV1 after 200 plays</td>
+<td>For all, or never</td>
+<td>12% of the videos have 86% of the plays</td>
+<td>Encoding becomes 10 times cheaper</td>
+</tr>
+<tr>
+<td>A ticket for two hours</td>
+<td>Ask us for each file</td>
+<td>Running films need none of our servers</td>
+<td>Access must end within seconds</td>
+</tr>
+<tr>
+<td>Lose some seconds of counts</td>
+<td>Store each view</td>
+<td>10,000 rows a second less</td>
+<td>Views are paid for</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? For a page with a few short clips, take one MP4 with 720p and the index at the front, behind a CDN. For courses with some hundred videos, take a service, or run one FFmpeg command for each video on your own computer and upload the result. You need this chapter when people upload faster than one machine can work.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Netflix</strong> showed in 2014 with experiments on <a href="https://web.stanford.edu/class/cs244/papers/sigcomm2014-video.pdf">over half a million people each</a> that a player can choose the quality from its buffer alone, with 10 to 20% fewer stops. The speed of the network is needed mainly at the start, while the buffer is still empty.</p>
+<p><strong>Facebook</strong> first ran one long script for each video. Its successor, <a href="https://www.cs.princeton.edu/~wlloyd/papers/sve-sosp17.pdf">SVE</a>, cuts videos at key frames, in the app if possible, and works on them while the rest is still uploading. The time between the end of an upload and the moment it can be shared became 2.3 to 9.3 times shorter. Its system had tens of millions of uploads a day.</p>
+<p><strong>Facebook</strong> also decides <a href="https://engineering.fb.com/2021/04/05/video-engineering/how-facebook-encodes-your-videos/">who gets a better format</a> by benefit divided by cost. About a third of the videos make up most of the time watched. All get a quick H.264 version first.</p>
+<p><strong>Instagram</strong> made two basic sets for each video, and <a href="https://engineering.fb.com/2022/11/04/video-engineering/instagram-video-processing-encoding-reduction/">spent more than 80% of its computers</a> on them. Then it made one of them from the other, by repackaging and without encoding again. That needed 94% less work, and the free machines make better formats for what people really watch.</p>
+<p><strong>YouTube</strong> <a href="https://saeed.github.io/CS8803_DNS_Spring2024/assets/vcu_asplos2021.pdf">cuts each video into chunks</a> that are encoded in parallel, and decodes each once for all sizes. Before its own chips, the format VP9 was made only for the most popular videos, after the upload. With them, it can be made at the time of upload.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Counting what is left.</strong> Two workers end together, each sees one open part, and the film never appears. Use one counter that is changed under a lock.</p>
+<p><strong>Cutting the sound like the pictures.</strong> Each join adds a block. Nobody hears it in a test of ten seconds. After four hours it is five seconds.</p>
+<p><strong>The same file names for a second attempt.</strong> A slow machine overwrites a file that the CDN already gave to half of the viewers.</p>
+<p><strong>Key frames where the encoder likes them.</strong> Then segment 7 of one quality begins at another moment than segment 7 of the next, and the picture jumps when the quality changes.</p>
+<p><strong>Testing with one&#39;s own network.</strong> In an office every rule is good. Slow the browser down to 1 Mbit/s and cut it off for ten seconds.</p>
+<p><strong>A lifetime of a few minutes for segments.</strong> They never change. Each request that goes back to the storage costs money and time for nothing.</p>
+<p><strong>Encoding everything in the best format.</strong> Half of the videos are played fewer than 40 times. The work for them is never earned back.</p>
+<p><strong>Looking only at one&#39;s own servers.</strong> They are green while a city waits. Ask the players.</p>
+<p><strong>A second CDN that is only in the contract.</strong> On the day it is needed, it is empty, and its settings are a year old.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-fewer-key-frames">1. Fewer key frames</h3>
+<p>We set a key frame every 2 seconds. With one every 6 seconds, the same quality needs about 8% fewer bytes. What is that worth a month, with the first column of <code>cost.py</code>? What gets worse, and how would you find out if anybody notices?</p>
+<details><summary>Solution</summary><p>The pictures are 2.18 of 2.31 Mbit/s, so 8% of them are 0.17, or 7.5% of all bytes. Put the smaller rate into <code>bill()</code>: that is about $111,000 a month. Jumping gets worse: after a jump, the decoder has to work through up to 6 seconds of frames before it can show the right one. A television from ten years ago decodes little faster than it plays. A new phone needs a fraction of a second. Try it: 1% of new videos with the longer distance, and compare the time from a jump to the picture for each type of device. A mixed answer is possible, too: jump to the start of the segment, and not to the exact second.</p>
+</details><h3 id="2-remove-the-overlap">2. Remove the overlap</h3>
+<p>In <code>cut.py</code>, set <code>extra</code> to 1 in place of 4 for the last line, and then change <code>[first - begin:]</code> to <code>[0:]</code>. Predict the number of blocks each time. Is the second version right?</p>
+<details><summary>Solution</summary><p>Both print 3,000 blocks. The first is still right in length. One block before is the least that is needed, and a few more let the encoder settle. The second has the right number and the <strong>wrong blocks</strong>: each part begins with what belongs to its predecessor, so everything after the first part is 21 ms late, and a block is heard twice at each join. The program does not notice, because it only counts. A test that compares lengths proves nothing about the content. To find it, decode both versions and compare the samples around each join.</p>
+</details><h3 id="3-lose-the-last-part">3. Lose the last part</h3>
+<p>In <code>line.py</code>, replace the counter by counting. Look <strong>before</strong> a <code>yield</code> if another part of this video is open. After it, mark the job as done, and store &quot;publish&quot; if none was open. How many histories end badly, and with which message?</p>
+<details><summary>Solution</summary><p>Each encoder looks at the state before its own change and that of the others is visible, as two transactions do:</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>    job = jobs.get((v, &quot;part&quot;, part))
+    others = [j for j in jobs if j[:2] == (v, &quot;part&quot;)
+              and j[2] != part and jobs[j][1] == &quot;open&quot;]
+    yield
+    if job and v in builds and job == [attempt, &quot;open&quot;]:
+        job[1] = &quot;done&quot;
+        builds[v][&quot;won&quot;][part] = name
+        if not others:
+            jobs[v, &quot;publish&quot;, 0] = [0, &quot;open&quot;]</code></pre></figure>
+<p>301 of 20,000, all with &quot;never ready&quot;. All parts are made, no job is open, and nothing is broken that an alarm would see. In 98% of the histories it works, so a test by hand finds nothing. In real life the last parts end close together, because they started together, and it happens more often.</p>
+</details><h3 id="4-a-new-format-for-old-films">4. A new format for old films</h3>
+<p>A new format needs 30% fewer bytes than AV1, and six times its work. 40% of the devices can play it. From how many plays on is it worth making, for a video that has AV1? Use the numbers of <code>formats.py</code>.</p>
+<details><summary>Solution</summary><p>The pictures in AV1 have 1.23 Mbit/s on average, and 30% less saves 0.37. An hour at 1 Mbit/s is 0.419 GB, so an hour watched saves 0.37 × 0.419 × $0.02 × 0.4 = $0.00124. The work is 6 × 15.6 = 93.6 core hours for an hour of video, or $3.73. Storage for a year adds 2.4 Mbit/s × 0.419 × $0.021 × 12 = $0.25. Together $3.98, so about <strong>3,200 plays</strong>. With the model of the program, about 1.2% of the videos get that far, and half of all the time watched comes after that point. The first plays are over by then, so make it for videos that still have plays coming, and not for those that had them.</p>
+</details><h3 id="5-subtitles">5. Subtitles</h3>
+<p>Ana wants subtitles in ten languages, made by a program that listens to the film. It needs four minutes for an hour of sound, and it fails now and then. The video must not wait for it. What do you change in the tables, in the counter and in the playlists?</p>
+<details><summary>Solution</summary><p>Subtitles are <strong>not</strong> a part for the counter, or a failure would hold back the film. They are a build of their own: <code>codec = &#39;subtitles&#39;</code> (the <code>CHECK</code> must allow it), with a plan, one job for the text and one for each language, and its own <code>parts_left</code>. The rule <code>one_at_a_time</code> would now make AV1 wait for it. That is acceptable, or the index gets a column for the kind. &quot;Publish&quot; writes a new first playlist with the group of subtitles under a new name, <code>h264+subtitles.m3u8</code>, and changes the row. Plays that are running do not get them, new ones do. If it fails five times, this build is &quot;failed&quot;, and the video stays as it is.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>Segments make a film into files</strong> that never change and are equal for everybody. So a CDN can do nearly all the work, and running films need none of our servers.</li>
+<li><strong>The player chooses the quality</strong>, for each segment, from its buffer and the speed of the last files. The best rule also gives up a file that will come too late.</li>
+<li><strong>Parts are encoded side by side.</strong> Pictures fit if every part starts with a key frame and carries its own time. Sound needs an overlap, or it drifts.</li>
+<li><strong>A counter in one row finds the last part.</strong> To count the open ones fails exactly when two end together.</li>
+<li><strong>Each attempt has its own folder</strong>, and the playlist names the winner. So a slow encoder can do no harm.</li>
+<li><strong>Files first, then the list, then the row.</strong> Nobody ever sees half a film. A delete goes the other way, and runs twice.</li>
+<li><strong>The bytes are 80% of the bill.</strong> A better format pays for videos that are played often, and to wait until the plays have proven it costs little.</li>
+<li><strong>Only the players know what people see.</strong> Look at waiting by country, provider and device, and always beside the number of plays.</li>
+</ul>
+<p>In this chapter nothing moved but bytes. A film stands still in its storage until somebody wants it, and nothing in the world changes while Ben watches. Now let the things themselves move. 300,000 drivers send their place every four seconds, somebody at a street corner wants the nearest one, and two people must not get the same car. Most of what arrives is worthless a moment later, and some of it must never be lost. That is <a href="../design-ride-sharing/">ride sharing</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can explain what a player looks at when it chooses the next segment, and why it starts with a small one</li><li>I can compare rules based on speed and on the buffer, and say what giving up a segment adds</li><li>I can name the settings that make parts of a film fit together, and explain why sound needs an overlap</li><li>I can show with two transactions why counting open parts loses the last one, and repair it with a counter</li><li>I can say what happens after a crash at any step between the upload and the published film</li><li>I can work out from how many plays on a better format pays for itself</li><li>I can say what 2, 6 and 10 seconds for a segment mean for the start, for waiting and for the bill</li><li>I can list what still works when the API, the database, the encoders, the storage or the CDN is down</li><li>I can explain what changes for live video, and why its delay is a multiple of the segment length</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-social-feed/" class="prev"><span class="aside">Previous</span><span>11.8 Design: Social Feed, Then Twitter/X Scale</span></a><a href="../design-ride-sharing/" class="next"><span class="aside">Next</span><span>11.10 Design: Ride Sharing, Then Uber Scale</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-book-in-slices">Start with a book in slices</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#hard-decision-1-who-chooses-the-quality">Hard decision 1: who chooses the quality?</a></li><li><a href="#hard-decision-2-how-is-a-long-film-ready-in-minutes">Hard decision 2: how is a long film ready in minutes?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-the-last-episode">Worked example: the last episode</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
