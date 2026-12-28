@@ -96,4 +96,5 @@ export const seo = {
 'design-messaging': ['Chat System Design: From One Server to WhatsApp Scale', 'Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.'],
 'design-social-feed': ['Social Feed System Design: Twitter/X News Feed Step by Step', 'Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.'],
 'design-video': ['Video Streaming System Design: YouTube Step by Step', 'Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.'],
+'design-ride-sharing': ['Ride Sharing System Design: Uber Step by Step', 'Design Uber: driver positions in memory, nearest cars, matching in rounds, one driver never booked twice, lost messages, surge prices, tests and monthly cost.'],
 };

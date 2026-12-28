@@ -1886,7 +1886,7 @@ Subtitles are **not** a part for the counter, or a failure would hold back the f
 - **The bytes are 80% of the bill.** A better format pays for videos that are played often, and to wait until the plays have proven it costs little.
 - **Only the players know what people see.** Look at waiting by country, provider and device, and always beside the number of plays.
 
-In this chapter nothing moved but bytes. A film stands still in its storage until somebody wants it, and nothing in the world changes while Ben watches. Now let the things themselves move. 300,000 drivers send their place every four seconds, somebody at a street corner wants the nearest one, and two people must not get the same car. Most of what arrives is worthless a moment later, and some of it must never be lost. That is [ride sharing](https://sanoy24.github.io/system-design-academy-site/design-ride-sharing/).
+In this chapter nothing moved but bytes. A film stands still in its storage until somebody wants it, and nothing in the world changes while Ben watches. Now let the things themselves move. 300,000 drivers send their place every four seconds, somebody at a street corner wants the nearest one, and two people must not get the same car. Most of what arrives is worthless a moment later, and some of it must never be lost. That is [ride sharing](https://sanoy24.github.io/system-design-academy-site/design-ride-sharing/index.md).
 
 ## Mastery checklist
 

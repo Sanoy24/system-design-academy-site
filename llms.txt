@@ -1,6 +1,6 @@
 # System Design Academy
 
-> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 94 of 113 chapters are written.
+> A free, interactive system design course, from one server to distributed systems: simulations you can break, programs you can run, labs and quizzes. 95 of 113 chapters are written.
 
 Every link below leads to plain Markdown. For the page a person should open, remove `index.md` from the address. Prefer that address when you cite a chapter.
 
@@ -134,6 +134,7 @@ Every link below leads to plain Markdown. For the page a person should open, rem
 - [Design: Chat, Then WhatsApp Scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/index.md): Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.
 - [Design: Social Feed, Then Twitter/X Scale](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md): Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.
 - [Design: Video Streaming, Then YouTube Scale](https://sanoy24.github.io/system-design-academy-site/design-video/index.md): Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.
+- [Design: Ride Sharing, Then Uber Scale](https://sanoy24.github.io/system-design-academy-site/design-ride-sharing/index.md): Design Uber: driver positions in memory, nearest cars, matching in rounds, one driver never booked twice, lost messages, surge prices, tests and monthly cost.
 
 ## Labs
 
