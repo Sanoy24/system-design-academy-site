@@ -12,7 +12,7 @@ import { buildSearch } from './search-dialog.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), side = $('sidebar'), scrim = $('scrim'), sideBtn = $('side-toggle');
-const wide = matchMedia('(min-width: 900px)');
+const wide = matchMedia('(min-width: 1000px)');
 
 // ---- theme ----
 function setTheme(theme) {
@@ -39,7 +39,7 @@ function themeButton(theme) {
 const markPage = page => document.querySelectorAll('[data-page]').forEach(a => (a.dataset.page === page ? a.setAttribute('aria-current', page === 'chapters' ? 'true' : 'page') : a.removeAttribute('aria-current')));
 
 // ---- the chapter list ----
-// Two controls do the same: the button at the left of the navbar (from 900px) and "Chapters". On a wide screen they show or hide the column, and the choice is saved.
+// Two controls do the same: the button at the left of the navbar (from 1000px) and "Chapters". On a wide screen they show or hide the column, and the choice is saved.
 // Compact (narrow screens, the home page and the map): they open the list over the page.
 let full = ''; // 'home' or 'map': pages that use the whole width
 const compact = () => !!full || !wide.matches;
@@ -64,16 +64,29 @@ function toggleMenu(open) {
   menuButton();
   if (open) sidebar.reveal();
 }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const gliding = new WeakMap();
 function applySide(value) {
   const root = document.documentElement;
   if ((root.dataset.side ?? 'shown') === value) return;
   // The text wraps differently afterwards, so keep the block being read at the same height on the screen.
   const block = [...main.querySelectorAll('.prose > *, .dash > *')].find(el => el.getBoundingClientRect().bottom > 80);
   const before = block?.getBoundingClientRect().top;
+  // Both columns take their new width at once, and glide from the old place to the new one.
+  const columns = [...main.querySelectorAll('.page, .aside-col, .dash, .ws')].map(el => {
+    const x = el.getBoundingClientRect().left;
+    gliding.get(el)?.cancel();
+    return [el, x];
+  });
   root.dataset.side = value;
   menuButton();
   if (value === 'shown') sidebar.reveal();
   if (block && scrollY > 0) scrollBy({ top: block.getBoundingClientRect().top - before, behavior: 'instant' });
+  if (calm.matches || compact()) return;
+  for (const [el, x] of columns) {
+    const by = x - el.getBoundingClientRect().left;
+    if (by) gliding.set(el, el.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, 0, 0, 1)' }));
+  }
 }
 
 const openSearch = buildSearch($('search'));
@@ -130,11 +143,11 @@ async function route() {
   // A page that was opened directly keeps the fuller title of its file.
   if (!first || main.querySelector('[data-static]')?.dataset.static !== (lab !== null ? `lab/${lab}` : words[0])) document.title = c ? `${lab === null ? '' : 'Lab: '}${c.title} · System Design Academy` : map ? 'System Design Roadmap: What to Learn, in Order · System Design Academy' : progress ? 'Progress · System Design Academy' : 'System Design Academy';
   countPage(lab !== null ? `lab/${lab}` : design ? 'design/workspace' : words[0]); // never the id of a learner's own design
-  sidebar.setCurrent(c ? c.slug : '');
+  sidebar.setCurrent(c ? c.slug : '', lab === null);
   markPage(map ? 'map' : progress ? 'progress' : design !== null ? 'design' : c ? 'chapters' : '');
   if (!first) scrollTo(0, 0);
   // render functions fill `mine` and check alive() after each await, so a slow page cannot replace a newer one
-  const ctx = { main, view: mine, alive: () => view === mine, at, direct: first };
+  const ctx = { main, view: mine, alive: () => view === mine, at, direct: first, onRead: sidebar.setReading };
   const moveFocus = !first;
   first = false;
   await (design !== null ? import('./workspace.js').then(m => (design ? m.renderDesign(design, ctx) : m.renderDesigns(ctx)))

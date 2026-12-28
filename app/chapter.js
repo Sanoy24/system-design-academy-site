@@ -143,32 +143,50 @@ function nextUp(c) {
 
 // ---- page ----
 
-// Contents list, inline and at the side, that follows the reading position. `onHere` gets the id of the current heading.
-export function contents(body, slug, view, onHere = () => {}, below = null) {
+// Contents list, inline and at the side, that follows the reading position.
+// `onHere` gets the id of the current section, `onRead` the share of the text (0 to 1) that has been scrolled through.
+export function contents(body, slug, view, { onHere = () => {}, onRead = () => {}, below = null } = {}) {
   const heads = [...body.querySelectorAll('h2')];
   const links = heads.map(x => h('a', { href: href(slug, x.id) }, x.textContent));
-  const list = cls => h('ol', { class: cls }, links.map(a => h('li', {}, cls === 'toc-list' ? a : a.cloneNode(true))));
+  const subs = heads.map(() => []); // the subsections of each section, as [heading, link]
+  let part = -1;
+  for (const x of body.querySelectorAll('h2, :scope > h3')) {
+    if (x.localName === 'h2') part++;
+    else subs[part]?.push([x, h('a', { href: href(slug, x.id) }, x.textContent)]);
+  }
+  const side = () => h('ol', { class: 'toc-list' }, links.map((a, n) => h('li', {}, a, subs[n].length > 0 && h('ol', {}, subs[n].map(([, s]) => h('li', {}, s))))));
+  const inline = () => h('ol', {}, links.map(a => h('li', {}, a.cloneNode(true))));
   const many = heads.length > 2;
 
-  let here = null, frame = 0;
+  let here = null, hereSub = null, frame = 0;
   const spy = () => {
     frame = 0;
     let i = -1;
     heads.forEach((x, n) => { if (x.getBoundingClientRect().top < 140) i = n; });
     if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0) i = heads.length - 1;
-    if (i === here) return;
+    const text = body.getBoundingClientRect();
+    onRead(Math.min(1, Math.max(0, scrollY / Math.max(1, text.bottom + scrollY - innerHeight))));
+    const sub = subs[i]?.findLast(([x]) => x.getBoundingClientRect().top < 140)?.[1] ?? null;
+    if (i === here && sub === hereSub) return;
+    hereSub?.removeAttribute('data-sub');
+    sub?.setAttribute('data-sub', '');
+    links[here]?.removeAttribute('aria-current');
+    hereSub?.removeAttribute('aria-current');
+    (sub ?? links[i])?.setAttribute('aria-current', 'location');
+    const moved = i !== here;
     here = i;
+    hereSub = sub;
     links.forEach((a, n) => a.toggleAttribute('data-here', n === i));
     // Keep the current entry in sight in a long list, without moving the page.
-    const a = links[Math.max(i, 0)], box = a?.closest('.toc-list'), r = a?.getBoundingClientRect(), b = box?.getBoundingClientRect();
+    const a = sub ?? links[Math.max(i, 0)], box = a?.closest('.toc-list'), r = a?.getBoundingClientRect(), b = box?.getBoundingClientRect();
     if (i < 0) box?.scrollTo(0, 0);
     else if (box && (r.top < b.top + 30 || r.bottom > b.bottom - 30)) box.scrollTop += r.top - b.top - b.height / 3;
-    onHere(heads[i]?.id);
+    if (moved) onHere(heads[i]?.id);
   };
   const onScroll = () => { frame ||= requestAnimationFrame(spy); };
   return {
-    inline: many && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), list('')),
-    side: (many || below) && h('div', { class: 'aside-col' }, many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, icon('chapters'), 'On this page'), list('toc-list')), below),
+    inline: many && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), inline()),
+    side: (many || below) && h('div', { class: 'aside-col' }, many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, icon('chapters'), 'On this page'), side()), below),
     // Call once the page is in the document. Goes to the heading `at` first, if there is one.
     async start({ at, alive }) {
       view.goTo = id => {
@@ -211,9 +229,9 @@ export async function renderChapter(c, ctx) {
   body.innerHTML = callouts(marked.parse(text)); // chapters are our own files, not user input
   const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
   enhance(body, c, marked);
-  const toc = contents(body, c.slug, view, at => {
+  const toc = contents(body, c.slug, view, { below: nextUp(c), onRead: ctx.onRead, onHere: at => {
     if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
-  }, nextUp(c));
+  } });
   const finish = finishBar(c);
   main.replaceChildren(h('div', { class: 'with-toc' },
     h('article', { class: 'page' }, header(c, state, minutes),
