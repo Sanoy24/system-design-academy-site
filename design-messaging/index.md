@@ -60,7 +60,7 @@ The request is: "People write to each other and in groups of up to 200. Messages
 - **Sending works 99.95% of the time.** That is 22 minutes of failure in a month.
 - **Whatever breaks, all devices end with the same chat**, normally within five minutes after they are connected again.
 
-Out of scope: calls, a list of people to follow, channels with a million readers. A feed is [the next design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/). Photos go straight to object storage with a signed address, [as in the last chapter](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md#define-the-api), and the message carries only the key of the file.
+Out of scope: calls, a list of people to follow, channels with a million readers. A feed is [the next design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md). Photos go straight to object storage with a signed address, [as in the last chapter](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/index.md#define-the-api), and the message carries only the key of the file.
 
 ### Words
 
@@ -1655,7 +1655,7 @@ Why not one enormous system? A bad release, a full disk or a wrong setting then 
 
 ### What if a group is very large?
 
-With 100,000 people, it is another product with the same screen. One message would be 100,000 lookups and copies, and the ticks would need the lowest of 100,000 marks. So: no ticks, no presence, no push for each entry. The chat keeps its log and its numbers. Members who look at it subscribe to the channel of the chat. The others see "812 new" when they open the app, because the head minus their mark says so. **The work moves from the writer to the readers.** When that is right and when it is not is the main question of [the next design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/).
+With 100,000 people, it is another product with the same screen. One message would be 100,000 lookups and copies, and the ticks would need the lowest of 100,000 marks. So: no ticks, no presence, no push for each entry. The chat keeps its log and its numbers. Members who look at it subscribe to the channel of the chat. The others see "812 new" when they open the app, because the head minus their mark says so. **The work moves from the writer to the readers.** When that is right and when it is not is the main question of [the next design](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md).
 
 ## Other designs you will meet
 
@@ -1867,7 +1867,7 @@ A column `ends_at` on the entry, set by the server from its own clock and the se
 - **What you keep decides the size.** 105 days fill 16 shards. The archive takes the rest. WhatsApp keeps messages only until they are delivered.
 - **End-to-end encryption** needs an identity key and prekeys for each device and sender keys for groups. It takes history, search and push texts from the server, and leaves order and delivery as they are. Who writes to whom stays visible.
 
-In a group of 200 we copied each message to everybody at the moment it was written. Now let one person have 50 million readers, and let each reader follow 500 people. Should a post be copied 50 million times, or should each reader collect 500 lists, every time the app opens? That is the [social feed](https://sanoy24.github.io/system-design-academy-site/design-social-feed/).
+In a group of 200 we copied each message to everybody at the moment it was written. Now let one person have 50 million readers, and let each reader follow 500 people. Should a post be copied 50 million times, or should each reader collect 500 lists, every time the app opens? That is the [social feed](https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md).
 
 ## Mastery checklist
 

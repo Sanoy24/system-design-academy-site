@@ -120,7 +120,7 @@ part('Real-World System Design', [
   ch('design-file-storage', 'Design: File Storage and Sync', ['object-storage', 'conflicts-crdts', 'design-pastebin'], 'File storage service; chunking and deduplication', { viz: ['tour-file-storage'], done: true }),
   ch('design-image-hosting', 'Design: Image Hosting Platform', ['design-file-storage', 'async-overload'], 'Image hosting platform', { viz: ['tour-image-hosting'], done: true }),
   ch('design-messaging', 'Design: Chat, Then WhatsApp Scale', ['realtime', 'design-notifications', 'specialized-databases', 'auth'], 'Chat application; WhatsApp-like messaging system; presence; end-to-end encryption', { viz: ['tour-messaging'], done: true }),
-  ch('design-social-feed', 'Design: Social Feed, Then Twitter/X Scale', ['hot-spots', 'design-image-hosting', 'search'], 'Social media feed; Twitter/X-like platform; fan-out on write and read'),
+  ch('design-social-feed', 'Design: Social Feed, Then Twitter/X Scale', ['hot-spots', 'design-image-hosting', 'search'], 'Social media feed; Twitter/X-like platform; fan-out on write and read', { viz: ['tour-social-feed'], done: true }),
   ch('design-video', 'Design: Video Streaming, Then YouTube Scale', ['design-image-hosting', 'schedulers-workflows'], 'Video streaming platform; YouTube-like architecture; transcoding and adaptive bitrate'),
   ch('design-ride-sharing', 'Design: Ride Sharing, Then Uber Scale', ['search', 'realtime', 'stream-processing', 'multi-region'], 'Ride-sharing platform; Uber-like architecture; matching and location updates'),
   ch('design-ecommerce', 'Design: E-commerce Platform', ['cross-service-consistency', 'search', 'hot-spots'], 'E-commerce platform; inventory and flash sales'),

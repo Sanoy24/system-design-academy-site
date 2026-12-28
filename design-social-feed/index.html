@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design: Social Feed, Then Twitter/X Scale · System Design Academy</title>
-<meta name="description" content="Social media feed, Twitter/X-like platform, fan-out on write and read.">
+<title>Social Feed System Design: Twitter/X News Feed Step by Step · System Design Academy</title>
+<meta name="description" content="Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="System Design Academy">
-<meta property="og:title" content="Design: Social Feed, Then Twitter/X Scale">
-<meta property="og:description" content="Social media feed, Twitter/X-like platform, fan-out on write and read.">
+<meta property="og:title" content="Social Feed System Design: Twitter/X News Feed Step by Step">
+<meta property="og:description" content="Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.">
 <meta property="og:url" content="https://sanoy24.github.io/system-design-academy-site/design-social-feed/">
 <meta property="og:image" content="https://sanoy24.github.io/system-design-academy-site/images/social.png">
 <meta property="og:image:width" content="1200">
@@ -40,7 +40,13 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
 <link rel="modulepreload" href="../app/search.js">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/design-social-feed/">
+<meta name="robots" content="max-image-preview:large, max-snippet:-1">
+<link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/design-social-feed/index.md">
+<link rel="describedby" type="text/plain" href="https://sanoy24.github.io/system-design-academy-site/llms.txt">
+<meta property="article:published_time" content="2026-12-28">
+<meta property="article:modified_time" content="2026-12-28">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/design-social-feed/#article","url":"https://sanoy24.github.io/system-design-academy-site/design-social-feed/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/design-social-feed/","name":"Design: Social Feed, Then Twitter/X Scale","headline":"Social Feed System Design: Twitter/X News Feed Step by Step","description":"Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-28","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Social media feed","Twitter/X-like platform","fan-out on write and read"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Design: Social Feed, Then Twitter/X Scale","item":"https://sanoy24.github.io/system-design-academy-site/design-social-feed/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
 <script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
 <script type="module" src="../app/main.js"></script>
@@ -58,8 +64,1761 @@
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
 <div class="with-toc" data-static="design-social-feed"><article class="page"><header class="ch-head"><p class="ch-part">Part 11: Real-World System Design</p><h1><span class="num">11.8</span> Design: Social Feed, Then Twitter/X Scale</h1><p class="ch-meta"><span>Builds on <a href="../hot-spots/">Hot Partitions and Hot Keys</a>, <a href="../design-image-hosting/">Design: Image Hosting Platform</a>, <a href="../search/">Search Infrastructure and Indexing</a></span></p></header>
-<div class="prose"><p>This chapter is not written yet. It will cover:</p><ul><li>Social media feed</li><li>Twitter/X-like platform</li><li>fan-out on write and read</li></ul></div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-messaging/" class="prev"><span class="aside">Previous</span><span>11.7 Design: Chat, Then WhatsApp Scale</span></a><a href="../design-video/" class="next"><span class="aside">Next</span><span>11.9 Design: Video Streaming, Then YouTube Scale</span></a></nav></article>
-<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav></div>
+<div class="prose"><p>Ana writes a post. Ana has 200 followers, and each of them should find it at the top of their screen a few seconds later. That sounds easy: write it into 200 lists.</p>
+<p>Now Star writes a post. Star has 50 million followers. Do you write it into 50 million lists? At 300,000 a second that takes almost three minutes, and Star&#39;s friends answer after ten seconds. Some people then see the answer before the question.</p>
+<p>So do it the other way round. Store each post once, and collect when somebody looks. But a person follows 200 others, and people look far more often than they write. Now every look asks 200 questions, five million a second in all.</p>
+<p>A social feed is a decision about <strong>when to do the work: when somebody writes, or when somebody reads</strong>. Both answers are right, for different accounts. The hard part starts after that, when half the work was done early and the world has changed since: a post was deleted, somebody was unfollowed, a reader was away for a month.</p>
+<h2 id="what-you-will-learn">What you will learn</h2>
+<p>By the end of this chapter you should be able to:</p>
+<ul>
+<li>Price copying on write and collecting on read for each pair of reader and author, and say where the line between them lies and why.</li>
+<li>Explain what is really special about an account with 50 million followers. It is not the total cost.</li>
+<li>Build a feed from two sources, and say for each source down to which point it can be trusted.</li>
+<li>Rebuild a lost list while new posts arrive, and prove that none is missed.</li>
+<li>Make a delete and an unfollow work at once, without touching a single list.</li>
+<li>Say what still works when Redis is empty, and how to fill it again without breaking the database.</li>
+<li>Rank a feed, count likes on a post that a million people like, and say what changes at ten times the size.</li>
+</ul>
+<p>You need <a href="../hot-spots/">hot spots</a>, <a href="../design-image-hosting/">image hosting</a> and <a href="../search/">search</a>. When an older idea returns, this chapter says in a sentence what it is.</p>
+<h2 id="start-with-letterboxes-and-a-notice-board">Start with letterboxes and a notice board</h2>
+<p>In a small town, people write to each other. The post office copies each letter and puts a copy into the letterbox of everybody who should get it. Reading is easy: you open one box, and everything is there.</p>
+<p>Then the mayor writes to all 50,000 people. The post office could make 50,000 copies. Instead it pins <strong>one sheet on the notice board</strong> in its hall. Everybody who comes for their letters looks at the board as well.</p>
+<p>Few people have something for the board, so it is small, and a quick look is enough. If everybody pinned their letters there, you would search it for an hour.</p>
+<p>The comparison breaks in two places. We have 27 halls, so the board hangs 27 times and all copies must be equal. And nobody can take a letter back from a letterbox, while our people delete posts and expect them to be gone.</p>
+<h2 id="your-turn-first">Your turn first</h2>
+<p>Take 30 to 45 minutes with the problem before you read on. Decide what happens when Star posts, and what a reader sees who comes back after a month.</p>
+<p><design-social-feed></design-social-feed></p>
+<h2 id="understand-the-problem">Understand the problem</h2>
+<p>The request is: &quot;People follow others and write short posts. The home page shows the newest posts of everybody they follow.&quot; The brief adds the numbers: 50 million people a day open the feed 10 times each, they write 20 million posts a day, a person follows 200 others on average and 5,000 at most, and the largest account has 50 million followers.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer we assume</th>
+<th>What it changes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>In which order?</td>
+<td>Newest first</td>
+<td>No model is needed. <a href="../design-social-feed/#what-if-the-best-posts-come-first">Later</a> we rank</td>
+</tr>
+<tr>
+<td>How soon must a post appear?</td>
+<td>Within 5 seconds</td>
+<td>Copying may happen after the answer</td>
+</tr>
+<tr>
+<td>May a feed miss a post?</td>
+<td>For a while, if the page says so. Never for good</td>
+<td>Lists may be lost if they can be made again</td>
+</tr>
+<tr>
+<td>How fast does a delete work?</td>
+<td>Within 10 seconds, everywhere</td>
+<td>Lists hold numbers, not texts</td>
+</tr>
+<tr>
+<td>How fast does an unfollow work?</td>
+<td>On the next page</td>
+<td>Each page checks the follow list</td>
+</tr>
+<tr>
+<td>How far back can people scroll?</td>
+<td>As far as they like</td>
+<td>Old pages may be slower</td>
+</tr>
+<tr>
+<td>Is a profile public?</td>
+<td>Yes</td>
+<td>Everybody may see every post. <a href="../design-social-feed/#security-and-abuse">Blocking</a> is the exception</td>
+</tr>
+</tbody></table></div>
+<p><strong>Functional requirements</strong>: write and delete a post, with text up to 500 characters and up to four photos; follow and unfollow; read the feed page by page; read the posts of one person.</p>
+<p><strong>Non-functional requirements:</strong></p>
+<ul>
+<li><strong>A page in under 300 ms</strong> for 99 of 100 requests, measured at our servers.</li>
+<li><strong>A post that got a 201 is never lost.</strong></li>
+<li><strong>Reading works 99.95% of the time.</strong> That is 22 minutes of failure in a month. A page that says &quot;some posts may be missing&quot; counts as working.</li>
+<li><strong>No deleted post, and nobody you do not follow, on any page.</strong></li>
+</ul>
+<p>Out of scope: private messages, <a href="../design-messaging/">which are another design</a>, advertisements, moderation. Photos go straight to object storage <a href="../design-image-hosting/#define-the-api">as in image hosting</a>, and the post carries only their keys.</p>
+<h3 id="words">Words</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning here</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Push</strong> (fan-out on write)</td>
+<td>Copy a post into a list for each reader when it is written</td>
+</tr>
+<tr>
+<td><strong>Pull</strong> (fan-out on read)</td>
+<td>Collect the posts of all followed accounts when somebody reads</td>
+</tr>
+<tr>
+<td><strong>List</strong></td>
+<td>The numbers of the newest posts for one reader, in Redis</td>
+</tr>
+<tr>
+<td><strong>Board</strong></td>
+<td>All recent posts of large accounts, in the memory of each feed server</td>
+</tr>
+<tr>
+<td><strong>Large account</strong></td>
+<td>One with 10,000 followers or more. Its posts go on the board</td>
+</tr>
+<tr>
+<td><strong>Floor</strong></td>
+<td>The point down to which a source knows everything</td>
+</tr>
+<tr>
+<td><strong>Text</strong></td>
+<td>The post itself, as opposed to its number</td>
+</tr>
+</tbody></table></div>
+<p>A list holds <strong>numbers and not texts</strong>: the number of the post and the number of its author, 16 bytes. One text then exists once, however many lists point to it.</p>
+<h2 id="estimate-the-size">Estimate the size</h2>
+<p>&quot;200 followers on average&quot; hides the shape of the problem. Follower counts are very uneven, so we need a model. <code>size.py</code> gives the account in place <code>r</code> of the ranking <code>50 million / r^0.75</code> followers. With 100 million accounts this makes 198 on average, which fits the brief. We also assume that accounts with more followers write more: 0.1 posts a day with 50 followers, up to 5 a day from 10,000 followers on. The peak is 3 times the average, and every second visit scrolls to a second page. The model is an example. Put in your own counts as soon as you have them.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>DAY, PEAK = 86_400, 3
+PEOPLE, OPENS, POSTS, ACCOUNTS = 50e6, 10, 20e6, 100e6
+
+
+def show(name, value, unit=&quot;a second&quot;):
+    print(f&quot;{name:45}{value:&gt;12,.0f} {unit}&quot;)
+
+
+def rank_groups():
+    &quot;&quot;&quot;Accounts from the most followed to the least, in groups.&quot;&quot;&quot;
+    rank = 1
+    while rank &lt;= ACCOUNTS:
+        width = max(1, rank // 200)
+        yield 50e6 / (rank + (width - 1) / 2) ** 0.75, width
+        rank += width
+
+
+def posts_a_day(followers):
+    return min(5, 5 * (followers / 10_000) ** 0.76)
+
+
+groups = list(rank_groups())
+edges = sum(n * f for f, n in groups)
+copies = sum(n * f * posts_a_day(f) for f, n in groups)
+
+if __name__ == &quot;__main__&quot;:
+    show(&quot;follows in all, billions&quot;, edges / 1e9, &quot;&quot;)
+    show(&quot;followers of an account, on average&quot;, edges / ACCOUNTS, &quot;&quot;)
+    show(&quot;receivers of a post, on average&quot;, copies / POSTS, &quot;&quot;)
+    print()
+    pages = PEOPLE * OPENS * 1.5 / DAY * PEAK       # half scroll on
+    show(&quot;posts written, peak&quot;, POSTS / DAY * PEAK)
+    show(&quot;pages of 20 posts read, peak&quot;, pages)
+    show(&quot;  posts shown&quot;, pages * 20)
+    print()
+    show(&quot;copy each post to all receivers, peak&quot;,
+         copies / DAY * PEAK)
+    show(&quot;  only to lists in use, 60%&quot;, copies / DAY * PEAK * .6)
+    show(&quot;collect 198 lists for each page, peak&quot;,
+         pages * edges / ACCOUNTS)
+    print()
+    show(&quot;posts, for each year&quot;, POSTS * 365 * 311 / 1e9, &quot;GB&quot;)
+    show(&quot;follows, from both sides&quot;, edges * 185 / 1e9, &quot;GB&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>follows in all, billions                               20 
+followers of an account, on average                   198 
+receivers of a post, on average                     1,410 
+
+posts written, peak                                   694 a second
+pages of 20 posts read, peak                       26,042 a second
+  posts shown                                     520,833 a second
+
+copy each post to all receivers, peak             979,386 a second
+  only to lists in use, 60%                       587,632 a second
+collect 198 lists for each page, peak           5,166,228 a second
+
+posts, for each year                                2,270 GB
+follows, from both sides                            3,670 GB</code></pre></figure>
+<p>Read it as a designer:</p>
+<ul>
+<li><strong>Posts are few.</strong> 694 a second at the peak is work for one database.</li>
+<li><strong>A post has 1,410 receivers, not 200.</strong> An average account has 198 followers, but accounts with many followers write more often. Whoever multiplies posts by 200 is wrong by a factor of seven.</li>
+<li><strong>Copying everything is 980,000 writes a second.</strong> That is possible, and it is a lot.</li>
+<li><strong>Collecting everything is 5.2 million list reads a second.</strong> That is five times more.</li>
+<li><strong>520,000 posts are shown each second.</strong> Whatever we decide about lists, fetching the texts is the largest number of reads. So the texts need a cache.</li>
+<li><strong>The follow table is larger than the posts of a year.</strong> 20 billion pairs are stored from both sides, because we ask both &quot;whom does Ben follow?&quot; and &quot;who follows Ana?&quot;.</li>
+</ul>
+<h2 id="define-the-api">Define the API</h2>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>POST /v1/posts
+Idempotency-Key: 6f1c1a52-0a8b-4b0e-9c55-1d2f7c0c9e11
+{&quot;text&quot;: &quot;The boats are back.&quot;, &quot;images&quot;: [&quot;a8f3k2m9q1&quot;]}
+
+201 Created
+{&quot;id&quot;: &quot;261839209348733953&quot;, &quot;author&quot;: &quot;4711&quot;, &quot;at&quot;: 1798439266123}</code></pre></figure>
+<p>The app makes the key when somebody presses &quot;post&quot;, and stores it with the text. If the answer is lost, it sends both again and gets the same <code>id</code>. The <code>id</code> travels as a string, because JavaScript stores whole numbers exactly <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER">only up to 2^53</a>.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>GET /v1/feed?limit=20
+GET /v1/feed?limit=20&amp;before=261839209348733953
+
+200 OK
+Cache-Control: private, no-store
+{&quot;posts&quot;: [{&quot;id&quot;: &quot;261839...&quot;, &quot;author&quot;: {&quot;id&quot;: &quot;4711&quot;,
+   &quot;name&quot;: &quot;Ana&quot;}, &quot;text&quot;: &quot;The boats are back.&quot;, ...}],
+ &quot;next&quot;: &quot;261801443210035210&quot;,
+ &quot;complete&quot;: true}</code></pre></figure>
+<p><code>before</code> is a <strong>cursor</strong>: &quot;older than this post&quot;. New posts are added on top while Ben reads, and page 2 still continues exactly where page 1 ended. With <code>page=2</code> everything would have moved down, and Ben would see some posts twice.</p>
+<p><code>complete: false</code> means: this page is right, but some posts may be missing for now. The app shows a small line, and asks again after a minute.</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>PUT    /v1/following/4711     -&gt; 200 {&quot;following&quot;: true}
+DELETE /v1/following/4711     -&gt; 200 {&quot;following&quot;: false}
+DELETE /v1/posts/261839209348733953     -&gt; 204
+GET    /v1/people/4711/posts?before=... -&gt; 200, like the feed</code></pre></figure>
+<p>Following is a <code>PUT</code> on an address, not a <code>POST</code>, so that a repeat changes nothing.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>When</th>
+<th>What the app does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>Text empty or over 500 characters, more than four photos</td>
+<td>Show it. Do not repeat</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Login missing or ended</td>
+<td>Log in, then repeat with the same key</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Blocked by this person</td>
+<td>Show &quot;not possible&quot;</td>
+</tr>
+<tr>
+<td>404</td>
+<td>No such post or person, or not your post</td>
+<td>Remove it from the screen</td>
+</tr>
+<tr>
+<td>409</td>
+<td>You follow 5,000 already</td>
+<td>Say so</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many posts or follows</td>
+<td>Wait for <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>503</td>
+<td>A shard or all feed servers are away</td>
+<td>Keep the text, repeat after 1, 2, 4 seconds plus a random part</td>
+</tr>
+</tbody></table></div>
+<h2 id="hard-decision-1-write-early-or-collect-late">Hard decision 1: write early or collect late?</h2>
+<p>Think of one pair: Ben follows Ana. There are two ways to bring Ana&#39;s posts to Ben.</p>
+<ul>
+<li><strong>Push</strong> costs something each time <strong>Ana writes</strong>.</li>
+<li><strong>Pull</strong> costs something each time <strong>Ben reads</strong>.</li>
+</ul>
+<p>So for this pair, compare how often Ana writes with how often Ben reads. How many followers Ana has does not appear in the question. A paper from Yahoo Research <a href="https://jeffterrace.com/docs/feeding-frenzy-sigmod10-web.pdf">showed this in 2010</a>: the total cost becomes the smallest if you decide for each pair alone, by the ratio of these two rates.</p>
+<p>What do they cost here? On the laptop, one push into a Redis list takes about 3 microseconds, and one of 200 lists collected from PostgreSQL about 50 (<a href="../design-social-feed/#measure-the-tables">both measured below</a>). Ben loads 15 pages a day:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>The author</th>
+<th>Push, a day</th>
+<th>Pull, a day</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ana, a post every 5 days</td>
+<td>0.2 × 3 = 0.6 µs</td>
+<td>15 × 50 = 750 µs</td>
+</tr>
+<tr>
+<td>Star, 5 posts a day</td>
+<td>5 × 3 = 15 µs</td>
+<td>750 µs</td>
+</tr>
+</tbody></table></div>
+<p><strong>Push wins, even for Star.</strong> That surprises most people. If a pair costs 15 against 750, then 50 million pairs do too. So the total cost is not the reason to treat Star differently. There are two others:</p>
+<ol>
+<li><strong>Everything comes at once.</strong> 30 million of Star&#39;s followers have a list. Those copies are due in the same second. While they are written, some readers are minutes ahead of others, and everybody else&#39;s posts wait behind them.</li>
+<li><strong>Star&#39;s list can be had almost for free.</strong> It is one list that 50 million people want. If each feed server holds it in its own memory, pull does not cost 50 microseconds, but well under one: a look into a dictionary.</li>
+</ol>
+<p>The second reason is worth more than it seems. Such a <strong>board</strong> is useful for every author whose posts fit into it, not only for a handful of stars. How large should it be? <code>decide.py</code> uses the model of <code>size.py</code>, 4 days of posts, 1,000 bytes in memory for each, and 300,000 pushes a second for the longest single post.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from size import ACCOUNTS, DAY, PEAK, copies, groups, posts_a_day
+
+print(&quot;     from  accounts   posts    seen   GB in   pushes&quot;
+      &quot;   longest&quot;)
+print(&quot;followers  on board   a day  there    memory  a second&quot;
+      &quot;   push, s&quot;)
+for line in (1e3, 3e3, 1e4, 3e4, 1e5, 1e6, 1e9):
+    board = [(f, n) for f, n in groups if f &gt;= line]
+    posts = sum(n * posts_a_day(f) for f, n in board)
+    seen = sum(n * f * posts_a_day(f) for f, n in board)
+    pushes = (copies - seen) / DAY * PEAK * 0.6
+    largest = max(f for f, n in groups if f &lt; line)
+    print(f&quot;{line:9,.0f} {sum(n for f, n in board):9,.0f}&quot;
+          f&quot; {posts:9,.0f}  {seen / copies:4.0%}&quot;
+          f&quot; {posts * 4 * 1000 / 1e9:7.1f} {pushes:10,.0f}&quot;
+          f&quot; {largest * 0.6 / 300_000:9.2f}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>     from  accounts   posts    seen   GB in   pushes   longest
+followers  on board   a day  there    memory  a second   push, s
+    1,000 1,844,637 3,157,753   87%    12.6     75,148      0.00
+    3,000   425,760 1,416,032   77%     5.7    137,502      0.01
+   10,000    85,522   427,610   58%     1.7    249,286      0.02
+   30,000    19,714    98,570   39%     0.4    358,693      0.06
+  100,000     3,975    19,875   25%     0.1    440,128      0.20
+1,000,000       184       920   10%     0.0    528,773      1.99
+1,000,000,000         0         0    0%     0.0    587,632    100.00</code></pre></figure>
+<p>The last line of the table has no board at all. Read it from there upwards:</p>
+<ul>
+<li><strong>With no board</strong>, the largest post is on its way for 100 seconds, if the workers do nothing else.</li>
+<li><strong>From 1 million followers on</strong>, the board has 184 accounts, and the longest push takes 2 seconds. The problem of the stars is solved. The pushes are still 529,000 a second.</li>
+<li><strong>From 10,000 on</strong>, the pushes are less than half. The board holds 1.7 GB, which every feed server can afford.</li>
+<li><strong>From 1,000 on</strong>, they shrink again to a third. But the board needs 12.6 GB in each of 27 servers, and has 37 posts a second to pass on. A reader follows 72 accounts on it, not 32.</li>
+</ul>
+<p>We take <strong>10,000</strong>. 0.09% of the accounts then stand on the board. They write 2% of the posts, and <strong>58% of what people read</strong>.</p>
+<p>So the line is not a fact about fame. It is the point at which a little more memory no longer saves many writes. Yours lies elsewhere, and <code>decide.py</code> finds it.</p>
+<h3 id="the-decision-is-stored-in-the-post">The decision is stored in the post</h3>
+<p>An account grows from 9,999 to 10,000 followers. When do we switch? If the feed servers believe &quot;large&quot; while a worker believes &quot;small&quot;, a post is shown from both sources, or, much worse, from none.</p>
+<p>So nobody has to believe anything. The transaction that stores a post reads the flag of its author, and writes it <strong>into the post</strong>: <code>board = true</code>, or <code>board = false</code> together with a job for the workers. Each post is on exactly one of the two ways, for ever. When the flag of the author changes, the next post goes the other way. A page merges both sources in any case.</p>
+<p>An account goes on the board at 10,000 and leaves it below 8,000, so that it does not jump back and forth each time somebody unfollows.</p>
+<h2 id="hard-decision-2-how-do-copies-stay-right">Hard decision 2: how do copies stay right?</h2>
+<p>A list was written an hour ago. Since then a post was deleted, Ben has unfollowed Ana, a worker has died, and Redis has restarted. We could correct the lists for each of these events. For one delete, that is up to 9,999 corrections, and each of them can fail.</p>
+<p>We do the opposite: <strong>a list is only a proposal. The page decides.</strong> For each page, the feed server does four things with what it finds:</p>
+<ol>
+<li>It throws out entries whose author is not in Ben&#39;s follow list. So an unfollow works on the next page, and no list is touched.</li>
+<li>It counts a number that stands twice once. So a worker may repeat its work.</li>
+<li>It sorts by number. The number begins with the time, so entries may arrive in any order.</li>
+<li>It fetches the texts. A deleted post has none, and is skipped.</li>
+</ol>
+<p>Now the lists may contain too much, or in the wrong order. Only one thing is still forbidden: <strong>something that is missing, and nobody knows it.</strong> The rest of this section is about that.</p>
+<h3 id="every-source-has-a-floor">Every source has a floor</h3>
+<p>A list holds at most 400 to 500 numbers. The board goes back four days. So neither knows everything. But each knows <strong>everything above some point</strong>. We call this point its <strong>floor</strong>, and store it as the last entry of the list.</p>
+<ul>
+<li>Above the highest floor, the feed server merges its sources and needs nobody else.</li>
+<li>Below it, the feed server asks the shards directly. That is pull, and slower. Few people scroll that far.</li>
+</ul>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>           list of Ben            board
+ newest    915 Ana                917 Star
+           911 Cem                912 Star
+           903 Ana                906 Harbour News
+           888 Dora
+           floor: 871             898 Star
+                                  floor: 895 (4 days)
+ ------------------------------------------------  895
+ older     ask the shards of all accounts that Ben follows</code></pre></figure>
+<p>For a page that needs 888, the board cannot say if Star wrote something at 890. So everything below 895 comes from the shards, including 888.</p>
+<p>When a list has over 500 entries, the feed server that reads it sorts it, removes repeats, keeps 400, and writes the oldest of those as the new floor. What was cut off is below the floor, so nobody relies on it.</p>
+<h3 id="rebuild-a-list-while-posts-arrive">Rebuild a list while posts arrive</h3>
+<p>Cem was away for a month. Holding a list for people who do not come is a waste: 40% of our accounts were not here in the last week. So a list ends seven days after it was last read. For a list that does not exist, <a href="https://redis.io/docs/latest/commands/lpushx/"><code>LPUSHX</code></a> does nothing: it adds an entry &quot;only if key already exists and holds a list&quot;. So the workers need not know who is active.</p>
+<p>Cem comes back, and the list must be made: ask the shards for the newest posts of all that Cem follows, and store the result. The obvious order is: read, then write. <strong>It loses posts.</strong> Ana&#39;s post is committed after the read, and its worker finds no list, because the list is not written yet. Cem never sees that post, and nothing in any log says so.</p>
+<p>Following has the same trap. Cem follows Ana. We copy Ana&#39;s older posts, then we write &quot;Cem follows Ana&quot;. Whatever Ana writes in between is in neither.</p>
+<p><code>races.py</code> runs both stories against a post by Ana, in <strong>every</strong> possible order of their steps.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>from itertools import combinations
+
+
+class World:
+    def __init__(self, followed=True):
+        self.posts = []
+        self.followers = {&quot;Cem&quot;} if followed else set()
+        self.feed = None                       # Cem's list in Redis
+
+    def push(self, post):                      # LPUSHX
+        if self.feed is not None:
+            self.feed.insert(0, post)
+
+
+def post(w):                             # Ana writes, a worker pushes
+    w.posts.append(&quot;new&quot;)
+    yield
+    found = set(w.followers)
+    yield
+    if &quot;Cem&quot; in found:
+        w.push(&quot;new&quot;)
+
+
+def return_read_first(w):
+    found = list(w.posts)
+    yield
+    w.feed = found
+
+
+def return_list_first(w):
+    w.feed = [&quot;marker&quot;]                    # pushes land from now on
+    yield
+    found = list(w.posts)
+    yield
+    w.feed = [p for p in w.feed if p != &quot;marker&quot;] + found
+
+
+def follow_read_first(w):
+    for p in list(w.posts):
+        w.push(p)
+    yield
+    w.followers.add(&quot;Cem&quot;)
+
+
+def follow_row_first(w):
+    w.followers.add(&quot;Cem&quot;)
+    yield
+    for p in list(w.posts):
+        w.push(p)
+
+
+def orders(make, other):
+    &quot;&quot;&quot;Run both stories in every possible order of their steps.&quot;&quot;&quot;
+    a, b = [sum(1 for _ in f(make())) + 1 for f in (post, other)]
+    for turns in combinations(range(a + b), a):
+        w = make()
+        stories = post(w), other(w)
+        for i in range(a + b):
+            next(stories[i not in turns], None)
+        yield w.feed
+
+
+def following():
+    w = World(followed=False)
+    w.feed = []
+    return w
+
+
+for name, make, story in (
+        (&quot;comes back: read the posts, make the list&quot;, World,
+         return_read_first),
+        (&quot;comes back: make the list, read the posts&quot;, World,
+         return_list_first),
+        (&quot;follows: read the posts, write the row&quot;, following,
+         follow_read_first),
+        (&quot;follows: write the row, read the posts&quot;, following,
+         follow_row_first)):
+    ends = list(orders(make, story))
+    lost = sum(&quot;new&quot; not in feed for feed in ends)
+    twice = sum(feed.count(&quot;new&quot;) &gt; 1 for feed in ends)
+    print(f&quot;{name:43}{len(ends):3} orders, lost {lost},&quot;
+          f&quot; twice {twice}&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>comes back: read the posts, make the list   10 orders, lost 1, twice 3
+comes back: make the list, read the posts   20 orders, lost 0, twice 15
+follows: read the posts, write the row      10 orders, lost 2, twice 1
+follows: write the row, read the posts      10 orders, lost 0, twice 6</code></pre></figure>
+<p>The rule behind both: <strong>first open the door for new things, then look at what is there.</strong> Then each post is either early enough to be found, or late enough to come through the door. In the middle it is both. That gives a repeat, and a page removes repeats.</p>
+<p>One in ten orders loses the post. In real life the window is a few milliseconds wide, so it is one in many thousand. That is worse, not better: it happens every day, and never on your laptop.</p>
+<h3 id="three-things-that-can-still-go-wrong">Three things that can still go wrong</h3>
+<p><strong>The feed server dies in the middle.</strong> It has made the empty list, and not filled it. The list then looks valid, and Cem has an empty feed for a week. So the empty list is not empty. It holds one entry, a floor above every possible number: &quot;I know nothing&quot;. Whoever reads that rebuilds the list.</p>
+<p><strong>Two feed servers rebuild or tidy the same list.</strong> Cem&#39;s phone and tablet open the app together. Each server read the list, and each now wants to replace what it read by its own result. The second would wipe out what was pushed after the first. So the replacement is a script inside Redis, which runs without interruption. It looks at the last entry first. If this is not the one that I read, somebody was faster, and nothing happens. For this, each floor carries a random number in place of an author.</p>
+<figure class="code"><figcaption><span>lua</span></figcaption><pre><code>-- KEYS: feed:{user}. ARGV: the tail I read, how many I read, new tail
+if redis.call('LINDEX', KEYS[1], -1) ~= ARGV[1] then return 0 end
+redis.call('LTRIM', KEYS[1], 0, -1 - ARGV[2])
+redis.call('RPUSH', KEYS[1], unpack(ARGV, 3))
+redis.call('EXPIRE', KEYS[1], 604800)
+return 1</code></pre></figure>
+<p>New posts are added at the head, and this script changes only the tail. So pushes and tidying never disturb each other.</p>
+<p><strong>The copy that is read is too old.</strong> The proof needs a read that sees every post committed before the door was opened. A replica of the database may be a second behind. So a rebuild reads from the <strong>primaries</strong>. This is the kind of rule that a later &quot;optimization&quot; breaks, so write the reason beside the code.</p>
+<h2 id="grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</h2>
+<p>Start with the least that works, find what breaks first, and add only what repairs it. New parts are outlined in amber.</p>
+<h3 id="stage-1-one-database-and-collect">Stage 1: one database, and collect</h3>
+<p>Two tables, and a page is one query:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT p.post_id, p.author_id FROM follows f CROSS JOIN LATERAL (
+  SELECT post_id, author_id FROM posts
+  WHERE author_id = f.author_id AND body IS NOT NULL
+  ORDER BY post_id DESC LIMIT 20) p
+WHERE f.user_id = $1 ORDER BY p.post_id DESC LIMIT 20;</code></pre></figure>
+<p><code>LATERAL</code> runs the inner query once for each followed account. The index on <code>(author_id, post_id)</code> gives the newest 20 of one author without looking at the others, and the outer query keeps the best 20 of all. Without it, the database would read every post that 200 people ever wrote.</p>
+<p>This page is always right. No copy can be old, since there is none. On the laptop it takes 9.7 ms, and the whole machine does 1,500 pages a second when all posts fit in memory. In our model one page a second at the peak means about 1,900 people a day. So <strong>this design is good for far more people than most products ever have</strong>: some hundred thousand a day on one healthy machine.</p>
+<p><strong>What breaks first?</strong> 26,000 pages a second at 9.7 ms are 253 processor cores that do nothing else.</p>
+<h3 id="stage-2-a-list-for-each-reader">Stage 2: a list for each reader</h3>
+<ol>
+<li><code>write_post</code> stores the post, and in the same transaction a <strong>job</strong>: &quot;copy this to the followers&quot;. So there is no post without its job.</li>
+<li>A <strong>worker</strong> takes the job, reads the followers in groups of 1,000, and pushes the number to each list.</li>
+<li>A page needs three things from Redis: the list, the follow list, and 20 texts. No query runs.</li>
+</ol>
+<p>The price is a second copy of the truth, and everything that <a href="../design-social-feed/#hard-decision-2-how-do-copies-stay-right">the second hard decision</a> is about.</p>
+<p><strong>What breaks next?</strong> Star posts.</p>
+<h3 id="stage-3-the-board">Stage 3: the board</h3>
+<ol>
+<li>Reading and writing become two programs. The <strong>feed servers</strong> hold 1.7 GB of memory and change rarely. The <strong>API servers</strong> hold nothing.</li>
+<li>Each feed server asks the database once a second for new, changed and deleted posts of large accounts. That is 5 rows a second on average.</li>
+<li>A page merges the list from Redis with the board in memory.</li>
+</ol>
+<p>Why ask, and not send? A server that asks knows how old its board is. One that waits for messages cannot tell &quot;nothing happened&quot; from &quot;I am cut off&quot;. And 27 small questions a second are nothing for a database.</p>
+<p><strong>What breaks next?</strong> The size. 20 billion follows and a year of posts are 5.9 TB.</p>
+<h3 id="stage-4-shards">Stage 4: shards</h3>
+<p>We divide everything by <strong>person</strong>. A person&#39;s posts, the people they follow, and the people who follow them are on one shard. 8,192 logical shards are spread over 16 machines, <a href="../partitioning-sharding/">so that machines can be added later</a>.</p>
+<ul>
+<li>A post finds its shard without asking anybody, since the shard is <strong>part of its number</strong>: 41 bits for the time, 13 for the logical shard, 10 for a counter. A number then sorts by time and also says where the post lives.</li>
+<li>&quot;Ben follows Ana&quot; concerns two shards. Ben&#39;s shard has the truth. Ana&#39;s shard has a copy, so that a worker finds all of Ana&#39;s followers in one place. The copy is written by a job.</li>
+<li>One machine would take 694 posts a second easily. The size asks for 16, not the work: a shard has 370 GB after a year, and can be restored in about half an hour.</li>
+</ul>
+<p><strong>What breaks next?</strong> The bill of Redis.</p>
+<h3 id="stage-5-lists-only-for-those-who-come">Stage 5: lists only for those who come</h3>
+<p>A list for each of 100 million accounts would be 1.1 TB. Seven days after the last visit, a list ends. That leaves about 60 million. Whoever comes back waits some 20 milliseconds longer, once, while the list is made as <a href="../design-social-feed/#rebuild-a-list-while-posts-arrive">shown above</a>.</p>
+<p>And the workers have a limit, too. A list that is read has at most 500 entries, because the reader tidies it. If a push finds 1,000, nobody has read this list for days. The worker deletes it.</p>
+<p>This stage gives us something that was not planned: <strong>any list can be lost at any time.</strong> Redis is now a cache in the strict sense, and that decides how we survive its failures.</p>
+<h2 id="the-finished-design">The finished design</h2>
+<p>Press <strong>Step</strong> to follow a story one hop at a time. The buttons above the map act for Ana, Star, Ben and Cem, the buttons in the parts stop them, and &quot;What goes wrong&quot; chooses an accident. A page on this map shows five posts.</p>
+<p><viz-tour-social-feed></viz-tour-social-feed></p>
+<p>Predict, then try. Press <strong>Reset</strong> before each one, and leave &quot;What goes wrong&quot; at <strong>Nothing</strong> unless the line says otherwise.</p>
+<ol>
+<li><strong>Ana posts</strong>, <strong>Star posts</strong>. How many hops does each need until Ben could see it? Which numbers are in the lists?</li>
+<li>Choose <strong>A worker dies halfway</strong>, <strong>Ana posts</strong>, <strong>Ben opens the feed</strong>. How often does Ben see the post?</li>
+<li><strong>Ana posts</strong>, <strong>Ben unfollows or follows Ana</strong>, <strong>Ben opens the feed</strong>. Is the number gone from Ben&#39;s list? Is it on the page?</li>
+<li><strong>8 days pass</strong>, then choose <strong>Ana posts during a rebuild</strong>, <strong>Cem opens the feed</strong>. Does Cem see the new post?</li>
+<li><strong>Ana posts</strong>, <strong>Star posts</strong>, <strong>Stop</strong> on Redis, <strong>Ben opens the feed</strong>. What does Ben see? Then <strong>Start</strong> and open again.</li>
+<li><strong>Ana posts</strong>, <strong>Star posts</strong>, <strong>Stop</strong> on PostgreSQL shards, <strong>Ben opens the feed</strong>, <strong>Star posts</strong>.</li>
+<li><strong>Stop</strong> on Workers, <strong>Ana posts</strong>, <strong>Star posts</strong>, <strong>Ben opens the feed</strong>. Which of the two is late?</li>
+</ol>
+<details><summary>What happens</summary><ol>
+<li>Ana&#39;s post goes through a worker into two lists. Star&#39;s post goes into no list. The feed servers fetch it within a second.</li>
+<li>Once. The list has the number twice, since the second worker started again from the last saved position. The page counts it once.</li>
+<li>The number stays in the list, and the page leaves it out, because Ana is not in the follow list any more.</li>
+<li>Yes. The answer of the shards does not contain it, but the list with its mark existed already, so the push landed there.</li>
+<li>Star&#39;s post only, with <code>complete: false</code>. After <strong>Start</strong> the list is made again, and both posts are there.</li>
+<li>Ben sees both: a page needs no shard. Star gets a 503 and must try again.</li>
+<li>Ana&#39;s post. It is stored, and its job waits. The board needs no worker.</li>
+</ol>
+</details><h3 id="what-each-part-does">What each part does</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Its job</th>
+<th>What it holds</th>
+<th>How many</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed servers</td>
+<td>Merge, filter, sort, answer</td>
+<td>The board: 1.7 GB, can be loaded again</td>
+<td>27</td>
+</tr>
+<tr>
+<td>API servers</td>
+<td>Posts, deletes, follows</td>
+<td>Nothing</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Workers</td>
+<td>Push to lists, copy follows, clean up</td>
+<td>Nothing</td>
+<td>15</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Lists, follow lists, texts</td>
+<td>Can all be lost</td>
+<td>18 primaries, a spare each</td>
+</tr>
+<tr>
+<td>PostgreSQL shards</td>
+<td>Posts, follows, jobs</td>
+<td><strong>The truth</strong></td>
+<td>16, with 2 replicas each</td>
+</tr>
+</tbody></table></div>
+<p><strong>Why 27 feed servers?</strong> 26,000 pages a second at the peak. We assume 1,500 for each server, as <a href="../design-url-shortener/#stage-2-several-app-servers">in the first design</a>. That needs 18. With 27, one zone can be lost and 18 are left.</p>
+<p><strong>Why 15 workers?</strong> 249,000 pushes a second at the peak. We assume 30,000 for each, which is less than a tenth of what Redis takes from one connection pool on the laptop. That needs 9, and 10 are left without a zone. Measure yours.</p>
+<p><strong>Why 18 primaries?</strong> Only for the memory. 60 million readers need 9,163 bytes for a list of 500 and 1,974 for a follow list, together 668 GB. The texts of four days add 24 GB. A machine of 53 GB should be filled to three quarters, so it carries 39.6 GB. The work would fit on two.</p>
+<h3 id="where-the-parts-stand">Where the parts stand</h3>
+<p>&quot;6 + 10&quot; means six primaries and ten replicas. A spare never stands in the zone of its primary. If a zone is lost:</p>
+<ul>
+<li><strong>18 feed servers</strong> carry 27,000 pages a second, and the peak has 26,000. It is tight, and enough.</li>
+<li><strong>6 of 18 Redis primaries</strong> are replaced by their spares, usually within a minute. Until then a third of the readers get the board only, with <code>complete: false</code>.</li>
+<li><strong>5 or 6 of 16 shards</strong> change their primary, also usually in about a minute. Their people cannot post or follow meanwhile. All others can, and everybody can read.</li>
+<li><strong>The last pushes before the failure may be missing</strong> in the lists of those six. <a href="../design-social-feed/#run-it-every-day">Three statements repeat them</a>.</li>
+</ul>
+<p>No post that got a 201 is lost, because each commit was in two zones.</p>
+<h2 id="follow-each-request">Follow each request</h2>
+<h3 id="an-ordinary-post">An ordinary post</h3>
+<ol>
+<li>The app makes the key, keeps the text on the phone, and sends both.</li>
+<li><code>write_post</code> looks up the flag of the author and stores the post. For a small account it adds a job.</li>
+<li>After the commit, the API server stores the text in Redis under <code>post:{number}</code>, and answers. The app puts the post at the top of its own screen, so Ana never waits for a worker.</li>
+<li>A worker takes the job within a fraction of a second. It reads 1,000 followers in the order of their numbers, sends all pushes in one packet for each Redis machine, and saves the number of the last follower.</li>
+<li>This repeats until no follower is left. An average post has 600 receivers here, so one round is enough. The largest has ten.</li>
+</ol>
+<p>Stop anybody anywhere:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>It stops after</th>
+<th>What is left</th>
+<th>What happens next</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The app stored the text</td>
+<td>A text that is &quot;sending&quot;</td>
+<td>Sent when the app runs again</td>
+</tr>
+<tr>
+<td>The commit, before 201</td>
+<td>Post and job</td>
+<td>The app repeats with the same key and gets the same number</td>
+</tr>
+<tr>
+<td>201, before the text is in Redis</td>
+<td>A text only in the shard</td>
+<td>The first reader finds nothing in Redis and fetches it from there</td>
+</tr>
+<tr>
+<td>Some pushes</td>
+<td>A position that is too low</td>
+<td>After 30 s another worker repeats up to 1,000 pushes. Pages remove the repeats</td>
+</tr>
+<tr>
+<td>The last push, before &quot;done&quot;</td>
+<td>A job without work</td>
+<td>It is taken again, finds nobody, and ends</td>
+</tr>
+</tbody></table></div>
+<h3 id="a-post-by-star">A post by Star</h3>
+<p>The same, up to the commit. No job is stored. Within a second each feed server asks its question to all 16 shards:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SELECT post_id, author_id, body, images, changed_at FROM posts
+WHERE board AND changed_at &gt; $1::timestamptz - interval '10 seconds';</code></pre></figure>
+<p><code>$1</code> is the newest <code>changed_at</code> that this server has seen. Why look back 10 seconds more? <code>changed_at</code> is the time at which a transaction <strong>began</strong>. One that began earlier can commit later. A server that asks only for &quot;newer than the last&quot; would step over it, and never come back. So it always asks for a little more, and ignores what it has. This works only if no transaction takes longer than that. PostgreSQL can enforce it: <a href="https://www.postgresql.org/docs/current/runtime-config-client.html"><code>transaction_timeout</code></a> is set to 5 seconds here.</p>
+<p>Deletes change <code>changed_at</code> as well, so the same question brings them.</p>
+<h3 id="a-page">A page</h3>
+<ol>
+<li>Both lists of a reader are on the same Redis machine, because their keys share the part in braces: <code>feed:{42}</code> and <code>follow:{42}</code>. So one round trip brings both.</li>
+<li>The feed server keeps the entries whose author is in the follow list. For each of the 200 followed accounts it looks into the board. That is 200 looks into a dictionary, some microseconds.</li>
+<li>It sorts, and takes the newest 20 below the cursor and above the floor.</li>
+<li>58% of the posts are on the board, texts included. For the other eight or so it asks Redis, in one packet for each machine.</li>
+<li>If a text is missing there, the number of the post names the shard. The text is then stored with <code>SET ... NX</code>, that is, only if nothing is there. Otherwise this could happen: we read the text, Ana deletes the post, &quot;deleted&quot; is written to Redis, and then our old text overwrites it.</li>
+<li>It fetches three posts more than needed. Then one or two deleted posts do not make a page short.</li>
+</ol>
+<p>Two round trips to Redis inside a data centre take a few milliseconds. The 300 ms are for the slow cases: a rebuild, and pages below the floor.</p>
+<h3 id="follow-and-unfollow">Follow and unfollow</h3>
+<p>An <strong>unfollow</strong> works as soon as the follow list in Redis is new, because each page checks it. The rest only saves work.</p>
+<p>A <strong>follow</strong> has two steps whose order matters: first the row on Ana&#39;s shard, so that new posts are pushed. Then Ben&#39;s list is deleted, and made again on the next page, now with Ana&#39;s older posts. We could add Ana&#39;s posts to the old list instead. But then its floor would no longer be true: Ana may have written more above it than we added. To delete it is simple and right, and a rebuild is cheap.</p>
+<p>The <strong>version</strong> solves a third problem. Ben taps &quot;unfollow&quot; and &quot;follow&quot; quickly. Two workers have the two jobs, and the slower one has the older. The version comes from Ben&#39;s row and goes up with each change, so an older change never overwrites a newer one, neither in the row nor in Redis.</p>
+<h2 id="store-the-data">Store the data</h2>
+<p>First the questions, then the tables:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>At the peak</th>
+<th>Answered by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The list and follow list of a reader</td>
+<td>26,000 a second</td>
+<td>Redis</td>
+</tr>
+<tr>
+<td>20 texts by number</td>
+<td>26,000 pages</td>
+<td>Board and Redis, else the shard</td>
+</tr>
+<tr>
+<td>Followers of an author, 1,000 at a time</td>
+<td>Some 700 a second</td>
+<td><code>followers</code>, on the author&#39;s shard</td>
+</tr>
+<tr>
+<td>What is new for the board?</td>
+<td>27 a second for each shard</td>
+<td>An index on <code>changed_at</code></td>
+</tr>
+<tr>
+<td>Newest posts of many authors</td>
+<td>400 rebuilds a second</td>
+<td><code>posts_newest</code>, on all shards</td>
+</tr>
+<tr>
+<td>Whom does this person follow?</td>
+<td>Rebuilds only</td>
+<td><code>follows</code>, on the reader&#39;s shard</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-tables">The tables</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE TABLE people (
+  user_id bigint PRIMARY KEY,
+  name text NOT NULL,
+  list_version bigint NOT NULL DEFAULT 0,  -- each change of the list
+  following int NOT NULL DEFAULT 0 CHECK (following &lt;= 5000),
+  followers bigint NOT NULL DEFAULT 0,
+  board boolean NOT NULL DEFAULT false
+);
+CREATE TABLE posts (
+  post_id bigint PRIMARY KEY,
+  author_id bigint NOT NULL,
+  key uuid NOT NULL,
+  board boolean NOT NULL,                  -- decided once, at birth
+  body text,                               -- NULL: deleted
+  images text[],
+  changed_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (author_id, key)
+);
+CREATE INDEX posts_newest ON posts (author_id, post_id)
+  WHERE body IS NOT NULL;
+CREATE INDEX posts_board ON posts (changed_at) WHERE board;
+
+CREATE TABLE fanout_jobs (
+  post_id bigint PRIMARY KEY,
+  author_id bigint NOT NULL,
+  after bigint NOT NULL DEFAULT 0,       -- followers done up to here
+  due_at timestamptz NOT NULL DEFAULT now(),
+  done_at timestamptz
+);
+CREATE INDEX fanout_due ON fanout_jobs (due_at) WHERE done_at IS NULL;
+CREATE TABLE erase_jobs (
+  post_id bigint PRIMARY KEY,
+  due_at timestamptz NOT NULL DEFAULT now(), done_at timestamptz
+);
+
+-- on the shard of the reader: the truth
+CREATE TABLE follows (
+  user_id bigint, author_id bigint,
+  PRIMARY KEY (user_id, author_id)
+);
+CREATE TABLE follow_jobs (
+  user_id bigint, author_id bigint,
+  version bigint NOT NULL, active boolean NOT NULL,
+  due_at timestamptz NOT NULL DEFAULT now(), done_at timestamptz,
+  PRIMARY KEY (user_id, author_id)
+);
+-- on the shard of the author: a copy, for the fan-out
+CREATE TABLE followers (
+  author_id bigint, user_id bigint,
+  version bigint NOT NULL, active boolean NOT NULL,
+  PRIMARY KEY (author_id, user_id)
+);
+
+-- 41 bits time, 13 bits logical shard, 10 bits counter
+CREATE SEQUENCE post_counter;
+CREATE FUNCTION next_post_id(shard int)
+RETURNS bigint LANGUAGE sql AS $$
+  SELECT ((extract(epoch FROM clock_timestamp()) * 1000
+           - 1767225600000)::bigint &lt;&lt; 23)    -- since 1 January 2026
+         | (shard &lt;&lt; 10) | (nextval('post_counter') % 1024);
+$$;</code></pre></figure>
+<ul>
+<li><strong><code>posts.board</code></strong> is the way that this post takes. It never changes.</li>
+<li><strong>An empty <code>body</code> means deleted.</strong> The row stays, so that a cache that asks learns &quot;deleted&quot; and not &quot;unknown&quot;.</li>
+<li><strong><code>posts_newest</code></strong> leaves out deleted posts, and holds the number as its second column. So &quot;the newest 20 of this author&quot; reads 20 entries of the index.</li>
+<li><strong><code>follows</code> and <code>followers</code></strong> are the same facts, turned around. The primary key is the index, so neither needs another.</li>
+<li><strong><code>followers.active</code></strong>: an unfollow keeps the row, with its version. If we deleted it, a late &quot;follow&quot; with an older version would find nothing to compare with, and come back to life.</li>
+<li><strong>Look at the parentheses in <code>next_post_id</code>.</strong> In PostgreSQL, <code>&lt;&lt;</code> and <code>|</code> have the same rank and are read from left to right. Without parentheses our first version shifted the time twice and gave negative numbers.</li>
+</ul>
+<p>Some rows:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>posts       post_id             author_id  board  body
+            261839209348733953  4711       f      The boats are back.
+            261841077250000897  9          t      New song tonight!
+            261801443210035210  4711       f      NULL
+
+fanout_jobs post_id             after   due_at    done_at
+            261839209348733953  88123   10:00:31  NULL</code></pre></figure>
+<p>The job says: all followers of 4711 with a number up to 88,123 are done. If nobody goes on by 10:00:31, it is anybody&#39;s.</p>
+<h3 id="write-a-post">Write a post</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION write_post(p_author bigint, p_shard int, p_key uuid,
+                           p_body text)
+RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE v_id bigint; v_board boolean;
+BEGIN
+  SELECT board INTO STRICT v_board FROM people
+  WHERE user_id = p_author;
+  INSERT INTO posts (post_id, author_id, key, board, body)
+  VALUES (next_post_id(p_shard), p_author, p_key, v_board, p_body)
+  ON CONFLICT (author_id, key) DO NOTHING RETURNING post_id INTO v_id;
+  IF v_id IS NULL THEN                       -- a repeat
+    SELECT post_id INTO v_id FROM posts
+    WHERE author_id = p_author AND key = p_key;
+    RETURN v_id;
+  END IF;
+  IF NOT v_board THEN
+    INSERT INTO fanout_jobs (post_id, author_id)
+    VALUES (v_id, p_author);
+  END IF;
+  RETURN v_id;
+END $$;</code></pre></figure>
+<p>A repeat with the same key meets the rule <code>UNIQUE (author_id, key)</code>, inserts nothing, and gets the first number. We sent one key 60 times over 16 connections: one post, one job, 60 equal answers.</p>
+<h3 id="change-a-follow">Change a follow</h3>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>CREATE FUNCTION set_follow(p_user bigint, p_author bigint,
+                           p_wanted boolean)
+RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE v_version bigint; v_changed int;
+BEGIN
+  -- the lock: changes of one list happen one after the other
+  UPDATE people SET list_version = list_version + 1
+  WHERE user_id = p_user RETURNING list_version INTO STRICT v_version;
+  IF p_wanted THEN
+    INSERT INTO follows VALUES (p_user, p_author)
+    ON CONFLICT DO NOTHING;
+  ELSE
+    DELETE FROM follows
+    WHERE user_id = p_user AND author_id = p_author;
+  END IF;
+  GET DIAGNOSTICS v_changed = ROW_COUNT;
+  IF v_changed = 1 THEN
+    UPDATE people SET following = following
+      + CASE WHEN p_wanted THEN 1 ELSE -1 END WHERE user_id = p_user;
+    INSERT INTO follow_jobs (user_id, author_id, version, active)
+    VALUES (p_user, p_author, v_version, p_wanted)
+    ON CONFLICT (user_id, author_id) DO UPDATE
+    SET version = excluded.version, active = excluded.active,
+        due_at = now(), done_at = NULL;
+  END IF;
+  RETURN v_version;
+END $$;</code></pre></figure>
+<p>The first statement locks the row of this person. So two taps are handled one after the other, and the higher version is really the later wish. The rule <code>CHECK (following &lt;= 5000)</code> refuses number 5,001, and the whole transaction with it.</p>
+<p>A worker takes up to 500 jobs, and brings those for one shard over in one transaction:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>BEGIN;
+SELECT FROM people WHERE user_id = ANY ($1)
+ORDER BY user_id FOR UPDATE;
+WITH changed AS (
+  INSERT INTO followers AS f
+  SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::bigint[],
+                       $4::boolean[])
+  ON CONFLICT (author_id, user_id) DO UPDATE
+  SET version = excluded.version, active = excluded.active
+  WHERE f.version &lt; excluded.version
+  RETURNING new.author_id,
+            new.active::int - coalesce(old.active, false)::int AS step
+), sums AS (
+  SELECT author_id, sum(step) AS steps FROM changed GROUP BY 1
+)
+UPDATE people SET followers = followers + steps,
+  board = followers + steps
+          &gt;= CASE WHEN board THEN 8000 ELSE 10000 END
+FROM sums WHERE user_id = author_id;
+COMMIT;</code></pre></figure>
+<ol>
+<li>The authors are locked in the order of their numbers. Two workers that both bring changes for Ana and Dora then wait for each other in turn, and not in a circle.</li>
+<li>A change that is older than the row does nothing.</li>
+<li><code>old</code> and <code>new</code> in <code>RETURNING</code> are the row before and after, <a href="https://www.postgresql.org/docs/18/dml-returning.html">new in PostgreSQL 18</a>. So the count goes up by one only if the person was not a follower before. A repeated job adds zero.</li>
+<li>The flag <code>board</code> changes in the same statement as the count.</li>
+</ol>
+<p>This also cools a hot spot. When Star wins a million followers in an hour, 280 people a second want to add 1 to the same row. A batch adds them in one step.</p>
+<p>A test ran this against itself for 15 seconds: 8 connections that changed follows at random among 30 people, and 6 workers, of which some died before they closed their jobs, and some worked on with a lease that had ended. After 27,000 changes, both tables held the same pairs, all counts were right, and there was no deadlock.</p>
+<h3 id="in-redis">In Redis</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Holds</th>
+<th>Lives</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>feed:{42}</code></td>
+<td>A Redis list: entries of 16 bytes, the floor at the end</td>
+<td>7 days after the last read</td>
+</tr>
+<tr>
+<td><code>follow:{42}</code></td>
+<td>Version, and the numbers of 200 accounts</td>
+<td>1 day after it was written</td>
+</tr>
+<tr>
+<td><code>post:261839...</code></td>
+<td>The text and a few counts, or &quot;deleted&quot;</td>
+<td>4 days</td>
+</tr>
+<tr>
+<td>Memory of a feed server</td>
+<td>The board</td>
+<td>4 days for each post</td>
+</tr>
+</tbody></table></div>
+<p>The follow list ends after a day, also for somebody who reads all the time. Then it is read from the shard again, 600 a second on average, and any mistake in it ends with it. In between, it is replaced only by a newer one:</p>
+<figure class="code"><figcaption><span>lua</span></figcaption><pre><code>-- KEYS: follow:{user}. ARGV: version, packed list
+local now = redis.call('HGET', KEYS[1], 'version')
+if now and tonumber(now) &gt;= tonumber(ARGV[1]) then return 0 end
+redis.call('HSET', KEYS[1], 'version', ARGV[1], 'authors', ARGV[2])
+redis.call('EXPIRE', KEYS[1], 86400)
+return 1</code></pre></figure>
+<p><strong>Why a list and not a sorted set?</strong> Most drawings of this design show a <a href="../redis/#sorted-sets">sorted set</a>, with the time as the score. It sorts and removes repeats by itself. But look at the measurement below: 500 entries take 22,149 bytes in place of 9,163. We must filter and merge each page anyway, and there we sort and remove repeats as well. So the sorted set would cost <a href="../design-social-feed/#what-it-costs">$25,000 more a month</a> for something that we do again.</p>
+<h3 id="the-jobs-in-the-background">The jobs in the background</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Job</th>
+<th>Who, how often</th>
+<th>If it dies halfway</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Copy a post to lists</td>
+<td>Workers, at once</td>
+<td>Goes on from the saved position after 30 s</td>
+</tr>
+<tr>
+<td>Copy a follow to the other shard</td>
+<td>Workers, at once</td>
+<td>Done again. The version makes that harmless</td>
+</tr>
+<tr>
+<td>Write &quot;deleted&quot; to Redis</td>
+<td>API server at once, workers as a net</td>
+<td><code>erase_jobs</code> stays until it is done</td>
+</tr>
+<tr>
+<td>Remove jobs that were done over an hour ago</td>
+<td>Workers, each minute</td>
+<td>Runs again</td>
+</tr>
+<tr>
+<td>Compare <code>follows</code> with <code>followers</code></td>
+<td>Workers, all pairs once a month</td>
+<td>Goes on from its position</td>
+</tr>
+<tr>
+<td>Compare pages with the truth</td>
+<td>Workers, 10,000 readers each night</td>
+<td>Runs again</td>
+</tr>
+</tbody></table></div>
+<p>Take jobs, save the position, finish:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE fanout_jobs SET due_at = now() + interval '30 seconds'
+WHERE post_id IN (
+  SELECT post_id FROM fanout_jobs
+  WHERE done_at IS NULL AND due_at &lt;= now()
+  ORDER BY due_at LIMIT 100 FOR UPDATE SKIP LOCKED)
+RETURNING post_id, author_id, after;
+
+SELECT user_id FROM followers
+WHERE author_id = $1 AND active AND user_id &gt; $2
+ORDER BY user_id LIMIT 1000;
+
+UPDATE fanout_jobs
+SET after = $2, due_at = now() + interval '30 seconds'
+WHERE post_id = $1 AND after &lt; $2;
+
+UPDATE fanout_jobs SET done_at = now() WHERE post_id = $1;</code></pre></figure>
+<p><a href="../design-notifications/#can-the-database-be-the-queue"><code>SKIP LOCKED</code></a> lets several workers take different jobs. The position is saved <strong>after</strong> the pushes. The other way round, a crash would skip 1,000 people, and nobody would know.</p>
+<p>A delete is one transaction as well. It empties the row, and stores an <code>erase_jobs</code> row for Redis:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>WITH gone AS (
+  UPDATE posts SET body = NULL, images = NULL, changed_at = now()
+  WHERE post_id = $1 AND author_id = $2 AND body IS NOT NULL
+  RETURNING post_id)
+INSERT INTO erase_jobs (post_id) SELECT post_id FROM gone;</code></pre></figure>
+<p>Then the API server writes &quot;deleted&quot; under <code>post:{number}</code> and marks the job as done. If it dies in between, a worker does both a moment later. Jobs of all three kinds stay for an hour after they are done. We need them <a href="../design-social-feed/#run-it-every-day">when Redis loses its last seconds</a>.</p>
+<h3 id="measure-the-tables">Measure the tables</h3>
+<p><code>fill.sql</code> makes 20,000 people with 100 posts each, and 2 million follows:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>SET synchronous_commit = off;
+INSERT INTO people
+SELECT n, 'person ' || n FROM generate_series(1, 20000) n;
+INSERT INTO posts (post_id, author_id, key, board, body)
+SELECT p::bigint * 20000 + a, a, gen_random_uuid(), false,
+       repeat('x', 40 + (random() * 160)::int)
+FROM generate_series(1, 100) p, generate_series(1, 20000) a;
+INSERT INTO follows
+SELECT DISTINCT u, 1 + (random() * 19999)::int
+FROM generate_series(1, 10000) u, generate_series(1, 200);
+INSERT INTO followers SELECT author_id, user_id, 1, true FROM follows;
+VACUUM ANALYZE;
+SELECT relname, n_live_tup AS rows,
+  round(pg_table_size(relid)::numeric / n_live_tup) AS table_bytes,
+  round(pg_indexes_size(relid)::numeric / n_live_tup) AS index_bytes
+FROM pg_stat_user_tables
+WHERE relname IN ('posts', 'follows', 'followers') ORDER BY 1;</code></pre></figure>
+<p><code>lists.lua</code> stores the same entries as a list and as a sorted set, and asks Redis for the bytes:</p>
+<figure class="code"><figcaption><span>lua</span></figcaption><pre><code>local function entry(i)
+  return struct.pack('&gt;I8I8', 3e17 + i * 7919 * 65537,
+                     1000 + i * 31337)
+end
+for i = 1, ARGV[1] do
+  redis.call('RPUSH', KEYS[1], entry(i))
+  redis.call('ZADD', KEYS[2], 3e17 + i * 7919 * 65537, entry(i))
+end
+return {redis.call('MEMORY', 'USAGE', KEYS[1], 'SAMPLES', 0),
+        redis.call('MEMORY', 'USAGE', KEYS[2], 'SAMPLES', 0)}</code></pre></figure>
+<figure class="code"><figcaption><span>bash</span></figcaption><pre><code>docker run --name feed-pg -e POSTGRES_PASSWORD=feed \
+  -p 127.0.0.1:48517:5432 -d postgres:18 -c shared_buffers=2GB
+docker run --name feed-redis -p 127.0.0.1:48679:6379 -d redis:8
+docker cp . feed-pg:/work
+docker cp lists.lua feed-redis:/tmp
+docker exec feed-pg psql -U postgres -q -f /work/tables.sql
+docker exec feed-pg psql -U postgres -q -f /work/post.sql
+docker exec feed-pg psql -U postgres -q -f /work/follow.sql
+docker exec feed-pg psql -U postgres -q -f /work/fill.sql
+docker exec feed-redis redis-cli --eval /tmp/lists.lua a b , 500</code></pre></figure>
+<p>(In PowerShell, write each command on one line. In Git Bash, put <code>MSYS_NO_PATHCONV=1</code> in front of those with <code>/work</code> or <code>/tmp</code>. Give the database a few seconds to start. Remove everything with <code>docker rm -f -v feed-pg feed-redis</code>.) Filling took about a minute. The bytes for each row, which vary a little:</p>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>  relname  |  rows   | table_bytes | index_bytes 
+-----------+---------+-------------+-------------
+ followers | 1990167 |          60 |          40
+ follows   | 1990167 |          44 |          41
+ posts     | 1999881 |         198 |         113
+
+1) (integer) 9163
+2) (integer) 22149</code></pre></figure>
+<p><strong>A post costs 311 bytes, a follow 185</strong>, from both sides. And the speed, with <code>pgbench</code> and <code>redis-benchmark</code> on the laptop, on battery, everything in memory. Each figure is from one run, so take it as a size and not as a limit:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Measured, a second</th>
+<th>Needed at the peak</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>write_post</code>, 16 connections</td>
+<td>6,000</td>
+<td>43 for each shard</td>
+</tr>
+<tr>
+<td>Collect 200 lists for a page, 16 connections</td>
+<td>1,500 (9.7 ms for one alone)</td>
+<td>0 in the normal case</td>
+</tr>
+<tr>
+<td>A shard&#39;s part of a rebuild, 10 authors</td>
+<td>12,000</td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>LPUSHX</code> on lists that exist, 80 in a packet</td>
+<td>380,000</td>
+<td>14,000 for each primary</td>
+</tr>
+<tr>
+<td><code>LPUSHX</code> where no list exists</td>
+<td>940,000</td>
+<td>Costs little, as hoped</td>
+</tr>
+<tr>
+<td><code>LRANGE</code> of a whole list</td>
+<td>22,000</td>
+<td>1,450 for each primary</td>
+</tr>
+</tbody></table></div>
+<p>380,000 pushes a second are 2.6 microseconds for each. 9.7 ms for 200 lists are 49 for each. These are the two numbers of the <a href="../design-social-feed/#hard-decision-1-write-early-or-collect-late">first decision</a>.</p>
+<h2 id="build-it">Build it</h2>
+<p>The parts are simple. What goes wrong is their timing. <code>feed.py</code> is the whole design in one file, with dictionaries in place of PostgreSQL and Redis. Each <code>yield</code> is a moment in which others may act, or in which the program may die. Four people post, delete, follow, unfollow, become large and small again, and open their feeds, all mixed at random. After every 60 steps the workers finish what is left, and each person reads to the end of the feed, page by page. The result must be exactly what a slow and simple query gives.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>import random
+from itertools import count
+
+KEEP, TIDY, DROP = 8, 12, 20    # really 400, 500 and 1,000 entries
+BOARD, PAGE = 60, 5             # really 4 days, and 20 posts
+NOTHING = 10**9                 # a floor above every post
+
+# --- PostgreSQL ----------------------------------------------------
+posts = {}                      # id: [author, body, on the board?]
+follows, followers = {}, {}     # user: authors, author: {user: row}
+fanout_jobs, follow_jobs = {}, {}
+famous, taken = set(), set()
+
+# --- Redis ---------------------------------------------------------
+lists = {}                      # user: [(post, author), ..., floor]
+ids, numbers = count(1), count(1)
+
+
+# In the stories, each &quot;yield&quot; is a moment in which others may act,
+# or in which this program may die.
+def fan_out(post, after):
+    &quot;&quot;&quot;Two followers at a time. The position is saved after them.&quot;&quot;&quot;
+    author = posts[post][0]
+    chunk = sorted(u for u, (_, active) in followers[author].items()
+                   if active and u &gt; after)[:2]
+    yield
+    for user in chunk:
+        if user in lists:                        # LPUSHX
+            lists[user].insert(0, (post, author))
+            if len(lists[user]) &gt; DROP:
+                del lists[user]                  # nobody reads it
+        yield
+    if chunk and post in fanout_jobs:
+        fanout_jobs[post] = chunk[-1]
+    else:
+        fanout_jobs.pop(post, None)
+
+
+def follow_job(user, author, job):
+    version, wanted = job
+    if version &gt; followers[author].get(user, (0,))[0]:
+        followers[author][user] = job            # 1. the row
+    yield
+    if wanted:
+        lists.pop(user, None)                    # 2. then the list
+    yield
+    if follow_jobs.get((user, author)) == job:
+        del follow_jobs[user, author]
+
+
+def collect(user, before, limit, board_too=True):
+    &quot;&quot;&quot;Fan-out on read: ask the shards.&quot;&quot;&quot;
+    found = [(p, a) for p, (a, body, board) in posts.items()
+             if a in follows[user] and body and p &lt; before
+             and (board_too or not board)]
+    return sorted(found, reverse=True)[:limit]
+
+
+def replace_tail(user, read, tidy):              # a script in Redis
+    now = lists.get(user)
+    if now and now[-1] == read[-1]:              # nobody was faster
+        lists[user] = now[:len(now) - len(read)] + tidy
+
+
+def rebuild(user):
+    if user not in lists:
+        lists[user] = [(NOTHING, next(numbers))]  # 1. pushes land now
+    yield
+    read = list(lists.get(user, [(NOTHING, 0)]))
+    yield
+    found = collect(user, NOTHING, KEEP, board_too=False)       # 2.
+    yield
+    floor = found[-1][0] if len(found) == KEEP else 0
+    tail = [(floor, next(numbers))]
+    replace_tail(user, read, read[:-1] + found + tail)          # 3.
+    return read[:-1] + found, floor
+
+
+def page(user, before, answer):
+    stored = list(lists.get(user, [(NOTHING, 0)]))
+    yield
+    entries, floor = stored[:-1], stored[-1][0]
+    if floor == NOTHING:
+        entries, floor = yield from rebuild(user)
+    elif len(stored) &gt; TIDY:
+        best = sorted(set(entries), reverse=True)[:KEEP]
+        floor = max(floor, best[-1][0])
+        replace_tail(user, stored, best + [(floor, next(numbers))])
+    yield
+    newest = max(posts, default=0)
+    board = [(p, a) for p, (a, _, on) in posts.items()
+             if on and p &gt; newest - BOARD]
+    floor = max(floor, newest - BOARD)
+    merged = sorted({(p, a) for p, a in entries + board
+                     if floor &lt; p &lt; before and a in follows[user]
+                     and posts[p][1]}, reverse=True)[:PAGE]
+    if len(merged) &lt; PAGE:                       # below the floor
+        older = min(before, floor + 1)
+        merged += collect(user, older, PAGE - len(merged))
+    answer += [p for p, a in merged]
+
+
+def may_take(job):
+    &quot;&quot;&quot;A lease. One time in ten it has ended, and a second worker
+    takes a job that the first still works on.&quot;&quot;&quot;
+    free = job not in taken or random.random() &lt; .1
+    taken.add(job)
+    return free
+
+
+def act(running):
+    &quot;&quot;&quot;One random thing happens.&quot;&quot;&quot;
+    who, other = random.sample(range(1, 5), 2)
+    what = random.random()
+    if what &lt; .10:                               # one transaction
+        post = next(ids)
+        posts[post] = [who, f&quot;post {post}&quot;, who in famous]
+        if who not in famous:
+            fanout_jobs[post] = 0
+    elif what &lt; .16:                             # one transaction
+        wanted = random.random() &lt; .75
+        (follows[who].add if wanted else follows[who].discard)(other)
+        follow_jobs[who, other] = next(numbers), wanted
+    elif what &lt; .17 and posts:
+        posts[random.choice(list(posts))][1] = None      # deleted
+    elif what &lt; .175:
+        famous.symmetric_difference_update({who})
+    elif what &lt; .27 and fanout_jobs:
+        job = random.choice([*fanout_jobs.items()])
+        if may_take(job):
+            running.append(fan_out(*job))
+    elif what &lt; .34 and follow_jobs:
+        key, job = random.choice([*follow_jobs.items()])
+        if may_take((key, job)):
+            running.append(follow_job(*key, job))
+    elif what &lt; .42:
+        running.append(page(who, NOTHING, []))
+    elif running:
+        late = running[:-1] and random.random() &lt; .2
+        story = random.choice(running[:-1] if late else running[-1:])
+        if random.random() &lt; .03 or next(story, &quot;end&quot;) == &quot;end&quot;:
+            running.remove(story)                # finished, or died
+
+
+def settle(running):
+    &quot;&quot;&quot;All stories end, and the workers do all that is left.&quot;&quot;&quot;
+    for story in running:
+        list(story)
+    running.clear()
+    while fanout_jobs or follow_jobs:
+        for key, job in list(follow_jobs.items()):
+            list(follow_job(*key, job))
+        for job in list(fanout_jobs.items()):
+            list(fan_out(*job))
+
+
+def read_all(person):
+    read, more = [], [NOTHING]
+    while more:
+        before, more = more[-1], []
+        list(page(person, before, more))
+        read += more
+    return read
+
+
+if __name__ == &quot;__main__&quot;:
+    checked = wrong = 0
+    for world in range(1500):
+        random.seed(world)
+        for table in (posts, fanout_jobs, follow_jobs, lists, famous,
+                      taken):
+            table.clear()
+        for person in range(1, 5):
+            follows[person], followers[person] = set(), {}
+        running = []
+        for _ in range(10):
+            for _ in range(60):
+                act(running)
+            settle(running)
+            for person in follows:
+                right = collect(person, NOTHING, 10**6)
+                wrong += read_all(person) != [p for p, a in right]
+                checked += 1
+    print(f&quot;{checked:,} feeds read to the end, {wrong} wrong&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>60,000 feeds read to the end, 0 wrong</code></pre></figure>
+<p>It takes some 15 seconds. The parts to read closely:</p>
+<ol>
+<li><strong><code>rebuild</code></strong> makes the list with its floor <code>NOTHING</code> before it collects. If this program dies at any <code>yield</code>, the next reader finds that floor and starts again.</li>
+<li><strong><code>replace_tail</code></strong> is the Lua script from above. It changes only the part that was read, and only if nobody was faster.</li>
+<li><strong><code>page</code></strong> takes the higher of the two floors, merges above it, and asks <code>collect</code> below it.</li>
+<li><strong><code>fan_out</code></strong> saves its position last, and <strong><code>follow_job</code></strong> writes the row before it deletes the list.</li>
+<li><strong><code>may_take</code></strong> sometimes gives one job to two workers. That happens in reality when a worker is slow and its lease ends.</li>
+</ol>
+<p><strong>Does this test find anything?</strong> Our first version of it reported &quot;0 wrong&quot;, and also for a program that we had broken on purpose. It tested nothing: nearly all posts came from <code>collect</code>. So we changed the program in seven places, one at a time, and sharpened the test until it noticed each one:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What we broke</th>
+<th>Wrong feeds of 60,000</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A list is trusted below its floor</td>
+<td>21,933</td>
+</tr>
+<tr>
+<td>Tidying forgets to raise the floor</td>
+<td>6,951</td>
+</tr>
+<tr>
+<td>The position is saved before the pushes</td>
+<td>893</td>
+</tr>
+<tr>
+<td>Rebuild: collect first, then make the list</td>
+<td>54</td>
+</tr>
+<tr>
+<td>Follow jobs without a version</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Follow: delete the list, then write the row</td>
+<td>3</td>
+</tr>
+<tr>
+<td>All marks of unfinished lists are equal</td>
+<td>1</td>
+</tr>
+</tbody></table></div>
+<p>Look at the last lines. A wrong order that harms one feed in 20,000 passes every normal test, and every demonstration. <strong>You find such errors by thinking about the order, and then prove with a test that you were right.</strong> An eighth change, in which <code>replace_tail</code> does not check the last entry, was never noticed. The error is real: exercise 4 constructs it by hand.</p>
+<h2 id="what-it-costs">What it costs</h2>
+<p><code>cost.py</code> uses the list prices of Amazon in Virginia, from <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-ppslong.html">its public price files</a>, read on 27 and 28 December 2026: load balancer as published on 10 December, storage on 14 December, traffic on 16 December, databases on 18 December, machines and Redis on 24 December. Our own assumption: a page of 20 posts has 2,500 bytes after compression. Photos are not included, since <a href="../design-image-hosting/#what-it-costs">image hosting</a> has its own bill.</p>
+<figure class="code"><figcaption><span>python</span></figcaption><pre><code>HOURS, G = 730, 2**30                    # a month; Amazon's &quot;GB&quot;
+PAGES = 50e6 * 10 * 1.5 * HOURS / 24
+
+
+def tiers(amount, steps):
+    total, start = 0, 0
+    for end, price in steps:
+        total += max(0, min(amount, end) - start) * price
+        start = end
+    return total
+
+
+OUT = [(10_240, .09), (51_200, .085), (153_600, .07),
+       (float(&quot;inf&quot;), .05)]
+traffic = PAGES * 2_500 / G
+parts = {
+    &quot;36 Redis servers, 53 GB&quot;: 36 * .873 * HOURS,
+    &quot;48 databases, 4 cores, 32 GB&quot;: 48 * .478 * HOURS,
+    &quot;  their disks, 800 GB each&quot;: 48 * 800 * .115,
+    &quot;27 feed servers, 15 workers, 6 API&quot;: 48 * .0725 * HOURS,
+    &quot;network load balancer&quot;: (.0225 + traffic / HOURS * .006) * HOURS,
+    f&quot;pages to phones, {traffic / 1024:.0f} TB&quot;: tiers(traffic, OUT),
+}
+total = sum(parts.values())
+for name, dollars in parts.items():
+    print(f&quot;{name:42}{dollars:8,.0f}&quot;)
+print(f&quot;{'together, dollars a month':42}{total:8,.0f}&quot;)
+print(f&quot;{'for a million pages':42}{total / PAGES * 1e6:8.2f}\n&quot;)
+
+lists = 60e6 * (9_163 + 1_974) / 1e9     # for 60 million readers
+print(f&quot;lists and follow lists: {lists:,.0f} GB&quot;)
+for name, bytes_each in ((&quot;a list&quot;, 9_163), (&quot;a sorted set&quot;, 22_149)):
+    size = 60e6 * (bytes_each + 1_974) / 1e9 + 24
+    servers = 2 * -(-size // 39.6)
+    print(f&quot;  500 entries in {name:14}{size:6,.0f} GB,&quot;
+          f&quot;{servers:4.0f} servers, {servers * .873 * HOURS:7,.0f}&quot;)
+
+cores = 26_042 * 9.7e-3                  # 9.7 ms to collect a page
+print(f&quot;collect on read instead: {cores:.0f} cores busy at the peak&quot;)</code></pre></figure>
+<figure class="code"><figcaption><span>text</span></figcaption><pre><code>36 Redis servers, 53 GB                     22,942
+48 databases, 4 cores, 32 GB                16,749
+  their disks, 800 GB each                   4,416
+27 feed servers, 15 workers, 6 API           2,540
+network load balancer                          335
+pages to phones, 52 TB                       4,537
+together, dollars a month                   51,520
+for a million pages                           2.26
+
+lists and follow lists: 668 GB
+  500 entries in a list           692 GB,  36 servers,  22,942
+  500 entries in a sorted set   1,471 GB,  76 servers,  48,434
+collect on read instead: 253 cores busy at the peak</code></pre></figure>
+<p>Not included: people, support, logs, backups, traffic between zones, tax and discounts.</p>
+<ul>
+<li><strong>Nearly half of the bill is memory for lists.</strong> It is the price of answering from one place. A list of 250 in place of 500 entries would save about $9,000 a month, and more people would scroll below the floor. Valkey, which speaks the same language as Redis, costs <a href="https://aws.amazon.com/elasticache/pricing/">a fifth less</a> there.</li>
+<li><strong>A million pages cost $2.26.</strong> One person who opens the app every day costs a tenth of a cent a month.</li>
+<li><strong>Is push really cheaper than pull?</strong> 253 cores at the peak look small. But a machine should be at most half busy, and a third of them may be away with a zone. So plan about 760 cores, or 95 machines of the size that Redis uses, against 36. And all recent posts must be in memory there, too. Pull is not absurd. It is some two and a half times as expensive here, and slower.</li>
+</ul>
+<h3 id="how-much-of-it-do-you-need">How much of it do you need?</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Build</th>
+<th>Leave out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Start</strong>, up to some 100,000 people a day</td>
+<td>One managed PostgreSQL with a standby, and the query of stage 1</td>
+<td>Redis, workers, board</td>
+</tr>
+<tr>
+<td><strong>Growing</strong>, towards some millions</td>
+<td>Lists with floors, workers, texts in Redis. A board as soon as one account has 100,000 followers</td>
+<td>Shards</td>
+</tr>
+<tr>
+<td><strong>Large</strong>, our brief</td>
+<td>All of it</td>
+<td>A special graph database</td>
+</tr>
+</tbody></table></div>
+<p>What must be right from the first day, because it is hard to change later: numbers that sort by time and name their shard, a cursor in place of page numbers, the key for each post, and <code>complete</code> in the answer, so that every app knows it before you need it.</p>
+<h2 id="find-the-limits-then-scale">Find the limits, then scale</h2>
+<p><strong>The first limit is memory in Redis</strong>, and it follows the number of readers, not of posts. Twice the readers are twice the machines. Adding them is easy here. When a list moves to a new machine, it does not have to be copied: it is made again at the next visit. Move a few percent of the readers at a time, so that the shards can keep up.</p>
+<p><strong>The second is the board.</strong> It grows with the posts of large accounts, and hangs in full on every feed server. Ten times the posts would be 17 GB. Then raise the line: with 30,000 followers it is 4 GB again, at the price of more pushes. <a href="../design-social-feed/#what-changes-at-ten-times-the-size">Later</a> we do this sum in full.</p>
+<p><strong>The third is one account that writes too much.</strong> An ordinary account with 9,000 followers and a program that posts each second causes 5,400 pushes a second. The limit for posts (300 a day for each account) is part of the design, not only a defence against spam.</p>
+<p><strong>And a reader who follows 5,000 accounts?</strong> Their list receives 25 times as many entries, and is cut every few hours. So they fall below the floor sooner, and each of those pages asks 16 shards about 5,000 authors. This is why the brief has a limit. Bluesky, where some people follow hundreds of thousands, <a href="https://jazco.dev/2025/02/19/imperfection/">drops a part of the writes</a> to their lists instead.</p>
+<h2 id="when-parts-fail">When parts fail</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What fails</th>
+<th>What people notice</th>
+<th>Why, and what we do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Phone, no network</td>
+<td>The old page. Own posts are &quot;sending&quot;</td>
+<td>The key makes the repeat harmless</td>
+</tr>
+<tr>
+<td>One feed server</td>
+<td>One slow request</td>
+<td>The load balancer asks another. A new one loads the board first, some seconds</td>
+</tr>
+<tr>
+<td>All feed servers</td>
+<td>No feed. Posting works</td>
+<td>503. The app keeps the old page</td>
+</tr>
+<tr>
+<td>API servers</td>
+<td>Nobody can post, follow or delete</td>
+<td>Reading goes on</td>
+</tr>
+<tr>
+<td>Workers</td>
+<td>Posts of small accounts come late</td>
+<td>Jobs wait in the shards. The board is not affected</td>
+</tr>
+<tr>
+<td>One Redis machine</td>
+<td>One reader in 18 gets the board only, for a minute or so</td>
+<td><code>complete: false</code>. The spare takes over, and the last pushes are repeated</td>
+</tr>
+<tr>
+<td>One Redis machine with its spare</td>
+<td>The same readers wait for a rebuild, once</td>
+<td>A new empty machine. 1,450 rebuilds a second at the start</td>
+</tr>
+<tr>
+<td>All of Redis</td>
+<td>Everybody gets the board only, 58% of the posts</td>
+<td>See below</td>
+</tr>
+<tr>
+<td>Primary of a shard</td>
+<td>A sixteenth cannot post or follow for a minute or so</td>
+<td>A replica takes over. Pages do not need it</td>
+</tr>
+<tr>
+<td>A whole shard</td>
+<td>The same, for longer. Rebuilds lack its authors</td>
+<td>Their lists get a floor that says &quot;nothing&quot;, so they are made again later</td>
+</tr>
+<tr>
+<td>All shards</td>
+<td>No new post anywhere</td>
+<td>Pages above the floor still work, for hours</td>
+</tr>
+<tr>
+<td>A zone</td>
+<td>See <a href="../design-social-feed/#where-the-parts-stand">where the parts stand</a></td>
+<td></td>
+</tr>
+<tr>
+<td>A photo cannot be loaded</td>
+<td>A grey box</td>
+<td>That is <a href="../design-image-hosting/#when-parts-fail">the other design</a></td>
+</tr>
+</tbody></table></div>
+<p><strong>All of Redis is empty.</strong> This is the case that decides if the design is good. Every page now needs a rebuild: 26,000 a second, and each asks all 16 shards. So each shard gets 26,000 questions a second, and can answer 12,000 on the laptop. Without protection the databases go down as well, and then nobody can post either.</p>
+<p>So the feed servers allow only 6,000 rebuilds a second together. Everybody else gets a page from the board with <code>complete: false</code>, for which the follow list must come from the shard: one simple question, 1,250 a second for each. After a little over two hours, all 50 million people of a day have their list again. Most of those who came in the first minutes were served after some more tries.</p>
+<p>Whom do we let in first? Those who have asked before. The app sends back a token with the time of its first try, and older tokens go first. Otherwise somebody can be unlucky for two hours.</p>
+<h2 id="run-it-every-day">Run it every day</h2>
+<p>The general part is in <a href="../design-url-shortener/#run-it-every-day">the first design</a>. This is special here:</p>
+<p><strong>After a failover in Redis.</strong> The spare receives changes <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">a little later</a> than the primary. When it takes over, the last second or so is missing: some pushes, some follow lists, and some &quot;deleted&quot;. Nothing looks broken. The missing entries lie above the floor, so nobody would ever look for them. So this is step 1 of the instructions, and it is run by a program, not by a person:</p>
+<figure class="code"><figcaption><span>sql</span></figcaption><pre><code>UPDATE fanout_jobs SET after = 0, done_at = NULL, due_at = now()
+WHERE done_at &gt; now() - interval '2 minutes';
+UPDATE follow_jobs SET done_at = NULL, due_at = now()
+WHERE done_at &gt; now() - interval '2 minutes';
+UPDATE erase_jobs SET done_at = NULL, due_at = now()
+WHERE done_at &gt; now() - interval '2 minutes';</code></pre></figure>
+<p>At the peak that repeats 82,000 posts and 30 million pushes, two and a half minutes of work for the workers beside the rest. Every repeat is harmless, since all our stories were built so that they can run twice. <strong>That is what the effort was for.</strong></p>
+<p><strong>Release feed servers</strong> three at a time. A new one loads the board before it says that it is healthy: 1.7 million posts, some 100,000 from each shard. If all 27 did that at the same moment, each shard would read them 27 times.</p>
+<p><strong>Restore a shard</strong> to an earlier time, because somebody deleted the wrong rows. The lists then hold numbers of posts that the shard no longer knows. A page skips them, as it skips deleted ones, and their texts in Redis end after four days. The follows are harder. Ben&#39;s shard says &quot;Ben follows Ana&quot;, and Ana&#39;s shard has forgotten it. So after a restore, run the comparison of <code>follows</code> and <code>followers</code> for this shard at once. The truth is always on the side of the reader.</p>
+<p><strong>Change the line.</strong> From 10,000 to 30,000 followers: change the number, and the next follow or unfollow of an account sets its flag again. Old posts stay on the board until they are four days old. There is no moment at which everything must switch.</p>
+<p><strong>Rights.</strong> Feed servers may only read from the shards. API servers may call the functions and empty a post, and may not change <code>followers</code>. Workers may write jobs and <code>followers</code>, and never a post.</p>
+<h2 id="know-that-it-works">Know that it works</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Normal</th>
+<th>Wake somebody when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pages answered with 200</td>
+<td>Over 99.95%</td>
+<td>Below 99.5% for 5 minutes</td>
+</tr>
+<tr>
+<td>Share of pages with <code>complete: false</code></td>
+<td>Under 0.1%</td>
+<td>Over 2% for 5 minutes</td>
+</tr>
+<tr>
+<td>Time for 99 of 100 pages</td>
+<td>Under 100 ms</td>
+<td>Over 300 ms for 10 minutes</td>
+</tr>
+<tr>
+<td><strong>Test people</strong>: a small and a large account post each 10 s, a reader looks</td>
+<td>Seen after 1 s</td>
+<td>Not seen after 5 s, three times</td>
+</tr>
+<tr>
+<td>Oldest job that is due</td>
+<td>Under a second</td>
+<td>Over 30 s</td>
+</tr>
+<tr>
+<td>Age of the board, on any server</td>
+<td>Under 2 s</td>
+<td>Over 10 s</td>
+</tr>
+<tr>
+<td><strong>Pages that differ from the truth</strong>, 10,000 readers each night</td>
+<td><strong>0</strong></td>
+<td>At the first one, in working hours</td>
+</tr>
+</tbody></table></div>
+<p>The last line is the important one. A post that is missing in one list causes no error, no slow request and no line in any log. So each night we take 10,000 readers at random. We make their page twice: as usual, and with the slow query of stage 1. After a minute of waiting, to allow for work in progress, the two must be equal.</p>
+<p><strong>What does 99.95% allow?</strong> 22 minutes in a month, or 11 million of 23 billion pages. &quot;Some posts may be missing&quot; is counted apart, or a week without Redis would look like a perfect week.</p>
+<p>Look at these in working hours: rebuilds a second (400 is normal, a rise means that lists are lost), pages below the floor (if they grow, the lists are too short), and the size of the board.</p>
+<h2 id="security-and-abuse">Security and abuse</h2>
+<p><strong>Check on each page, not only when copying.</strong> A list says what was true when it was written. If one day posts can be private, the question &quot;may Ben see this?&quot; belongs to the moment of reading, where the follow list is checked already.</p>
+<p><strong>Blocking.</strong> Ana blocks Ben. This ends the follow in both directions, by the same <code>set_follow</code> with its jobs. A row in <code>blocks</code> on Ana&#39;s shard prevents a new one: 403. Ben&#39;s next page is without Ana. But Ana&#39;s profile is public, so Ben can log out and read it there. Say so honestly in the app. A block is protection from being bothered, not from being read.</p>
+<p><strong>Bought followers.</strong> Whoever can buy 10,000 followers gets on the board. That does no harm: the board shows a post only to those who follow the author. But the number of followers is something that people pay for. So limit follows for each account (400 a day), and look for groups of new accounts that all follow the same people.</p>
+<p><strong>Programs that read everything.</strong> Profiles are public, and somebody will copy them. A limit for each account and each address slows that down. <a href="../abuse-ddos/">It does not stop it</a>.</p>
+<p><strong>A deleted post can still be on a screen</strong>, in a screenshot, or in somebody else&#39;s archive. We promise that <strong>we</strong> do not show it any more after 10 seconds. Its photos follow the slower rule of their own design, up to an hour. And the texts in our backups go when the backups end.</p>
+<h2 id="worked-example-star-has-news">Worked example: Star has news</h2>
+<p>It is the busiest minute of the evening. Star, with 50 million followers, writes: &quot;I am coming back.&quot; In the next ten minutes 15 million more people than usual open the app. What happens?</p>
+<p><strong>Without a board</strong>, 30 million copies are due. The workers can do 450,000 pushes a second, and 249,000 are needed for everybody else. So 200,000 a second are left, and the last follower has the post after <strong>two and a half minutes</strong>. In a single line of jobs, everybody else&#39;s posts wait behind it. Meanwhile the first readers have answered. Their answers are ordinary posts and overtake Star&#39;s. For some people the evening starts with 40 friends who write &quot;Really?!&quot;.</p>
+<p><strong>With the board</strong>, all 27 servers have the post after one second. Then the readers come:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Usual peak</th>
+<th>In these ten minutes</th>
+<th>Has</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed servers, pages a second</td>
+<td>26,000</td>
+<td>63,500</td>
+<td>40,500</td>
+</tr>
+<tr>
+<td>Redis, lists read by each primary</td>
+<td>1,450</td>
+<td>3,500</td>
+<td>About 22,000</td>
+</tr>
+<tr>
+<td>Star&#39;s text</td>
+<td></td>
+<td>In memory, 27 times</td>
+<td></td>
+</tr>
+<tr>
+<td>Shards</td>
+<td></td>
+<td>No page needs them</td>
+<td></td>
+</tr>
+<tr>
+<td>Workers, pushes a second</td>
+<td>249,000</td>
+<td>340,000 with the answers</td>
+<td>450,000</td>
+</tr>
+<tr>
+<td>Photo at the CDN</td>
+<td></td>
+<td>20 Gbit/s</td>
+<td>Not our machines</td>
+</tr>
+</tbody></table></div>
+<p><strong>The feed servers break first</strong>, because of the work and not because of Star. Three measures, in this order:</p>
+<ol>
+<li>The app has a page from before. It shows that at once, and asks for the new one in the background. If it gets a 503, it waits a random time between 2 and 10 seconds.</li>
+<li>Feed servers that are too busy send 10 posts, without the &quot;who else liked this&quot; beside each. That is a switch, and it was tried before.</li>
+<li>Ten minutes are enough to start 20 more servers, if loading the board takes seconds.</li>
+</ol>
+<p><strong>What would have broken with another choice?</strong> The likes. Three quarters of a million people press the heart in ten minutes, 1,250 a second on one number. In a row of the database, each waits for the one before. <a href="../design-social-feed/#what-if-people-like-posts">The next section</a> treats that.</p>
+<h2 id="extend-the-design">Extend the design</h2>
+<h3 id="what-if-the-best-posts-come-first">What if the best posts come first?</h3>
+<p>Newest first is honest and simple. But a person receives 282 posts a day here, and most people do not read that many. So sooner or later somebody asks for a feed in which the best come first. Our design already has most of it. The merge gives a few hundred <strong>candidates</strong>: the list and the board, everything since the last four days.</p>
+<ol>
+<li>A <strong>simple score</strong> costs a few microseconds: age, likes, and how often Ben has reacted to this author. For 26,000 pages a second even that is 26 million scores.</li>
+<li>A <strong>model</strong> estimates how likely Ben is to answer, like or skip, for the best 200 only. It needs facts about Ben, the author and the post, which must be kept ready in memory. This is now the most expensive part of the system.</li>
+<li><strong>Rules</strong> at the end: not three posts by one author in a row, nothing that Ben has seen.</li>
+</ol>
+<p>What changes in the design:</p>
+<ul>
+<li><strong>The cursor breaks.</strong> &quot;Older than this post&quot; means nothing if the order is by score, and the scores change each minute. So the result is <strong>frozen</strong>: 200 numbers under <code>ranked:{42}</code> for 30 minutes, and the cursor is a place in it. Pulling down makes a new one. Deleted posts are still skipped on each page.</li>
+<li><strong>It can fail.</strong> Then we show newest first. Keep this way in daily use, for example as a second tab, so that it really works.</li>
+<li><strong>Nobody can say any more if a page is right.</strong> The nightly comparison still works for the candidates. For the order you need experiments with real people.</li>
+</ul>
+<p>X published how its own feed does this. Its service <a href="https://github.com/twitter/the-algorithm/blob/main/home-mixer/README.md">&quot;Home Mixer&quot;</a> has the same steps in the same order: candidate generation, feature hydration with about 6,000 features, scoring, filters, mixing. And it keeps a &quot;reverse chron pipeline in case Scored Tweets fails&quot;.</p>
+<h3 id="what-if-people-like-posts">What if people like posts?</h3>
+<p>Two questions hide here. &quot;Has Ben liked this?&quot; is a fact about a pair. &quot;How many likes?&quot; is a sum.</p>
+<ul>
+<li><strong>The pair</strong> is a row <code>(user_id, post_id)</code> on Ben&#39;s shard, written at once. The page asks for its 20 posts in one question there. A second tap meets the primary key and changes nothing.</li>
+<li><strong>The sum</strong> is the hot spot. 1,250 likes a second for one post would queue up at one row. So the API servers add the likes in memory and send a sum for each post every 5 seconds, <a href="../design-url-shortener/">as with the visits of a short link</a>: with 6 servers, that is about one update a second, however many people press.</li>
+</ul>
+<p>If a server dies, up to 5 seconds of its likes are missing in the sum. The rows are the truth, so a job can count again. For one post that means asking all 16 shards, so do it only for posts that changed much. The page shows &quot;1.2M&quot; anyway.</p>
+<p>The current sum lies beside the text in Redis and on the board. It may be 10 seconds old there. Ben&#39;s own like is added by the app, so that the heart reacts at once.</p>
+<h3 id="what-if-new-posts-should-appear-by-themselves">What if new posts should appear by themselves?</h3>
+<p>An open app asks every two minutes: <code>GET /v1/feed?after=&lt;newest number&gt;</code>. The answer is only a count, and the app shows &quot;12 new posts&quot;. It does not move the text under the reader&#39;s thumb.</p>
+<p>If a person has the app open for 50 minutes a day, 1.7 million are open on average. That makes 14,500 questions a second, and 43,000 at the peak, more than the pages. But each is cheap: read the list, look at the board, count, fetch no text. A <a href="../realtime/">connection that stays open</a> would save the questions, and cost gateways, a registry, and a message to each reader for each post. That is push again, and for Star&#39;s posts it would be 50 million at once. For a feed, asking is enough.</p>
+<h3 id="what-changes-at-ten-times-the-size">What changes at ten times the size?</h3>
+<p>500 million people a day and 200 million posts: the size of X or beyond. The numbers of our model, times ten:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Our brief</th>
+<th>Ten times</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pages a second</td>
+<td>26,000</td>
+<td>260,000</td>
+<td>260 feed servers</td>
+</tr>
+<tr>
+<td>Board, line at 10,000</td>
+<td>1.7 GB</td>
+<td>17 GB</td>
+<td>Line at 30,000: 3.9 GB</td>
+</tr>
+<tr>
+<td>Pushes a second</td>
+<td>249,000</td>
+<td>3.6 million, with the new line</td>
+<td>180 workers</td>
+</tr>
+<tr>
+<td>Memory of Redis</td>
+<td>692 GB</td>
+<td>6.9 TB</td>
+<td>175 primaries</td>
+</tr>
+<tr>
+<td>Questions for the board, each shard</td>
+<td>27 a second</td>
+<td>260</td>
+<td>One reader for each zone passes it on</td>
+</tr>
+</tbody></table></div>
+<p>Nothing in this table needs a new idea. What needs one is everything that spans the whole:</p>
+<ul>
+<li><strong>Regions.</strong> Readers in Tokyo should not wait for Virginia. Each region gets its own Redis, workers, feed servers and board, for the people who live there. Posts and follows are copied between regions, and each region pushes only to its own lists. A post then appears in another region a little later. The key and number of a post still come from one place, the home shard of the author. <a href="../multi-region/">Multi-region</a> explains the price.</li>
+<li><strong>Cells.</strong> 175 primaries that every feed server talks to are 175 reasons for a bad minute. Divide the readers into ten groups with their own Redis and feed servers. A broken one then harms a tenth.</li>
+<li><strong>Search and trends</strong> are other systems, fed by the same posts. A <a href="../search/">search engine</a> keeps an index in slices of time, since most people want the newest matches. Trends count words in <a href="../stream-processing/#windows">windows</a> with a small table of <a href="../hot-spots/#the-space-saving-algorithm">heavy hitters</a>, and compare each word with its own usual rate. Otherwise &quot;good morning&quot; would win every day.</li>
+</ul>
+<p>For comparison: in 2013 Twitter reported <a href="https://highscalability.com/the-architecture-twitter-uses-to-deal-with-150m-active-users/">300,000 requests a second for timelines and 30 billion deliveries a day</a>. Our model without a board would have 28 billion.</p>
+<h2 id="other-designs-you-will-meet">Other designs you will meet</h2>
+<p><strong>Push for everybody.</strong> One way, no board, no merge. Bluesky works like this: its lists are in ScyllaDB and not in Redis. Good up to some million followers for the largest account, and much simpler. Keep separate lines for large and small jobs, so that one large post does not hold up all others.</p>
+<p><strong>Pull for everybody</strong>, from servers built for it. Each one holds the newest posts of a part of all authors in memory, and a page asks all of them. Facebook and LinkedIn chose this. It is the better way if the order is computed for each page anyway, since then the rules can change without rewriting any list. The price is many cores, and a page that is as slow as the slowest server that it asks.</p>
+<p><strong>Lists in Cassandra or ScyllaDB.</strong> A list is a partition with a <a href="../specialized-databases/">time to live</a>. Disks are cheaper than memory, so lists can be long, and there is no rebuild. But the filter for each page remains, and <a href="../specialized-databases/#tombstones">deleted rows cost reads later</a>, just where lists are cut all the time.</p>
+<p><strong>A graph database for follows.</strong> It is drawn in many designs, and rarely needed. Our questions go one step far: whom do I follow, who follows me. Two tables with a good key answer them. It becomes interesting for &quot;people whom your friends follow&quot;, and that can be computed at night.</p>
+<p><strong>Kafka between post and workers.</strong> The post is written to the shard, a relay passes it to a log, and workers read from there. That is right as soon as five other systems want each post: search, trends, spam, statistics, notifications. For the lists alone, a table of jobs has one part less, and a job can carry a position.</p>
+<p><strong>Whole posts in the lists</strong>, not only numbers. One round trip less for each page. Then one post exists 600 times, an edit or a delete must find all of them, and a list needs ten times the memory.</p>
+<h2 id="questions-a-reviewer-will-ask">Questions a reviewer will ask</h2>
+<details><summary>Why 10,000 followers? Would the number of posts not be the better line?</summary><p>For the cost of one pair, yes: only how often Ana writes and Ben reads matters. But the cost of a pair is small on both ways. We draw the line for two other reasons, the burst and the memory of the board. The burst grows with followers, and so does the saving for each kilobyte of board: a post with 100,000 receivers saves 60,000 pushes and takes 1,000 bytes. One with 200 saves 120 and takes the same 1,000 bytes. So the best posts for the board are those with the most receivers.</p>
+</details><details><summary>What does Ben see if Star's post is answered by Ana?</summary><p>Star&#39;s post arrives through the board after a second at most, Ana&#39;s answer through a worker after some fractions of a second. So in rare cases the answer is first. It carries the number of the post that it answers. The app shows that post with it, and fetches it if necessary. Without the board this happened for minutes. No design here promises that a cause is always seen before its effect. We only make the wrong order rare and harmless.</p>
+</details><details><summary>What is a repost in this design?</summary><p>A post of its own, with an empty text and the number of another post. It is pushed or goes on the board by the followers of the person who reposts. The page fetches both texts. If three people repost the same thing, the page keeps the first and shows &quot;Ana and 2 others&quot;. So the rule for repeats looks at the original number. If the original is deleted, the repost is skipped, too.</p>
+</details><details><summary>Two posts get their numbers on different machines. Is "newest first" still right?</summary><p>Nearly. The clocks of two shards may differ by some milliseconds, and so may the order of two posts. Nobody can notice that. What would be noticed is a clock that is wrong by minutes: all posts of that shard would stand too high or too low. So a shard whose clock is more than 100 ms off must not give numbers. And the numbers of one author come from one shard, so their order is right.</p>
+</details><details><summary>Can a new post be skipped when somebody scrolls?</summary><p>New posts have higher numbers than the cursor, so they stand above page 1, and appear with the next refresh. A post can also arrive late: written before page 1 was read, pushed after. Then it belongs to a place that Ben has passed already. It is on the list, and Ben sees it with the next refresh. If you want none to be missed, let the app remember the highest number it has seen, and mark what comes in below it.</p>
+</details><details><summary>Why is the list not in the memory of the feed servers, like the board?</summary><p>Then each reader would have to come back to the same server, or each server would need all lists. The first can be done with <a href="../consistent-hashing/">consistent hashing</a>, and saves a round trip. But with every release of the feed servers, all lists would be gone. In Redis they survive, and the feed servers can be replaced at any time. The board is different: it is small, equal for all, and loaded in seconds.</p>
+</details><details><summary>Why not simply delete a list whenever anything is unclear?</summary><p>We do that, for a follow. A rebuild costs each shard one question of about a millisecond, so 400 a second are nothing. For an unfollow it is not needed, because the filter is right without it. For each new post it would be pull again. And after a failure of Redis everybody would come at the same time, so there we repeat the pushes first.</p>
+</details><details><summary>What if a feed server is cut off from the shards, but not from its readers?</summary><p>Its board stops at the moment of the cut. New posts of large accounts are missing, and deleted ones are still shown. The server knows how old its board is. After 10 seconds it reports that it is not healthy, and the load balancer sends readers elsewhere. If <strong>all</strong> servers report this, the shards are the problem. Then the load balancer must keep them, since an old board is better than none. Most load balancers have this rule under a name such as &quot;fail open&quot;. Check that it is on.</p>
+</details><h2 id="trade-offs">Trade-offs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Instead of</th>
+<th>Because</th>
+<th>Redesign when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Push for small accounts, a board for large ones</td>
+<td>One way for all</td>
+<td>No burst, and half of the pushes gone</td>
+<td>No account has more than 100,000 followers</td>
+</tr>
+<tr>
+<td>Lists hold numbers</td>
+<td>Whole posts</td>
+<td>A delete is one write</td>
+<td>Never</td>
+</tr>
+<tr>
+<td>Filter on each page</td>
+<td>Correct the lists</td>
+<td>An unfollow cannot be missed</td>
+<td>Readers follow far more than 5,000</td>
+</tr>
+<tr>
+<td>A Redis list</td>
+<td>A sorted set</td>
+<td>2.4 times less memory</td>
+<td>You need the rank of an entry</td>
+</tr>
+<tr>
+<td>Lists end after 7 days</td>
+<td>Keep all</td>
+<td>40% less memory</td>
+<td>Most people come once a week</td>
+</tr>
+<tr>
+<td>A follow deletes the list</td>
+<td>Add to it</td>
+<td>The floor stays true</td>
+<td>Rebuilds pass some thousand a second</td>
+</tr>
+<tr>
+<td>The feed servers ask for the board</td>
+<td>Somebody sends it</td>
+<td>They know how old it is</td>
+<td>Over 100 servers. Then one asks for a zone</td>
+</tr>
+</tbody></table></div>
+<p>And when is none of this needed? For the news inside a company, or a club with 5,000 members, stage 1 is the final design: two tables, one query, an index. Even with 100,000 people a day it is only one machine and a standby. Most projects that begin with Redis and workers have fewer.</p>
+<h2 id="in-real-systems">In real systems</h2>
+<p><strong>Twitter</strong>, in 2013, <a href="https://highscalability.com/the-architecture-twitter-uses-to-deal-with-150m-active-users/">pushed to lists in Redis</a> with at most 800 entries, for everybody who had logged in within 30 days, and kept each list on three machines. An entry had the number of the post, the number of the author, and 4 bytes of marks. Lady Gaga&#39;s posts needed up to 5 minutes to reach 31 million followers, so answers arrived before the original. The team was then moving to merge the largest accounts at the time of reading.</p>
+<p><strong>Facebook</strong> collects at the time of reading. Its <a href="https://engineering.fb.com/2015/03/10/production-engineering/serving-facebook-multifeed-efficiency-performance-gains-through-redesign/">Multifeed</a> has &quot;leaf&quot; servers that keep recent actions in memory, usually 20 for one full copy of the index. &quot;Aggregators&quot; ask them, rank and filter. At first both ran on the same machine. Separating them saved 40% of memory and processor time, since one needs mostly memory and the other mostly processors.</p>
+<p><strong>LinkedIn</strong> compared both ways for <a href="https://www.linkedin.com/blog/engineering/feed/followfeed-linkedin-s-feed-made-faster-and-smarter">FollowFeed</a> and chose to collect. Its reason was not speed but change: scores are computed with each question, so a new way of ranking can be tried without rewriting stored feeds.</p>
+<p><strong>Bluesky</strong> pushes, and accepts losses. People who follow hundreds of thousands made some shards hot. So for whoever follows more than a &quot;reasonable limit&quot;, <a href="https://jazco.dev/2025/02/19/imperfection/">a part of the writes is dropped</a> at random. With a limit of 2,000, somebody who follows 4,000 gets half. Fan-out jobs of large accounts went from 5 to 10 minutes down to under 10 seconds.</p>
+<p><strong>Mastodon</strong>, which anybody can run, keeps <a href="https://docs.joinmastodon.org/admin/config/">home feeds in Redis</a> only for people who were there in the last 7 days, and makes them again for those who return. Its documentation also warns of the price: if that time is too short, the servers do nothing but rebuild.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<p><strong>Multiplying by the average.</strong> &quot;200 followers, so 200 copies.&quot; Those with many followers write more. It was 1,410.</p>
+<p><strong>&quot;Celebrities are too expensive to push.&quot;</strong> For the pair, push is still cheaper. The burst is the problem, and the board is the opportunity. Whoever has the wrong reason draws the line in the wrong place.</p>
+<p><strong>Reading first, then making the list.</strong> It works in every test. It loses a post now and then, for one person, without a trace.</p>
+<p><strong>An empty list that looks finished.</strong> The server dies during the rebuild, and somebody sees &quot;nothing new&quot; for a week.</p>
+<p><strong>Correcting copies in place of checking them.</strong> A delete that must reach 9,999 lists will miss one. A text that is gone is gone for all.</p>
+<p><strong><code>page=2</code>.</strong> Three new posts arrive, and the reader sees three old ones again.</p>
+<p><strong>A list without an end.</strong> People who never come back get posts for years, in the most expensive memory you have.</p>
+<p><strong>Saving the position before the work.</strong> After a crash 1,000 people are skipped, and the job is &quot;done&quot;.</p>
+<p><strong>A rebuild from a replica.</strong> The proof said &quot;everything that was committed before&quot;. A replica does not know that yet.</p>
+<h2 id="exercises">Exercises</h2>
+<h3 id="1-move-the-line">1. Move the line</h3>
+<p>Your feed servers have only 1 GB to spare. Which line do you choose with the table of <code>decide.py</code>, and what does it cost in workers? What would you try before you accept that?</p>
+<details><summary>Solution</summary><p>At 30,000 followers the board needs 0.4 GB. The pushes rise from 249,000 to 359,000 a second, so 12 workers in place of 9 are needed, and 18 with a spare zone. Before that: keep the board for 2 days in place of 4. At a line of 10,000 that is 0.85 GB. More pages then go below the floor, but the list of a reader goes back only some four days anyway. Or keep numbers for 4 days, 16 bytes each, and texts for one day only.</p>
+</details><h3 id="2-swap-two-lines">2. Swap two lines</h3>
+<p>In <code>races.py</code>, change <code>return_list_first</code> so that it reads the posts first and then sets the marker, but still replaces the marker at the end. How many orders lose the post?</p>
+<details><summary>Solution</summary><figure class="code"><figcaption><span>python</span></figcaption><pre><code>def return_list_first(w):
+    found = list(w.posts)
+    yield
+    w.feed = [&quot;marker&quot;]
+    yield
+    w.feed = [p for p in w.feed if p != &quot;marker&quot;] + found</code></pre></figure>
+<p>1 of 20: the post is committed after the read, and pushed before the marker exists. The marker is there, and does not help, because it was set after the look. What protects us is not the marker but the order.</p>
+</details><h3 id="3-a-strict-promise">3. A strict promise</h3>
+<p>The product team wants: &quot;After an unfollow, the next page is always right, even if Redis did not take the new follow list.&quot; What do you change, and what does it cost?</p>
+<details><summary>Solution</summary><p>The API server must know that the new list has arrived before it answers. If the write fails, it could answer 503, although the change is stored. That is confusing, but the app repeats, and the <code>PUT</code> or <code>DELETE</code> is harmless. Better: the answer contains the new version, 18. The app sends it with each page request for a day. A feed server that finds version 17 in Redis reads the follow list from the shard. It costs a few bytes, and one question to a shard in the rare case. The same trick, a version that the reader brings along, gives &quot;you see your own writes&quot; in <a href="../consistency-models/">many systems</a>.</p>
+</details><h3 id="4-break-the-tail-check">4. Break the tail check</h3>
+<p><code>replace_tail</code> looks at the last entry before it changes anything. Construct a story in which posts are lost without this check. Use a list with 10 entries and a floor, two feed servers, and some pushes.</p>
+<details><summary>Solution</summary><p>Servers A and B both read all 11 entries. B tidies: it keeps 4 entries and a new floor, so the list has 5. Now six posts are pushed, and it has 11 again. A wants to replace &quot;the last 11 entries&quot;, which it once read, by its own 5. Without the check it removes all six new posts. They are above the floor, so no page will ever ask the shards for them. With the check, A sees another number in the last entry and does nothing. In <code>feed.py</code> this needs so many things in the right order that 60,000 feeds did not show it.</p>
+</details><h3 id="5-close-friends">5. Close friends</h3>
+<p>People want to write posts that only their &quot;close friends&quot; can see, a list of up to 150 people. What do you change in the tables, in the push, on the board, and on the page?</p>
+<details><summary>Solution</summary><p>A table <code>close_friends (author_id, user_id)</code> on the author&#39;s shard, and a column <code>audience</code> in the post. Such a post always takes the way of the push, also for Star, since it has at most 150 receivers. It must never go on the board, or each feed server would need the friends of all authors. The worker pushes to those who are friends <strong>and</strong> followers. The filter on the page is now a question of rights, and not of taste: somebody may have been removed from the friends after the push. So Redis gets the friends of the author under <code>close:{author}</code> with a version, and the page checks it for each post of this kind. The profile, a direct link, the search and the rebuild need the same check. Photos need <a href="../design-image-hosting/#what-if-a-photo-is-only-for-some-people">signed addresses</a>.</p>
+</details><h2 id="check-your-understanding">Check your understanding</h2>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><strong>When to work</strong> is a question for each pair of reader and author: how often one writes against how often the other reads. Here push wins for nearly every pair.</li>
+<li><strong>Large accounts</strong> are different for two reasons: their copies are all due at once, and one shared copy serves millions. The posts of 0.09% of the accounts are on a <strong>board</strong> in each feed server, and are 58% of what people read.</li>
+<li><strong>The post itself stores its way.</strong> So there is no moment in which it takes both ways, or none.</li>
+<li><strong>A list is a proposal.</strong> Each page checks the follow list, removes repeats, sorts, and skips what has no text. So unfollow and delete work without touching a list, and jobs may run twice.</li>
+<li><strong>Every source has a floor.</strong> Above it everything is known, below it the shards are asked.</li>
+<li><strong>Open the door first, then look.</strong> Make the list before you collect. Write the follower row before you delete the list. The other order loses one post in many thousand, silently.</li>
+<li><strong>Lists can always be made again</strong>, so they live only for people who come. The danger is that all are lost at once: limit the rebuilds, and show the board meanwhile.</li>
+<li><strong>Compare with the truth each night.</strong> A missing post causes no error anywhere.</li>
+</ul>
+<p>A post is small, and a copy of it costs almost nothing. That was the reason why push works. Now let the thing that people upload be a film of two hours. Nobody can copy that to a million lists, and nobody can even send it in one piece: each viewer has another screen and another network, and the network changes while they watch. One upload becomes hundreds of small files in several qualities. That is <a href="../design-video/">video streaming</a>.</p>
+<h2 id="mastery-checklist">Mastery checklist</h2>
+<ul><li>I can compare push and pull for one pair of reader and author, with numbers, and say why followers do not appear in the comparison</li><li>I can give the two real reasons to treat an account with 50 million followers differently</li><li>I can choose the line between lists and board from memory, pushes and the longest burst</li><li>I can explain what a floor is, and which source answers for a post above or below it</li><li>I can write a rebuild that loses no post, and show the order of steps in which the obvious version does</li><li>I can make unfollow and delete work on the next page without changing any list</li><li>I can say what happens after a crash at any step of a post, a follow and a rebuild</li><li>I can bring back an empty Redis at the peak without breaking the databases</li><li>I can say when one query on two tables is the better design</li></ul>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../design-messaging/" class="prev"><span class="aside">Previous</span><span>11.7 Design: Chat, Then WhatsApp Scale</span></a><a href="../design-video/" class="next"><span class="aside">Next</span><span>11.9 Design: Video Streaming, Then YouTube Scale</span></a></nav></article>
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-letterboxes-and-a-notice-board">Start with letterboxes and a notice board</a></li><li><a href="#your-turn-first">Your turn first</a></li><li><a href="#understand-the-problem">Understand the problem</a></li><li><a href="#estimate-the-size">Estimate the size</a></li><li><a href="#define-the-api">Define the API</a></li><li><a href="#hard-decision-1-write-early-or-collect-late">Hard decision 1: write early or collect late?</a></li><li><a href="#hard-decision-2-how-do-copies-stay-right">Hard decision 2: how do copies stay right?</a></li><li><a href="#grow-the-design-one-problem-at-a-time">Grow the design, one problem at a time</a></li><li><a href="#the-finished-design">The finished design</a></li><li><a href="#follow-each-request">Follow each request</a></li><li><a href="#store-the-data">Store the data</a></li><li><a href="#build-it">Build it</a></li><li><a href="#what-it-costs">What it costs</a></li><li><a href="#find-the-limits-then-scale">Find the limits, then scale</a></li><li><a href="#when-parts-fail">When parts fail</a></li><li><a href="#run-it-every-day">Run it every day</a></li><li><a href="#know-that-it-works">Know that it works</a></li><li><a href="#security-and-abuse">Security and abuse</a></li><li><a href="#worked-example-star-has-news">Worked example: Star has news</a></li><li><a href="#extend-the-design">Extend the design</a></li><li><a href="#other-designs-you-will-meet">Other designs you will meet</a></li><li><a href="#questions-a-reviewer-will-ask">Questions a reviewer will ask</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
