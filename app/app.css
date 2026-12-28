@@ -474,14 +474,23 @@ main:has(.ws) { padding: 3rem 2.5rem 5rem; }
 [data-side=hidden]:not([data-compact]) main { margin-left: 0; }
 [data-side=hidden]:not([data-compact]) .prose { font-size: 1.25rem; }
 
-/* beside an open chapter list the page starts at a fixed distance from it: centred, it would float far from both edges */
-:root:not([data-compact]):not([data-side=hidden]) main { padding-left: clamp(3rem, 4.5vw, 5.5rem); }
-:root:not([data-compact]):not([data-side=hidden]) :is(.page, .dash) { margin-left: 0; }
-:root:not([data-compact]):not([data-side=hidden]) .with-toc { justify-content: start; }
-@media (min-width: 1600px) {
-  :root:not([data-compact]):not([data-side=hidden]) { --measure: 50rem; }
-  :root:not([data-compact]):not([data-side=hidden]) .prose { font-size: 1.25rem; }
-  :root:not([data-compact]):not([data-side=hidden]) .with-toc { grid-template-columns: minmax(0, var(--measure)) 16rem; gap: 5rem; }
+/* wide screens: the chapter list, the text, its outline and the bar above form one block in the middle, as on MDN and VitePress. --edge is the space left and right of it. The list's background goes on to the edge of the screen. */
+:root { --edge: max(0px, (100vw - 92rem) / 2); }
+@media (min-width: 1000px) {
+  :root:not([data-landing]) .topbar { padding-left: calc(var(--edge) + .75rem); padding-right: calc(var(--edge) + 1rem); }
+}
+:root:not([data-compact]):not([data-side=hidden]) {
+  .sidebar { width: calc(var(--edge) + var(--side)); padding-left: var(--edge); }
+  main { margin-left: calc(var(--edge) + var(--side)); padding-left: clamp(3rem, 4.5vw, 5rem); }
+  :is(.page, .dash, .ws) { margin-left: 0; }
+  .with-toc { justify-content: start; }
+}
+@media (min-width: 1500px) {
+  :root:not([data-compact]):not([data-side=hidden]) {
+    --measure: 45rem;
+    .prose { font-size: 1.25rem; }
+    .with-toc { grid-template-columns: minmax(0, var(--measure)) 16rem; gap: 4.5rem; }
+  }
 }
 @media (max-width: 999px) {
   main { padding: 2.5rem 2rem 5rem; }
