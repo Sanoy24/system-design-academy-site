@@ -54,7 +54,7 @@ export const briefs = [
     'design-ecommerce'),
   brief('ride-sharing', 'Ride sharing',
     'A rider asks for a car. The system offers the trip to drivers nearby, one of them accepts, and both follow each other on a map.',
-    ['300,000 drivers online at the peak', 'Each sends a position every four seconds', '1,200 trip requests a second at the peak', 'A driver should be found within ten seconds'],
+    ['300,000 drivers online at the peak', 'Each sends a position every four seconds', '200 trip requests a second at the peak', 'A driver should be found within ten seconds'],
     ['Which positions must be stored for good, and which only until the next one arrives?', 'How do you find drivers near a point without looking at all of them?', 'What stops two riders from getting the same driver?'],
     'design-ride-sharing'),
 ];
@@ -132,5 +132,13 @@ export const answers = {
     ['The playlist is written after all segments, and the row in the database after the playlist', 'Nobody ever sees half a film.'],
     ['H.264 for every video, AV1 after about 200 full plays', 'The bytes are 80% of the bill. 12% of the videos have 86% of the plays, and only there the work pays off.'],
     ['The API is needed to start a play, and not to go on', 'If it fails, hundreds of thousands of running films do not notice.'],
+  ],
+  'ride-sharing': [
+    ['Free drivers live only in Redis, by place. Positions of a trip also go into a log', 'Each phone sends a new position every 4 seconds, so a lost list is full again at once. Only the trail of a trip is ever asked for later.'],
+    ['An offer is a state of the trip, and a unique index allows one open trip for each driver', 'The list only proposes. Two servers may want the same driver in the same moment, and the database lets one of them have it.'],
+    ['One driver is asked at a time, for 10 seconds, and each offer has a number', '84% of the riders then have a driver within 10 seconds. A late or repeated "yes" always gets the true answer.'],
+    ['A matcher looks at all riders of a city together, every 2 seconds', 'The smallest sum of ways serves more people than the nearest car in turn. With enough cars it makes no difference.'],
+    ['No car is sent farther than 6 minutes', 'Long empty ways use up the drivers. Without a limit, more requests lead to fewer rides.'],
+    ['Our own route servers', 'A river can make the nearest car the slowest. The same questions to a map service would cost about a million dollars a month.'],
   ],
 };
