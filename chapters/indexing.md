@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> An index makes some reads fast by skipping most of the table. Every write pays for it.
+
 A page that lists a customer's orders appeared instantly when the shop opened. Two years later it is slow, and at busy times it times out. No code changed. There are now a million orders, and to find one customer's 50 the database reads every one of the million.
 
 Someone adds one line, `CREATE INDEX`, and the page is fast again. Encouraged, the team adds indexes on every column "to be safe". A month later the nightly import takes five times as long and the disk is filling up. Neither outcome was bad luck. Both follow from what an index is.

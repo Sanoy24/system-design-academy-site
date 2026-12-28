@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Every cache keeps an old address until its time runs out. A short time makes changes quick, a long one protects you when DNS is down.
+
 Your service runs on a machine at `203.0.113.10`. The mobile app has that number written into it, and a hundred thousand people have installed the app. Then the machine dies, and its replacement comes up at a different address.
 
 You cannot edit a hundred thousand phones. The app should never have known the number. It should have known a **name**, such as `api.example.com`, and asked what the number is when it needed it. Then you change one entry, and every phone finds the new machine.

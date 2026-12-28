@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Store every change, and you can explain any state. You pay with old events you can never edit, and with views that lag behind.
+
 A customer disputes a charge. Her account shows a balance of 40. She says it should be 140. Support opens the database and finds one row: `balance = 40`.
 
 That number is correct or it is not, and the row cannot say which. It does not record whether there was one withdrawal of 100 or two, when they happened, what the balance was on Tuesday, or whether a bug last month subtracted something twice. Every update destroyed the value before it. The system knows where it is and has forgotten how it got there.

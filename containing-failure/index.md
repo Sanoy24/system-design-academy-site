@@ -2,7 +2,10 @@
 
 > Keep one failing dependency from taking everything down: timeouts from real latencies, retry budgets, breakers, bulkheads and graceful degradation.
 
-Source: https://sanoy24.github.io/system-design-academy-site/containing-failure/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/containing-failure/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A slow dependency is worse than a dead one, because it holds your threads. Limit how much each dependency can take from you.
 
 A shop's product page shows the price, the stock and a few customer reviews. The reviews come from a small separate service that nobody considers important.
 

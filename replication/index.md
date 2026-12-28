@@ -2,7 +2,10 @@
 
 > How a primary ships its log to read replicas, how to measure replication lag, and how to carry out a failover without split brain.
 
-Source: https://sanoy24.github.io/system-design-academy-site/replication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/replication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Wait for the copy, and every write is slower. Do not wait, and a failover can lose writes you have confirmed.
 
 Your database runs on one machine. It is well indexed and its transactions are correct. At three in the morning the machine's power supply fails. Every page of your service now fails too, and the newest copy of the data is last night's backup.
 

@@ -2,7 +2,10 @@
 
 > What a cache saves and what it costs: hits and misses, average latency, why the load on the origin follows the miss ratio, and what a cache cannot help.
 
-Source: https://sanoy24.github.io/system-design-academy-site/caching-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/caching-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> A cache saves time and work by keeping a copy. The price is that the copy can be old.
 
 An online shop shows the same kettle to thousands of people each minute. For every one of them, a server asks the database for the kettle's name, price and picture address. The database finds the row, checks it, sends it back, and then does the same again a few milliseconds later. The answer has not changed since this morning.
 

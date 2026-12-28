@@ -2,7 +2,10 @@
 
 > How wide-column, graph and time-series databases store data, when each one wins, and when PostgreSQL will do the job just as well.
 
-Source: https://sanoy24.github.io/system-design-academy-site/specialized-databases/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/specialized-databases/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Each of these databases is built for one shape of data. It pays off when your data has that shape and your scale needs it.
 
 A chat service stores every message ever sent: billions of rows, always read as "the latest fifty in this room". A bank looks for fraud by asking whether two accounts are connected through any chain of shared phones, cards and addresses. A factory collects a temperature from each of 10,000 sensors every few seconds, and nobody ever changes a reading.
 

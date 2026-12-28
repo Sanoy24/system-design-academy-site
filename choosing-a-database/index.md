@@ -2,7 +2,10 @@
 
 > Turn a product description into workload questions, compare candidates against must-haves, and benchmark a choice without fooling yourself.
 
-Source: https://sanoy24.github.io/system-design-academy-site/choosing-a-database/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/choosing-a-database/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Start with a relational database, and leave it only when a measurement or a calculation says so.
 
 A team is starting a new product. In the first meeting one person suggests a document database, because the data "is basically JSON". Another wants a wide-column store, "because we will be big". A third read that graph databases are the future of social features. A fourth says to use PostgreSQL and go home.
 

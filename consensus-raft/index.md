@@ -2,7 +2,10 @@
 
 > What consensus promises, what the FLP result proves, and how a Raft election and a replicated write work, including split votes and old leaders.
 
-Source: https://sanoy24.github.io/system-design-academy-site/consensus-raft/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/consensus-raft/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Any two majorities share a server. So a group can agree on one leader and one log, and never contradict itself.
 
 Your payment database has a primary and two copies. The primary goes silent. If nobody takes over, the shop stops. If a copy takes over and the primary was only slow, two servers accept payments, and the histories split. You met this problem in [replication](https://sanoy24.github.io/system-design-academy-site/replication/index.md), and [distributed challenges](https://sanoy24.github.io/system-design-academy-site/distributed-challenges/index.md) showed why it is hard: a dead machine and a slow one look exactly the same from outside.
 

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> The shard key decides everything: which queries stay on one server, and whether the load is spread or piles up.
+
 An orders table has grown to two billion rows. The indexes no longer fit in memory, so lookups that took a millisecond now read from disk. Deleting last year's data takes a night and leaves the table as large as before. And the primary is writing as fast as it can, while the team adds replicas that change nothing, because [every replica does every write](#/replication/read-replicas-do-not-scale-writes).
 
 The way out is to cut the data into pieces. Cutting is easy. The hard part is choosing **where** to cut, because every query you run later either knows which piece to look in, or has to look in all of them.

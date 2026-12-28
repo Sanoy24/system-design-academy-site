@@ -2,7 +2,10 @@
 
 > How registries, heartbeats and leases track live instances, client-side and server-side discovery, Kubernetes Services, and what mutual TLS gives you.
 
-Source: https://sanoy24.github.io/system-design-academy-site/service-communication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/service-communication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> The list of live servers is always a little out of date. Every caller must cope with an address that no longer answers.
 
 The shop now runs its catalogue as a separate service, in three copies. Orders calls it for names and prices. It worked on Monday. On Tuesday one machine was replaced, the new copy came up at a different address, and for several minutes one order in three failed.
 

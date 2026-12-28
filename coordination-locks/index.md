@@ -2,7 +2,10 @@
 
 > Why a distributed lock needs a time limit, why that limit creates a new danger, and how fencing tokens fix it. Redis, etcd and ZooKeeper locks.
 
-Source: https://sanoy24.github.io/system-design-academy-site/coordination-locks/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/coordination-locks/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> The holder of a lock can lose it without noticing. If the lock protects data, the storage itself must refuse a late holder.
 
 An online shop sends its invoices once a night. Three copies of the program run, on three machines, so that one broken machine does not stop the invoices. To keep all three from sending them, each copy first asks for a lock.
 

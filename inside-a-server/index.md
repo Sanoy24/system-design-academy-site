@@ -2,7 +2,10 @@
 
 > Processes, threads and event loops, blocking and non-blocking I/O, and the latency numbers you need to judge whether a design is plausible.
 
-Source: https://sanoy24.github.io/system-design-academy-site/inside-a-server/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/inside-a-server/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Ask whether a request is computing or waiting. A server can hold thousands that wait, and only a few that compute.
 
 A team runs a web service on a machine with 8 processors and plenty of memory. One afternoon it handles 4,000 people at once without any trouble. The next week a new feature goes live, and ten people using it at the same time make the whole site crawl.
 

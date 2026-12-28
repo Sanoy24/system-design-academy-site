@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Only the client can open the connection, and every connection breaks one day. Give each event a position, so that a client can ask for what it missed.
+
 A customer is waiting for a delivery and has the tracking page open. The driver marks the parcel "two stops away". The server knows. The database knows. The page still says "out for delivery", and will go on saying it until the customer reloads.
 
 In [HTTP](#/http) the client asks and the server answers. A server with news has no one to answer. So how do chat messages appear while you watch, and how does a price change on a screen nobody touched? And when the train enters a tunnel and the connection dies, what happens to the messages sent meanwhile?

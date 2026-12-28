@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A message leaves the queue only when a worker says it is done. If the worker dies first, somebody else gets it.
+
 A shop keeps the emails it must send in a database table, and one worker program sends them. Then a sale starts, and the team runs four workers. Some customers receive the same email three times.
 
 They make each worker mark a row as "taken" before it starts. Then a worker is killed during a deployment, and its rows stay taken for ever. Then the analytics team wants every order too, but a row the email worker has finished with is gone.

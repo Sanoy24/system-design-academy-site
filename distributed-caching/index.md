@@ -2,7 +2,10 @@
 
 > Stop a cache stampede with single flight, locks and early refresh. Handle penetration, avalanches, hot keys and the loss of a cache server.
 
-Source: https://sanoy24.github.io/system-design-academy-site/distributed-caching/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/distributed-caching/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A cache is most dangerous when it misses. Make sure that a thousand misses do not become a thousand queries.
 
 At nine in the evening a television programme mentions a shop's kettle. Thousands of people open the same page. The page is cached, so this should be easy. At that moment the cached entry expires. Every one of those requests misses, and every one of them asks the database the same question. The database slows. Slow queries mean the entry is not refilled, so still more requests miss.
 

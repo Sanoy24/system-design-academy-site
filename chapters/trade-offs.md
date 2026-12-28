@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Every design gains something and pays for it. Say what you gain, what it costs, and when the exchange is worth it.
+
 A team of six runs an online shop as one program. A new developer joins and says, "This should really be microservices. Each team could release on its own, and a crash in one part would not take down the rest." An older developer replies, "Then every function call becomes a network call, and we get to debug across twelve programs at night."
 
 Both of them are right. That is the uncomfortable part. If one were simply wrong, you could look up the answer. Instead someone has to choose, knowing that either choice gives something up, and someone else will ask in two years why it was done that way.

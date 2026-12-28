@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> "Consistent" is not one promise but many. For each operation, ask what breaks when an answer is old.
+
 Ana uploads a photo and phones Ben: "Look at my page!" Ben opens it. There is no photo. He reloads, and there it is. He reloads once more, and it is gone.
 
 Every machine in this story works as designed. The photo is stored safely on one server and is on its way to two others. Ben's three requests went to three different copies.

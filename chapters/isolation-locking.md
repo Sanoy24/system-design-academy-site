@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Two transactions that are each correct can be wrong together. Know what your isolation level lets through, and protect the rest yourself.
+
 A hospital rule says at least one doctor must be on call. Two are on call tonight, Ada and Bo, and both feel ill. Each opens the app at the same moment. The app checks, for each of them, that someone else is still on call. It is true both times. It lets both go. Now nobody is on call.
 
 Each request ran in a transaction. Each was correct on its own. Each committed successfully. The bug appeared only because they overlapped, it will not appear in any test that sends one request at a time, and the database's default settings allow it.

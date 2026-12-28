@@ -2,7 +2,10 @@
 
 > What a container is and is not, how an orchestrator replaces copies without dropping requests, and how much traffic a canary needs to mean anything.
 
-Source: https://sanoy24.github.io/system-design-academy-site/safe-delivery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/safe-delivery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Most incidents start with a change. Show each change to a few users first, and know how to take it back.
 
 A team deploys a small fix at 11:00. For about a minute, some customers see errors, as they do on every deploy, so the team deploys late at night and rarely. Changes pile up. Then one night a large release goes out to every server at once, contains one bad line, and takes the whole shop down. Rolling back fails, because the database has already been changed.
 

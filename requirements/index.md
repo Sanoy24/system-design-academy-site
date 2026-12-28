@@ -2,7 +2,10 @@
 
 > Turn "it should be fast" into a requirement you can test. Quality attributes, constraints, and the questions that uncover what nobody mentioned.
 
-Source: https://sanoy24.github.io/system-design-academy-site/requirements/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/requirements/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A requirement helps only when it can be checked: a number, the conditions it holds under, and a way to measure it.
 
 A school district asks you for a website where students can see their exam results. "It's simple," they say. "Log in, see your grades." You could build that in an afternoon.
 

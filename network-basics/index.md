@@ -2,7 +2,10 @@
 
 > How a packet gets from one network to another: the four layers, IPv4 and IPv6, CIDR blocks, routers, ports, private networks and NAT.
 
-Source: https://sanoy24.github.io/system-design-academy-site/network-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/network-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A network delivers packets one hop at a time and promises nothing: they can be lost, repeated or arrive out of order.
 
 In the first chapter your client sent a request to `127.0.0.1`, port 8001, and a server on the same computer answered. Change one thing: put the server in a building 5,000 km away. The code hardly changes. You swap one address for another and run it again.
 

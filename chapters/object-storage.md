@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Whole copies are simple and expensive. Split data into coded pieces, and you save space but work harder at every repair.
+
 A photo site has one server and a folder of uploads. Then there are two servers, and each has half of the photos. Then the disk fills. Someone suggests a bigger disk, then a shared network drive, then three copies of everything. At a few hundred million files, listing a folder takes minutes, a failed disk takes a day to restore, and the bill for three copies is the largest in the company.
 
 Services such as Amazon S3 offer another shape: put bytes under a name, get them back by the name, and ask for almost nothing else. This chapter is about what that narrow contract makes possible inside, and what it costs you outside.

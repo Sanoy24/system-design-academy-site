@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Where a word changes its meaning, a boundary is near. Give each side a model of its own.
+
 Three people at the shop are talking about "order 1042". The payments developer says it is finished, because the money arrived. The warehouse says it has not started, because nothing has been packed. Customer support says there are two of them, because it will leave in two parcels.
 
 All three are right. The word "order" means a different thing to each. A program that tries to hold all three meanings in one `Order` class grows a status field with nineteen values, and every team must change it to add one.

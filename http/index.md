@@ -2,7 +2,10 @@
 
 > Read an HTTP request and response line by line: methods, status codes, headers, reused connections, and what HTTP/2 and HTTP/3 really changed.
 
-Source: https://sanoy24.github.io/system-design-academy-site/http/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/http/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Methods and status codes are promises. Programs you do not control decide from them whether to repeat, store or give up.
 
 Open a shop's website on your phone. In well under a second you see a page with a logo, prices and pictures. Behind it, your browser found a server, opened a connection to it, agreed how to keep the conversation private, asked for a page, read the answer, and then asked for dozens of other things the page mentioned.
 

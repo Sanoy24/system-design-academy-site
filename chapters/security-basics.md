@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Encryption does not stop somebody from asking for a stranger's order. For every request, check whether this user may touch this object.
+
 A print shop lets customers upload photos and order them on mugs and posters. The team did what "secure" usually means to people. Every connection uses [TLS](#/tls). The disks are encrypted. The database password is long and random.
 
 Then a customer changes one number in an address, from `/orders/101` to `/orders/103`, and reads a stranger's order. Another types a quote mark into the search box and receives the list of all users. Neither attack broke any encryption. TLS delivered both requests safely, and the encrypted disk handed the data to the database, which handed it to the application, which handed it to the attacker.

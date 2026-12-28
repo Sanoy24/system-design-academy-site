@@ -2,7 +2,10 @@
 
 > What UDP leaves to you, and how TCP adds sequence numbers, retransmission, flow control and congestion control. Handshake costs, TIME_WAIT and QUIC.
 
-Source: https://sanoy24.github.io/system-design-academy-site/tcp-udp/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/tcp-udp/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> TCP repairs loss and order, and makes you wait for it. UDP delivers what arrives, and leaves the rest to you.
 
 A player in an online game presses "jump". A bank's server records a transfer. Both send a few bytes across the same internet, and both will sometimes lose a packet on the way. What should happen next?
 

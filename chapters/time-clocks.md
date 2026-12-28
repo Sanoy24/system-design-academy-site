@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Clocks on two machines never agree exactly. When order matters, count what happened before what, and do not compare times.
+
 A customer changes their delivery address. Forty milliseconds later they notice a typing mistake, correct it, and press Save again. The page says "Saved" both times. The parcel goes to the first address.
 
 Nobody lost the second write. A server stored it with the time from its own clock. Then the two versions met on another machine, which kept the one with the later time. The first server's clock was 50 ms ahead of the second's, so "later" was the older write.

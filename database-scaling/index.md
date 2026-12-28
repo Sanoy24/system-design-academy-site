@@ -2,7 +2,10 @@
 
 > Find which statements use the time, fix slow reads and writes cheapest first, size connection pools for a fleet, and change a schema online.
 
-Source: https://sanoy24.github.io/system-design-academy-site/database-scaling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/database-scaling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Measure before you buy. One statement can bring more than a larger server.
 
 An online shop's database is at its limit, and [load shedding](https://sanoy24.github.io/system-design-academy-site/async-overload/index.md) has started refusing requests. The team is discussing a bigger server, a read replica and sharding.
 

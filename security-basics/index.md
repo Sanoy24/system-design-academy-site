@@ -2,7 +2,10 @@
 
 > Model the threats to a small design, repair SQL injection, XSS and broken access control, and manage keys with envelope encryption and rotation.
 
-Source: https://sanoy24.github.io/system-design-academy-site/security-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/security-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Encryption does not stop somebody from asking for a stranger's order. For every request, check whether this user may touch this object.
 
 A print shop lets customers upload photos and order them on mugs and posters. The team did what "secure" usually means to people. Every connection uses [TLS](https://sanoy24.github.io/system-design-academy-site/tls/index.md). The disks are encrypted. The database password is long and random.
 

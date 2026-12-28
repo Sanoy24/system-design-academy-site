@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You say what you want, and the database guesses how to get it. When a query is slow, compare its guesses with what really happened.
+
 A report page took 40 ms when the shop had a thousand orders. With half a million it takes four seconds. Nobody changed the code. In another team, a query that had been fast for a year became slow on a Tuesday morning, with the same table, the same index and the same SQL.
 
 An SQL statement says *what* you want. It does not say how to get it. Which table to read first, whether to use an index, how to match rows from two tables: the database decides all of that, each time, by guessing. This chapter is about how it guesses, how to read what it decided, and what to do when the guess is wrong, including the case where the database is innocent and your program is asking five hundred times for something it could ask once.

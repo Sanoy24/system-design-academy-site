@@ -2,7 +2,10 @@
 
 > Four ways to push data to a browser: the delay and cost of polling, resuming an event stream, and the WebSocket handshake and frames up close.
 
-Source: https://sanoy24.github.io/system-design-academy-site/realtime/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/realtime/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Only the client can open the connection, and every connection breaks one day. Give each event a position, so that a client can ask for what it missed.
 
 A customer is waiting for a delivery and has the tracking page open. The driver marks the parcel "two stops away". The server knows. The database knows. The page still says "out for delivery", and will go on saying it until the customer reloads.
 

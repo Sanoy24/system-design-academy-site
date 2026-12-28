@@ -2,7 +2,10 @@
 
 > Token bucket, leaky bucket, fixed window, sliding log and sliding window compared: how far each exceeds its limit, and sharing one across servers.
 
-Source: https://sanoy24.github.io/system-design-academy-site/rate-limiting/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/rate-limiting/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A limit counted on each server grows with every server you add. Count in one place, and decide what happens when that place is down.
 
 A company gives each customer an API that may be called 100 times a minute. The check is simple: each server counts the requests of each customer and refuses the hundred and first. In testing, with one server, it works.
 

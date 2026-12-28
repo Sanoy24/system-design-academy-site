@@ -2,7 +2,10 @@
 
 > What each letter of ACID promises and what it does not, how a database recovers from a crash with redo and undo, and what durability costs.
 
-Source: https://sanoy24.github.io/system-design-academy-site/transactions/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/transactions/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A transaction is committed at one moment: when its record in the log is safely on disk. A crash before that leaves nothing, a crash after it loses nothing.
 
 Ada sends Bo 30. The program takes 30 from Ada's account, and then, before it can add 30 to Bo's, the process is killed. A deployment, a full disk, a power cut: it does not matter which. Ada has paid. Bo has received nothing. The money is not in either account, and no line of code did anything wrong.
 

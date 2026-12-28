@@ -2,7 +2,10 @@
 
 > Counters, gauges and histograms in Prometheus, structured logs without personal data, trace propagation, and head against tail sampling.
 
-Source: https://sanoy24.github.io/system-design-academy-site/observability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/observability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Metrics tell you that something is wrong, traces where, and logs what happened there.
 
 A shop has five services behind one checkout button. At 14:10 customers start to complain that checkout is slow. The on-call engineer opens the dashboard of each server. Processor use is 20%. Memory is fine. Every service says it is up. Each team reports, truthfully, that its own part looks healthy.
 

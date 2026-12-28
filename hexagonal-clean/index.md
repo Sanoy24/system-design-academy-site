@@ -2,7 +2,10 @@
 
 > Ports, adapters and the dependency rule in working code. Dependency inversion against injection, and one test suite for fake and real adapters.
 
-Source: https://sanoy24.github.io/system-design-academy-site/hexagonal-clean/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/hexagonal-clean/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Let the details depend on the rules, never the rules on the details. Then you can test a rule without a database.
 
 The orders module of the shop has a clean public interface. Nobody outside reaches into it. Inside it, though, one function reads the web request, runs SQL, checks that the customer has no unpaid order, and calls the card provider.
 

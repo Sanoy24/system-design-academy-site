@@ -2,7 +2,10 @@
 
 > Pages and buffer pools, B+tree searches and page splits, write-ahead logging, and LSM trees with memtables, SSTables, tombstones and compaction.
 
-Source: https://sanoy24.github.io/system-design-academy-site/storage-engines/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/storage-engines/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Write the change to a log before you say "done". After a crash, the log is what brings the data back.
 
 A bank moves 50 from Alice to Bob. The database says "done". One millisecond later the power fails.
 

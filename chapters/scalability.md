@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> One bigger machine is simple but has a ceiling. More machines go further, but only if any of them can answer any request.
+
 Exam results go online at 9:00. At 8:59 the site is fast. At 9:01 it shows a spinning circle, then an error. Nothing is broken: no disk has failed and nobody has released new code. The same program that answered one student in a blink cannot answer forty thousand.
 
 The school has money for better hardware. Should it buy one much larger server, or several ordinary ones? Would either have worked? And if ten servers are not enough, will twenty be?

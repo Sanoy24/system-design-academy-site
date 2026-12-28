@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Equal totals can hide mistakes that cancel out. Compare item by item, and repair from the service that owns the fact.
+
 On Monday morning the finance team compares two numbers. The Orders service had 1,000 orders on Sunday. The Payments service captured 1,000 payments. Even the totals agree, to the cent. Everybody is satisfied.
 
 Behind those equal numbers, one customer has an order that was never paid. Another was charged twice for the same order. A third paid 5 euros too little and a fourth 5 euros too much. Four mistakes, and they cancel each other out.

@@ -2,7 +2,10 @@
 
 > Define a service-level indicator, set an objective, turn it into an error budget, and build burn rate alerts that are neither noisy nor late.
 
-Source: https://sanoy24.github.io/system-design-academy-site/slos-incidents/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/slos-incidents/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Decide in numbers how much failure is acceptable. What is left of it tells you whether to ship or to repair.
 
 At the monthly review, the operations lead reports 99.95% uptime. The support lead reports that customers could not pay for most of a lunch hour. The product manager wants to know whether the team may ship the big change on Friday.
 

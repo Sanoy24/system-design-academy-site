@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> A cache saves time and work by keeping a copy. The price is that the copy can be old.
+
 An online shop shows the same kettle to thousands of people each minute. For every one of them, a server asks the database for the kettle's name, price and picture address. The database finds the row, checks it, sends it back, and then does the same again a few milliseconds later. The answer has not changed since this morning.
 
 Why ask a question again when you already know the answer? And if you do keep the answer, how do you know it is still true? The first question is easy and pays off at once. The second is the price you pay, and four chapters of this course are about paying it well.

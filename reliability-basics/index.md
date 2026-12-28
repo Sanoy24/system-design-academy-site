@@ -2,7 +2,10 @@
 
 > Turn nines into minutes of downtime, calculate the availability of parts in a chain or in parallel, and find the single points of failure.
 
-Source: https://sanoy24.github.io/system-design-academy-site/reliability-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/reliability-basics/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A spare helps only if it does not fail together with the part it replaces, and if something really switches over to it.
 
 On 28 February 2017, engineers at Amazon could not update the web page that tells customers whether Amazon's services are working. The service that was failing was S3, Amazon's file storage, and [the tool for updating the status page turned out to depend on S3](https://aws.amazon.com/message/41926/). The thing built to report a failure was stopped by the same failure.
 

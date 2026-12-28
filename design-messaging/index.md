@@ -2,7 +2,10 @@
 
 > Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-messaging/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-messaging/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A fast message may get lost. Number the messages of each chat, and every phone can find out what it missed.
 
 Ana is on a train and writes to a group: "Shall we meet?" The train enters a tunnel. Ben answers, Cem answers, somebody else leaves the group. Ana's phone has sent the message and has heard nothing back. Did it arrive? Should the phone send it again, and will the group then read it twice?
 

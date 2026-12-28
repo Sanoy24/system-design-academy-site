@@ -2,7 +2,10 @@
 
 > Follow a DNS lookup through resolvers, root, TLD and authoritative servers. A, AAAA, CNAME, NS, MX and TXT records, and changing an address safely.
 
-Source: https://sanoy24.github.io/system-design-academy-site/dns/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/dns/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Every cache keeps an old address until its time runs out. A short time makes changes quick, a long one protects you when DNS is down.
 
 Your service runs on a machine at `203.0.113.10`. The mobile app has that number written into it, and a hundred thousand people have installed the app. Then the machine dies, and its replacement comes up at a different address.
 

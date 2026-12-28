@@ -2,7 +2,10 @@
 
 > Set recovery point and recovery time objectives, estimate how long a restore takes, and recover PostgreSQL to the moment before a mistake.
 
-Source: https://sanoy24.github.io/system-design-academy-site/disaster-recovery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/disaster-recovery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A replica copies your mistakes at once. Only a copy from the past brings the data back, and only a restore proves that you have one.
 
 On a weekday morning a developer runs a cleanup query on the production database. The `WHERE` clause is missing. Every order is deleted and the delete is committed.
 

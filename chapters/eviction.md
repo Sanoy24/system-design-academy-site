@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A cache is only as good as what it keeps. Expiry removes what is too old, eviction removes something to make room.
+
 A team adds a cache with room for 100,000 products and the database grows quiet. Weeks later, a nightly job starts reading every product once to build a report. Each morning the site is slow for half an hour, although the job finished before dawn and the cache is full.
 
 The cache is full of the wrong things. The report touched every product once, and each one pushed out something that customers wanted. Nothing broke. The cache did exactly what it was told about what to keep. So what should it have been told?

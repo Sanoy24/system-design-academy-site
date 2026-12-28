@@ -2,7 +2,10 @@
 
 > Every place where a pipeline can break message order, how to process a partition in parallel safely, and exactly where Kafka transactions stop.
 
-Source: https://sanoy24.github.io/system-design-academy-site/ordering-delivery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/ordering-delivery/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You rarely need everything in order, only what belongs together. Keep order for each key, and use version numbers where it can still break.
 
 A customer places an order and cancels it ten seconds later. The order service sends two messages, "create order 7" and "cancel order 7", in that order. The warehouse receives the cancel first, finds no order 7, and ignores it. Then the create arrives, and the warehouse ships a parcel that nobody wants.
 

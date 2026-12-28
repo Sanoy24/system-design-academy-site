@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> From outside, a slow machine and a dead one look the same. Every design in this part has to live with that doubt.
+
 On an October evening in 2018, a technician replaced some failing optical equipment at GitHub. For 43 seconds, one data center could not reach the rest of the network. Then the link came back.
 
 No machine had crashed. No disk was lost. Yet the site ran in a degraded state for [24 hours and 11 minutes](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/). During those 43 seconds, machines on one side had decided that the machines on the other side were gone, and had chosen new primary databases. Both sides now held writes that the other did not have, and putting them back together took a day.

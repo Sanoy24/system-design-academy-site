@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Retry what may pass, set aside what never will, and give every queue a limit.
+
 A shop sends a confirmation email for every order. The workers take jobs from a queue, and all is well until the mail provider goes down for half a minute. Each job fails, goes straight back to the queue, fails again, and after five tries is given up. When the provider returns, hundreds of customers never hear from the shop. Nobody notices, because no user was waiting for an answer.
 
 The code did exactly what it was told: "retry up to five times". The retries were over in a second.

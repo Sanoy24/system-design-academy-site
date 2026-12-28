@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> A redirect that browsers may keep costs you almost nothing. One that always comes back to you can be counted and switched off.
+
 A concert hall prints 200,000 posters. In one corner is a short address, `sho.rt/aZ3kP9x`. Whoever types it lands on the ticket page, whose real address is 140 characters long.
 
 The program behind that corner looks like an afternoon's work: a table with two columns, one insert, one lookup. Now add what the poster needs. Nobody else may ever be given the same seven characters. The address must work on the night the database server dies. If the ticket page turns out to be a fraud, it must stop working within a minute. And the concert hall would like to know how many people came.

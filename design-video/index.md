@@ -4,6 +4,9 @@
 
 Source: https://sanoy24.github.io/system-design-academy-site/design-video/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
 
+> [!KEY] The key idea
+> Cut the film into small files that never change. The network near the viewer can deliver them, and the player can choose the quality.
+
 Ben starts a film on the train. The picture is sharp. Then the train enters a tunnel, the network drops to a tenth of its speed, and the film goes on. It looks a little softer for a minute. Ben does not notice.
 
 Nobody at the company did anything in that minute. No server knew about the tunnel. And if the servers that started the film had all been switched off, Ben would have seen the end anyway.

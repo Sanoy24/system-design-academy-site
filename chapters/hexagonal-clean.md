@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Let the details depend on the rules, never the rules on the details. Then you can test a rule without a database.
+
 The orders module of the shop has a clean public interface. Nobody outside reaches into it. Inside it, though, one function reads the web request, runs SQL, checks that the customer has no unpaid order, and calls the card provider.
 
 A developer wants to test one rule: "a customer with an unpaid order cannot place another". To test it, they need a web server, a database with the right tables and data, and a test account at the card provider. The test takes seconds, fails when the provider is slow, and so nobody writes it.

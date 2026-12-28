@@ -2,7 +2,10 @@
 
 > Leaderless replication step by step: what W + R > N guarantees and what it does not, sloppy quorums, hinted handoff, read repair and Merkle trees.
 
-Source: https://sanoy24.github.io/system-design-academy-site/quorums/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/quorums/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> If reads and writes each ask more than half of the copies, they always meet in one. That helps a lot, but does not make the copies act like one.
 
 Three machines hold a copy of your data. You write to all three and wait for all three to answer. Your data is very safe, and your service stops as soon as any one of them does.
 

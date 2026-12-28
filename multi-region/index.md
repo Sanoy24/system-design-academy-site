@@ -2,7 +2,10 @@
 
 > The lowest latency physics allows, four multi-region designs compared, capacity for a lost region, and the hidden ties to a single one.
 
-Source: https://sanoy24.github.io/system-design-academy-site/multi-region/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/multi-region/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Data near the user is fast, but keeping regions equal costs a trip across the world, or lost writes, or conflicts.
 
 A team runs its application and database in Virginia. In the office, a page takes 90 milliseconds. A customer in Singapore says pages are slow, so the team moves the application servers to Singapore, near the customer. The database stays in Virginia. The same page now takes more than two seconds. Nothing is overloaded, and every query is fast.
 

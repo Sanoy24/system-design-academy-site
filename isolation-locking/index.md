@@ -2,7 +2,10 @@
 
 > Dirty reads, phantoms, lost updates and write skew: which isolation level prevents which in PostgreSQL and MySQL, plus MVCC, SKIP LOCKED and deadlocks.
 
-Source: https://sanoy24.github.io/system-design-academy-site/isolation-locking/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/isolation-locking/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Two transactions that are each correct can be wrong together. Know what your isolation level lets through, and protect the rest yourself.
 
 A hospital rule says at least one doctor must be on call. Two are on call tonight, Ada and Bo, and both feel ill. Each opens the app at the same moment. The app checks, for each of them, that someone else is still on call. It is true both times. It lets both go. Now nobody is on call.
 

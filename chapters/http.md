@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Methods and status codes are promises. Programs you do not control decide from them whether to repeat, store or give up.
+
 Open a shop's website on your phone. In well under a second you see a page with a logo, prices and pictures. Behind it, your browser found a server, opened a connection to it, agreed how to keep the conversation private, asked for a page, read the answer, and then asked for dozens of other things the page mentioned.
 
 Nearly every system you will design speaks this same language, between browsers and servers and between one server and another. When a page is slow, a payment is taken twice or a deployment returns errors, the explanation is usually somewhere in that conversation.

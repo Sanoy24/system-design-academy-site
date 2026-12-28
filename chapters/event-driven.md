@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Services that react to events do not need to know each other. In return, nobody notices by default when the next step never happens.
+
 A customer writes to support: "I paid for my order three hours ago and nothing has happened." The support agent opens the order. It says `placed`. The order service did its job: it saved the order and announced it. The stock service did its job too: it reserved the goods and announced that. After that, silence.
 
 No error page was shown. No request failed. No service was asked to take the payment and refused. The next step simply never happened, and nobody in the system is responsible for noticing, because nobody in the system knows that there *is* a next step.

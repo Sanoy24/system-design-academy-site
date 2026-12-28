@@ -2,7 +2,10 @@
 
 > Wall clocks and monotonic clocks, drift and NTP, the happens-before relation, and Lamport, vector and hybrid logical clocks worked by hand.
 
-Source: https://sanoy24.github.io/system-design-academy-site/time-clocks/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/time-clocks/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Clocks on two machines never agree exactly. When order matters, count what happened before what, and do not compare times.
 
 A customer changes their delivery address. Forty milliseconds later they notice a typing mistake, correct it, and press Save again. The page says "Saved" both times. The parcel goes to the first address.
 

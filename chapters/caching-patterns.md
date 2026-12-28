@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Two questions define every pattern: who loads the data after a miss, and when does a write reach the database?
+
 A shop adds a cache in front of its database. The product pages become fast, and everyone is pleased. A week later three complaints arrive. A price was changed and the page still shows the old one. The cache server was restarted at noon and the whole site stopped. And fifty orders that customers were told were "received" are not in the database at all.
 
 No component was broken. Each complaint follows from a decision that was made without noticing: who loads data into the cache, when a write reaches the database, and what the code does when one of the two is missing. Those decisions have names. This chapter is about them.

@@ -2,7 +2,10 @@
 
 > Replace a system piece by piece: a façade, a backfill with a change feed, comparing old and new on real traffic, and moving write ownership safely.
 
-Source: https://sanoy24.github.io/system-design-academy-site/strangler/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/strangler/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Replace a running system piece by piece, and keep the way back open until you are sure.
 
 The shop's payment code has to leave the main program. It is old, it stores money as floating-point numbers, and every change to it waits for the shop's release. A team proposes a clean rewrite: nine months of building, then one night when the old code is switched off and the new service takes over.
 

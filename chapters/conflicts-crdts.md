@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Accept writes everywhere, and nobody waits for another region. But two people can change the same thing, and somebody has to settle it.
+
 A shop runs in two regions, east and west. Each has a full copy of the data and accepts writes. The cable between them breaks for a minute. In the east, someone sets the price of a lamp to 25. In the west, someone sets it to 18.
 
 The cable is repaired and the two databases exchange their changes. You look at the price. In the east it is now 18. In the west it is now 25.

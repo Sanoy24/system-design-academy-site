@@ -2,7 +2,10 @@
 
 > A complete URL shortener design, grown from one server: requirements, estimates, short codes and collisions, caching, analytics and failures.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-url-shortener/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-url-shortener/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> A redirect that browsers may keep costs you almost nothing. One that always comes back to you can be counted and switched off.
 
 A concert hall prints 200,000 posters. In one corner is a short address, `sho.rt/aZ3kP9x`. Whoever types it lands on the ticket page, whose real address is 140 characters long.
 

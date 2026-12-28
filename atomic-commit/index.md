@@ -2,7 +2,10 @@
 
 > Every point at which a 2PC coordinator can crash, why participants block in doubt, what 3PC assumes, and combining commit with replicated groups.
 
-Source: https://sanoy24.github.io/system-design-academy-site/atomic-commit/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/atomic-commit/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Two-phase commit makes several databases decide together. The price is that one lost coordinator can leave them waiting, with their locks held.
 
 Alice sends Bob 30 euros. Her account is in one database, his in another. The program takes 30 euros from Alice, commits, and loses its network connection before it can add them for Bob.
 

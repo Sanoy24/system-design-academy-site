@@ -2,7 +2,10 @@
 
 > Find the state hiding in a service, move it out, compute what a target tracking policy asks for, and add up the delays in autoscaling.
 
-Source: https://sanoy24.github.io/system-design-academy-site/stateless-scaling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/stateless-scaling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> If you can kill any server and lose only the requests in progress, you can add and remove servers freely.
 
 On 4 January 2021, [Slack](https://slack.engineering/slacks-outage-on-january-4th-2021/) had network trouble. Its web servers spent more and more of their time waiting for replies from the services behind them. A server that waits uses little processor time, so processor use fell. Slack's autoscaling looked at processor use, concluded that the web tier was too large, and removed servers.
 

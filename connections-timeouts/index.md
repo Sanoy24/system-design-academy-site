@@ -2,7 +2,10 @@
 
 > Size a connection pool, set timeouts and deadlines, and retry safely with exponential backoff and jitter, without turning a slowdown into an outage.
 
-Source: https://sanoy24.github.io/system-design-academy-site/connections-timeouts/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/connections-timeouts/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A timeout does not tell you that the work failed, only that you do not know. Limit how long you wait, and repeat only what is safe to repeat.
 
 An online shop goes down on a busy afternoon. The database is healthy. The servers have processor time to spare. But every page hangs, including pages that have nothing to do with the part that is slow.
 

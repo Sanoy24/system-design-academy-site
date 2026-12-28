@@ -2,7 +2,10 @@
 
 > Follow a request through the layers of a CDN. Set Cache-Control, ETag and Vary correctly, choose between purging and versioned URLs, avoid data leaks.
 
-Source: https://sanoy24.github.io/system-design-academy-site/cdn-multilayer/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/cdn-multilayer/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You cannot call back a copy from somebody's browser. Give changed content a new address instead.
 
 A company publishes a new logo at noon. At three, some customers still see the old one. Support says "clear your browser cache". Some do, and still see it. The developers purge the content delivery network, and a few still see it an hour later.
 

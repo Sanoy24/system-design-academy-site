@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A timeout does not tell you that the work failed, only that you do not know. Limit how long you wait, and repeat only what is safe to repeat.
+
 An online shop goes down on a busy afternoon. The database is healthy. The servers have processor time to spare. But every page hangs, including pages that have nothing to do with the part that is slow.
 
 The cause turns out to be a supplier's stock service that started answering in thirty seconds instead of thirty milliseconds. Requests waiting for it held on to connections and threads. New requests queued behind them. Users saw nothing happening and pressed reload, which added more. Some code retried the slow calls, which added more again. One slow dependency became a total outage.

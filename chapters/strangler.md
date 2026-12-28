@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Replace a running system piece by piece, and keep the way back open until you are sure.
+
 The shop's payment code has to leave the main program. It is old, it stores money as floating-point numbers, and every change to it waits for the shop's release. A team proposes a clean rewrite: nine months of building, then one night when the old code is switched off and the new service takes over.
 
 What happens if, at two in the morning, the new service turns out to round one amount in fourteen wrongly? Switching back sounds easy. But for three hours customers have been paying into the new database, and the old one has never heard of them.

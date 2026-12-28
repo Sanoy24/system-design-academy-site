@@ -2,7 +2,10 @@
 
 > Trace text into an inverted index, calculate a BM25 score, and learn why new documents appear late, deep paging is slow, and reindexing is hard.
 
-Source: https://sanoy24.github.io/system-design-academy-site/search/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/search/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Do not search the texts for a word. Prepare a list for each word of the texts that contain it.
 
 A shop has a search box. A customer types `running shoes` and the database runs `WHERE title LIKE '%running shoes%'`. It reads every row, because an ordinary index is sorted by the start of the text and the pattern has no fixed start. It misses "Shoes for running", because the words are in another order. It misses "run", because the letters differ. And the rows it does find come back in no useful order.
 

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A standby is only half of it. What counts is everything between the fault and the recovery, and only a drill shows whether it works.
+
 A company runs its shop on two database servers: a primary and a standby that copies every change. The diagram on the wall says there is no single point of failure in the database. One night the primary stops. The site stays down for 50 minutes.
 
 The standby was fine the whole time. The alert woke an engineer after 5 minutes. The next 15 minutes went on making sure the primary was really dead, because promoting a standby while the primary still accepts writes is worse than an outage. Promoting took one minute. Then the applications kept connecting to the old address, which was written in three configuration files, and one of them was on a server nobody had touched in a year.

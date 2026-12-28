@@ -2,7 +2,10 @@
 
 > What system design is and how it differs from writing code: clients, servers and state, and why a second server can break a program that worked on one.
 
-Source: https://sanoy24.github.io/system-design-academy-site/what-is-system-design/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/what-is-system-design/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> The hard part of a system is its state: what it must remember between requests, where that lives, and what happens when it is lost.
 
 You press Like under a friend's photo, and the number goes from 41 to 42. Your friend, on another phone in another country, now sees 42 too.
 

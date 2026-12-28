@@ -2,7 +2,10 @@
 
 > Latency, throughput and concurrency kept apart: how to read p50, p95 and p99, why averages mislead, and what queueing does near full load.
 
-Source: https://sanoy24.github.io/system-design-academy-site/latency-throughput/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/latency-throughput/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> An average hides the slow requests. Look at percentiles, and leave spare capacity, because waiting grows sharply as a server fills up.
 
 The dashboard is green. Average response time: 90 milliseconds, the same as last month. The server's processor is 90% busy, which someone calls "good use of the hardware". Yet customers keep writing in to say that the site hangs for a second or more, and last Friday it stopped responding altogether although traffic had risen only a little.
 

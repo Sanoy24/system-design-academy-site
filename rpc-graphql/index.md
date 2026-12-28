@@ -2,7 +2,10 @@
 
 > Encode a Protocol Buffers message by hand, evolve a schema safely, use gRPC deadlines and streams, and fix the GraphQL N+1 problem with batching.
 
-Source: https://sanoy24.github.io/system-design-academy-site/rpc-graphql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/rpc-graphql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A remote call can look like a function, but it is slower, and it can fail without telling you whether the work was done.
 
 A developer writes `price = pricing.get_price(product)`. It looks like any other function call. It runs in the tests in a few microseconds. In production, `pricing` is another program on another machine, and one afternoon that line takes forty seconds, then fails, and nobody can say whether the other side did the work.
 

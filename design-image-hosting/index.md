@@ -2,7 +2,10 @@
 
 > Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-image-hosting/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-image-hosting/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Make every size in advance, and you pay for pictures nobody opens. Make them on demand, and the first visitor waits.
 
 On a train, Mia takes a photo of the new kitchen and uploads it: 3 MB, over a poor connection. A minute later Sam opens the link on a phone, on the other side of the world, and wants to see a kitchen, not a grey box. A phone needs perhaps a fortieth of those 3 MB.
 

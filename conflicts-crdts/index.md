@@ -2,7 +2,10 @@
 
 > Estimate how often multi-region writes conflict, see what last write wins loses, and test whether a merge rule survives late and repeated messages.
 
-Source: https://sanoy24.github.io/system-design-academy-site/conflicts-crdts/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/conflicts-crdts/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Accept writes everywhere, and nobody waits for another region. But two people can change the same thing, and somebody has to settle it.
 
 A shop runs in two regions, east and west. Each has a full copy of the data and accepts writes. The cable between them breaks for a minute. In the east, someone sets the price of a lamp to 25. In the west, someone sets it to 18.
 

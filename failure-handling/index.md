@@ -2,7 +2,10 @@
 
 > Sort failures into transient and permanent, set up dead-letter queues in RabbitMQ, Kafka and SQS, redrive safely, and bound your queues.
 
-Source: https://sanoy24.github.io/system-design-academy-site/failure-handling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/failure-handling/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Retry what may pass, set aside what never will, and give every queue a limit.
 
 A shop sends a confirmation email for every order. The workers take jobs from a queue, and all is well until the mail provider goes down for half a minute. Each job fails, goes straight back to the queue, fails again, and after five tries is given up. When the provider returns, hundreds of customers never hear from the shop. Nobody notices, because no user was waiting for an answer.
 

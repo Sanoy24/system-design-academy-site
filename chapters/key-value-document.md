@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> You give up asking any question you like, and get data that spreads easily over many machines. So list your queries first.
+
 A shop keeps its shopping carts in a relational database. Every page view reads the cart. Every click on "add" writes it. Each of these operations names one customer and nothing else: give me cart 7, save cart 7. No join, no report, no question about other carts.
 
 The database can do this. It can also join ten tables, enforce foreign keys and run transactions across all of them, and the cart needs none of that. Meanwhile the carts have grown too large for one machine, and the team has to decide how to split them. Would a store that can only do "get by name" and "put by name" be a loss, or a relief?

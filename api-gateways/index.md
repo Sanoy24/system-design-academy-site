@@ -2,7 +2,10 @@
 
 > What belongs in an API gateway and what does not: authentication at the edge, forged identity headers, combining answers, Backend-for-Frontend.
 
-Source: https://sanoy24.github.io/system-design-academy-site/api-gateways/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/api-gateways/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Check at the gateway who is asking. Decide in the service that owns the data what they may do.
 
 The shop's phone app is on a customer's handset, on a train. It wants to show a product page. It cannot look up your Pods, because it is outside your network. It should not know that the catalogue is now a separate service while orders and stock still live in one program, because next year that may change and old app versions will still be in people's pockets. And if it sends `X-User: ben`, nothing about that line proves it is Ben.
 

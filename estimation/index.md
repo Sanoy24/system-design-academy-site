@@ -2,7 +2,10 @@
 
 > Turn a count of users into requests per second, storage and bandwidth, with peaks, indexes, copies and growth. Then check it with a load test.
 
-Source: https://sanoy24.github.io/system-design-academy-site/estimation/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/estimation/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A few lines of arithmetic settle most arguments about size. Be exact only near a limit where the design would change.
 
 The shop is growing, and someone asks the question that every system meets sooner or later: **how many machines do we need?**
 

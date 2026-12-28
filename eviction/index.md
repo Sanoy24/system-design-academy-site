@@ -2,7 +2,10 @@
 
 > Expiration and eviction kept apart. LRU, LFU and FIFO by hand, the traffic that defeats each, and how an LRU cache runs in constant time.
 
-Source: https://sanoy24.github.io/system-design-academy-site/eviction/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/eviction/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A cache is only as good as what it keeps. Expiry removes what is too old, eviction removes something to make room.
 
 A team adds a cache with room for 100,000 products and the database grows quiet. Weeks later, a nightly job starts reading every product once to build a report. Each morning the site is slow for half an hour, although the job finished before dawn and the cache is full.
 

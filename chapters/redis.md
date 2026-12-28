@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> One thread runs the commands, and the data lives in memory. Nearly everything that Redis does well or badly follows from these two.
+
 A shop keeps its sessions in Redis. It is fast, it has worked for a year, and nobody thinks about it. One evening a developer types a single command to find some keys, and for a moment every page on the site freezes. On another day the server restarts, and every customer is signed out.
 
 Neither is a bug in Redis. Both follow from two decisions at the centre of its design: one thread does the work, and the data lives in memory. Once you understand those two, you can predict most of what Redis does well and what it does badly. What would you expect it to lose if someone pulled its plug right now?

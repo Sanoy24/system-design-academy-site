@@ -2,7 +2,10 @@
 
 > Redundancy at each layer, the five phases of a failover, health checks that do not remove the whole fleet, and failures that monitoring misses.
 
-Source: https://sanoy24.github.io/system-design-academy-site/high-availability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/high-availability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A standby is only half of it. What counts is everything between the fault and the recovery, and only a drill shows whether it works.
 
 A company runs its shop on two database servers: a primary and a standby that copies every change. The diagram on the wall says there is no single point of failure in the database. One night the primary stops. The site stays down for 50 minutes.
 

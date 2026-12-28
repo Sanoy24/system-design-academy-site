@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> If reads and writes each ask more than half of the copies, they always meet in one. That helps a lot, but does not make the copies act like one.
+
 Three machines hold a copy of your data. You write to all three and wait for all three to answer. Your data is very safe, and your service stops as soon as any one of them does.
 
 So you wait for only one. Now writes are quick and hardly ever fail. But a reader who asks one of the other two may get yesterday's value, and you will never know.

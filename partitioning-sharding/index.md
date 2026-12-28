@@ -2,7 +2,10 @@
 
 > What to try before sharding, how to choose a shard key, range, hash, directory and geographic sharding, resharding, and what gets harder afterwards.
 
-Source: https://sanoy24.github.io/system-design-academy-site/partitioning-sharding/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/partitioning-sharding/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> The shard key decides everything: which queries stay on one server, and whether the load is spread or piles up.
 
 An orders table has grown to two billion rows. The indexes no longer fit in memory, so lookups that took a millisecond now read from disk. Deleting last year's data takes a night and leaves the table as large as before. And the primary is writing as fast as it can, while the team adds replicas that change nothing, because [every replica does every write](https://sanoy24.github.io/system-design-academy-site/replication/index.md#read-replicas-do-not-scale-writes).
 

@@ -2,7 +2,10 @@
 
 > Store passwords safely, run sessions, verify a JSON Web Token correctly, choose lifetimes and revocation, and follow the OAuth code flow with PKCE.
 
-Source: https://sanoy24.github.io/system-design-academy-site/auth/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/auth/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Who are you, and what may you do? These are two questions, and both need an answer on every request.
 
 A shop has a login page over [TLS](https://sanoy24.github.io/system-design-academy-site/tls/index.md) and stores no plain passwords. Then three things happen in one month. Accounts are taken over with passwords that customers also used elsewhere. A support tool keeps working for a dismissed employee for an hour after the account was disabled. A partner's integration turns out to be able to read every customer's orders, because it was given the same kind of token as the shop's own app.
 

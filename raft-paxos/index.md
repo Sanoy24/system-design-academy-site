@@ -2,7 +2,10 @@
 
 > Raft in depth: snapshots, log retention, the bug in single-server membership changes, replacing etcd servers in the right order, then Paxos.
 
-Source: https://sanoy24.github.io/system-design-academy-site/raft-paxos/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/raft-paxos/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A change to the group is safe if every majority before it shares a server with every majority after it.
 
 Three servers run a Raft group and have done so for a year without trouble. It decides which machine is in charge of what, so everything else depends on it. The group handles 2,000 small writes a second, each about 500 bytes. That is 1 MB a second, and nobody noticed.
 

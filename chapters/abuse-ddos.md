@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Every request can be valid and the whole still be an attack. Make it cost more than it brings, and protect whatever can run out.
+
 A shop's login page gets 2,000 attempts in ten minutes. Each is a well-formed request over TLS. Each sends a real email address and a password. No single one breaks a rule, no address sends more than five, and no account is tried twice. In the morning a few dozen customers report orders they did not place.
 
 Nothing was hacked in the usual sense. The code did exactly what it was written to do, many times, for someone with bad intentions. **Abuse** is the use of a system's real features against its owner or its users. A **denial of service** (DoS) attack stops others from using the system at all; when the traffic comes from many machines it is a **distributed** one (DDoS).

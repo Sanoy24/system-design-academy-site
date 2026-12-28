@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Do not search the texts for a word. Prepare a list for each word of the texts that contain it.
+
 A shop has a search box. A customer types `running shoes` and the database runs `WHERE title LIKE '%running shoes%'`. It reads every row, because an ordinary index is sorted by the start of the text and the pattern has no fixed start. It misses "Shoes for running", because the words are in another order. It misses "run", because the letters differ. And the rows it does find come back in no useful order.
 
 All four problems have the same cause. The database is comparing characters, and the customer is asking about **words and meaning**. A search system changes what is stored, so that finding words is fast and ordering results by usefulness is possible. It also adds a second copy of your data, which must be kept correct.

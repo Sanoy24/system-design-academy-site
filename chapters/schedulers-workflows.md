@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> One machine may forget a job, two may do it twice. A row with a unique key for each planned run solves both.
+
 Every night at 02:00, a server at the shop sends the invoices of the day. The job is one line in a file. It has worked for three years.
 
 Then the server dies on a Friday. No invoices are sent, and no error appears anywhere, because the thing that would have reported the error is the thing that is gone. On Tuesday a customer asks. The team decides that this must never happen again and installs the same line on two servers. That night every customer gets two invoices.

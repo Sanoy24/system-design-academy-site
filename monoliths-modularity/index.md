@@ -2,7 +2,10 @@
 
 > What gets harder as a monolith grows, how to design modules around small interfaces, remove dependency cycles, and enforce the boundaries.
 
-Source: https://sanoy24.github.io/system-design-academy-site/monoliths-modularity/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/monoliths-modularity/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> One program is not the problem. Parts that know too much about each other are, and splitting them over a network does not cure that.
 
 An online shop has been running as one program for four years. A developer is asked for something small: customers should be able to add gift wrapping to an order. The change takes an afternoon to write and three weeks to ship.
 

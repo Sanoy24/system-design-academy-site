@@ -2,7 +2,10 @@
 
 > The interleavings that leave a cache stale, reproduced on purpose. TTLs, delete on write, change events, version checks and leases compared.
 
-Source: https://sanoy24.github.io/system-design-academy-site/invalidation-consistency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/invalidation-consistency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Commit first, then delete the copy. Even then a slow reader can put the old value back, so give every copy an end.
 
 A shop changes the price of a kettle from 30 to 25. The code does everything the last chapter asked: it commits to the database, and then it deletes the cache entry. There is no error anywhere. Yet for the next ten minutes customers see 30, and the checkout charges 25.
 

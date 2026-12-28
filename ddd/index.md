@@ -2,7 +2,10 @@
 
 > Build a shared language, sort subdomains, draw bounded contexts, protect your model with an anti-corruption layer, and keep aggregates small.
 
-Source: https://sanoy24.github.io/system-design-academy-site/ddd/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/ddd/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Where a word changes its meaning, a boundary is near. Give each side a model of its own.
 
 Three people at the shop are talking about "order 1042". The payments developer says it is finished, because the money arrived. The warehouse says it has not started, because nothing has been packed. Customer support says there are two of them, because it will leave in two parcels.
 

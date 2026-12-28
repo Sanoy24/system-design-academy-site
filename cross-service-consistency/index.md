@@ -2,7 +2,10 @@
 
 > Write down the rules that connect services, name a source of truth for each fact, and reconcile two large data sets without false alarms.
 
-Source: https://sanoy24.github.io/system-design-academy-site/cross-service-consistency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/cross-service-consistency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Equal totals can hide mistakes that cancel out. Compare item by item, and repair from the service that owns the fact.
 
 On Monday morning the finance team compares two numbers. The Orders service had 1,000 orders on Sunday. The Payments service captured 1,000 payments. Even the totals agree, to the cent. Everybody is satisfied.
 

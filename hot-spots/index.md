@@ -2,7 +2,10 @@
 
 > How one popular key limits a whole cluster, how to find it, and how to relieve it with local caches, copies, key splitting and bounded loads.
 
-Source: https://sanoy24.github.io/system-design-academy-site/hot-spots/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/hot-spots/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> One popular key can fill one machine while all the others are idle. More machines do not help until you copy or split that key.
 
 A chat service has one server with hundreds of thousands of members. Someone posts an announcement that notifies everybody. In the next few seconds a huge number of people open the app and ask for the same message.
 

@@ -2,7 +2,10 @@
 
 > Sort DDoS attacks by the resource they exhaust and match a defence to each. Choose what to count limits by, and what blocks honest users.
 
-Source: https://sanoy24.github.io/system-design-academy-site/abuse-ddos/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/abuse-ddos/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Every request can be valid and the whole still be an attack. Make it cost more than it brings, and protect whatever can run out.
 
 A shop's login page gets 2,000 attempts in ten minutes. Each is a well-formed request over TLS. Each sends a real email address and a password. No single one breaks a rule, no address sends more than five, and no account is tried twice. In the morning a few dozen customers report orders they did not place.
 

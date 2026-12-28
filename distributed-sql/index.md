@@ -2,7 +2,10 @@
 
 > Follow a transaction across replicated groups, compare TrueTime, hybrid clocks and a timestamp service, handle retry errors and fix hot ranges.
 
-Source: https://sanoy24.github.io/system-design-academy-site/distributed-sql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/distributed-sql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> You get one SQL database that grows over many machines. Each write pays for it with a trip to a majority.
 
 A payment company has one PostgreSQL server, the biggest that its provider rents out. It has 12 TB of data and 25,000 writes per second at peak. Next year there will be more of both, and there is no bigger machine.
 

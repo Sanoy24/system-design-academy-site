@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A slow dependency is worse than a dead one, because it holds your threads. Limit how much each dependency can take from you.
+
 A shop's product page shows the price, the stock and a few customer reviews. The reviews come from a small separate service that nobody considers important.
 
 One afternoon that service starts taking 30 seconds to answer. It returns no errors. Within a minute the whole shop is down: the basket, the checkout and the login, none of which show a single review. The web servers are running and their processors are idle. Every one of their threads is waiting for reviews.

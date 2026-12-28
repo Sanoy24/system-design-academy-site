@@ -2,7 +2,10 @@
 
 > How to state a trade-off precisely, compare options against requirements instead of fashion, and write a decision record others can follow.
 
-Source: https://sanoy24.github.io/system-design-academy-site/trade-offs/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/trade-offs/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Every design gains something and pays for it. Say what you gain, what it costs, and when the exchange is worth it.
 
 A team of six runs an online shop as one program. A new developer joins and says, "This should really be microservices. Each team could release on its own, and a crash in one part would not take down the rest." An older developer replies, "Then every function call becomes a network call, and we get to debug across twelve programs at night."
 

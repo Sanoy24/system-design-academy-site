@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Commit first, then delete the copy. Even then a slow reader can put the old value back, so give every copy an end.
+
 A shop changes the price of a kettle from 30 to 25. The code does everything the last chapter asked: it commits to the database, and then it deletes the cache entry. There is no error anywhere. Yet for the next ten minutes customers see 30, and the checkout charges 25.
 
 The delete ran. It ran at the right moment. And still an old price went back into the cache **after** it. How is that possible, and what would make it impossible?

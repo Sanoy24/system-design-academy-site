@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A few lines of arithmetic settle most arguments about size. Be exact only near a limit where the design would change.
+
 The shop is growing, and someone asks the question that every system meets sooner or later: **how many machines do we need?**
 
 One developer says two will do. Another has read about large sites and wants forty, with a sharded database. Neither has a number. So they cannot be argued with, and they cannot be right except by luck.

@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Wait longer, and the result is more complete. Answer sooner, and you must be ready to correct it.
+
 A shop shows "sales in the last hour" on a screen. At first a job runs every night and adds up yesterday. The team wants it fresher, so the job runs every hour, then every minute. Now it takes longer than a minute. Then a phone that was offline in a tunnel delivers an order twenty minutes late, and yesterday's number is wrong. Then a server restarts and counts some orders twice.
 
 The data never ends, arrives out of order, and the machines that process it fail. This chapter is about computing correct answers under those three conditions, and about knowing which answers cannot be exact.

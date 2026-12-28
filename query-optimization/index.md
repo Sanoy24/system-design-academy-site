@@ -2,7 +2,10 @@
 
 > Follow a query through parser, planner and executor, read a query plan, compare scans and joins, and find the step that costs the time.
 
-Source: https://sanoy24.github.io/system-design-academy-site/query-optimization/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/query-optimization/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You say what you want, and the database guesses how to get it. When a query is slow, compare its guesses with what really happened.
 
 A report page took 40 ms when the shop had a thousand orders. With half a million it takes four seconds. Nobody changed the code. In another team, a query that had been fast for a year became slow on a Tuesday morning, with the same table, the same index and the same SQL.
 

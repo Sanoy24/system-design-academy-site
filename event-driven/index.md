@@ -2,7 +2,10 @@
 
 > Events against commands, thin events against events that carry state, and one flow built both ways to compare how each fails and how to trace it.
 
-Source: https://sanoy24.github.io/system-design-academy-site/event-driven/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/event-driven/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Services that react to events do not need to know each other. In return, nobody notices by default when the next step never happens.
 
 A customer writes to support: "I paid for my order three hours ago and nothing has happened." The support agent opens the order. It says `placed`. The order service did its job: it saved the order and announced it. The stock service did its job too: it reserved the goods and announced that. After that, silence.
 

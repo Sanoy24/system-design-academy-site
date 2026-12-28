@@ -2,7 +2,10 @@
 
 > What the C, A and P of the CAP theorem really mean, why "pick two" is wrong, why CP and AP labels mislead, and what PACELC adds about latency.
 
-Source: https://sanoy24.github.io/system-design-academy-site/cap-pacelc/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/cap-pacelc/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> When machines cannot reach each other, one that is cut off must refuse to answer or risk being wrong. Decide this for each operation.
 
 Two box offices sell seats for the same concert, one in Lisbon and one in Tokyo. Each has a copy of the seating plan. Before a sale, the clerk calls the other office. One evening the line goes dead. A customer in Lisbon points at seat 12A and holds out the money.
 

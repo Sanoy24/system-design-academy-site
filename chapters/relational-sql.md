@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Store each fact once. Then it can never disagree with itself.
+
 A small shop keeps its orders in one big spreadsheet. Each row holds the customer's name, email and address, the product, its price, the quantity and the date. It works for a year.
 
 Then Amina moves house. Someone updates her address on the newest rows and misses the old ones. Now the spreadsheet says she lives in two places, and nothing in it can tell you which is true. A week later someone deletes the only order for a new kettle, and with it the only record of what a kettle costs. Then two staff edit the file at once.

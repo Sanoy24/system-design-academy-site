@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You cannot call back a copy from somebody's browser. Give changed content a new address instead.
+
 A company publishes a new logo at noon. At three, some customers still see the old one. Support says "clear your browser cache". Some do, and still see it. The developers purge the content delivery network, and a few still see it an hour later.
 
 Between your server and a person's screen there may be five or six caches. You run some of them, you rent some, and one is inside a device you will never touch. Each decides for itself whether to ask you again, using a few lines of text that you sent along with the response, perhaps weeks ago.

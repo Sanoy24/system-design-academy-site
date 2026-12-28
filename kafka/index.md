@@ -2,7 +2,10 @@
 
 > Topics, partitions, offsets, keys and consumer groups. Choose acks and replication, commit offsets at the right time, and read consumer lag.
 
-Source: https://sanoy24.github.io/system-design-academy-site/kafka/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/kafka/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Reading removes nothing. Kafka is a log, and each reader keeps its own place in it, so a new one can start from the beginning.
 
 A shop takes orders for a month. The order service puts one message per order on a queue, and the warehouse takes it from there. Then the company decides to add a fraud check, and the fraud team asks a fair question: can we train it on last month's orders?
 

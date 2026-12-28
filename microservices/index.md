@@ -2,7 +2,10 @@
 
 > Test whether a service is really independent, use Conway’s law, count the cost of each extra service, and recognise a distributed monolith.
 
-Source: https://sanoy24.github.io/system-design-academy-site/microservices/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/microservices/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Services let teams release alone, if the boundaries are right. You pay for the network, the operations and the testing in any case.
 
 The online shop has grown to thirty developers, and last spring they cut their one program into five services: catalogue, stock, orders, payments and shipping. Each team would release on its own.
 

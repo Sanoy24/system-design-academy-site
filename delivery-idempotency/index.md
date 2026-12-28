@@ -2,7 +2,10 @@
 
 > At-most-once and at-least-once delivery, why exactly-once delivery cannot be guaranteed, and how idempotency keys make duplicate messages harmless.
 
-Source: https://sanoy24.github.io/system-design-academy-site/delivery-idempotency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/delivery-idempotency/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You cannot guarantee that a message arrives exactly once. You can make sure that a second copy changes nothing.
 
 A shop gives loyalty points for every order. The order service sends a message, and the points service reads it and adds 500 points. One night a server running the points service loses power. In the morning everything looks fine, except that customer 7 has 1,000 points.
 

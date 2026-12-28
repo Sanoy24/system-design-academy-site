@@ -2,7 +2,10 @@
 
 > How load balancers choose a server, how each algorithm fails, and how health checks, draining and slow start behave in practice.
 
-Source: https://sanoy24.github.io/system-design-academy-site/proxies-load-balancers/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/proxies-load-balancers/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Health checks that react fast also remove healthy servers. Slow ones keep sending people to dead ones.
 
 A shop has one web server, and on a busy day it is full. The team buys two more. Now there are three machines, each with its own address. Which one should a customer's browser talk to?
 

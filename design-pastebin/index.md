@@ -2,7 +2,10 @@
 
 > A complete Pastebin design: database rows or object storage, pastes that expire on time, links that cannot be guessed, and showing untrusted text.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-pastebin/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-pastebin/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Refuse at once, destroy later. When its time is over, a paste must be unreadable immediately, even if its bytes go a little later.
 
 A build fails at noon. A developer copies the log, all ten megabytes of it, pastes it into a web page, and sends a colleague the link. "Gone in ten minutes", she thinks, because that is what she chose, and because somewhere in the log is the password of a test database.
 

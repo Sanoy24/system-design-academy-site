@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Decide in numbers how much failure is acceptable. What is left of it tells you whether to ship or to repair.
+
 At the monthly review, the operations lead reports 99.95% uptime. The support lead reports that customers could not pay for most of a lunch hour. The product manager wants to know whether the team may ship the big change on Friday.
 
 All three are talking about the same month. Uptime does not say whether customers could pay. Neither number says how much failure is acceptable, so the Friday question becomes an argument that the loudest person wins.

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Encryption is worth nothing if you do not know who is at the other end. TLS gives you both, in one round trip.
+
 You sit in a café, join the free Wi-Fi and log in to your bank. Every byte you send passes through the café's router, then through equipment owned by companies you have never heard of. Any of them could keep a copy. Any of them could change a byte. One of them could answer in your bank's place.
 
 Yet banking from a café is normally fine. In one round trip, two computers that have never met agree on a secret while others listen to every word, and your browser becomes satisfied that the other end really is the bank.

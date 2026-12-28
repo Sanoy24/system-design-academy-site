@@ -2,7 +2,10 @@
 
 > How a broker shares work between consumers and takes it back: acknowledgements, prefetch, exchanges and bindings, pub/sub, and surviving a restart.
 
-Source: https://sanoy24.github.io/system-design-academy-site/message-queues/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/message-queues/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> A message leaves the queue only when a worker says it is done. If the worker dies first, somebody else gets it.
 
 A shop keeps the emails it must send in a database table, and one worker program sends them. Then a sale starts, and the team runs four workers. Some customers receive the same email three times.
 

@@ -2,7 +2,10 @@
 
 > A complete file sync design: blocks and deduplication, a journal with cursors, conflicts without loss, safe deletion, shards for five billion files.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-file-storage/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-file-storage/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Send only the blocks that changed, and let every device compare itself with one journal. Then a lost notice costs time, never a change.
 
 Mira edits a report on her laptop, on a train without a network. At home, her desktop still has the old report, and she changes a paragraph there too. In the evening both machines come online. She expects one folder that is right everywhere. What should she find?
 

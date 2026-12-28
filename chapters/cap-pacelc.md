@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> When machines cannot reach each other, one that is cut off must refuse to answer or risk being wrong. Decide this for each operation.
+
 Two box offices sell seats for the same concert, one in Lisbon and one in Tokyo. Each has a copy of the seating plan. Before a sale, the clerk calls the other office. One evening the line goes dead. A customer in Lisbon points at seat 12A and holds out the money.
 
 The clerk can sell the seat, and risk that Tokyo sells it too. Or the clerk can say "I'm sorry, not now", with a free seat in front of them. There is no third button. Better clerks, better software or faster computers would not add one.

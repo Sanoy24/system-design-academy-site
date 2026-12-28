@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A fast message may get lost. Number the messages of each chat, and every phone can find out what it missed.
+
 Ana is on a train and writes to a group: "Shall we meet?" The train enters a tunnel. Ben answers, Cem answers, somebody else leaves the group. Ana's phone has sent the message and has heard nothing back. Did it arrive? Should the phone send it again, and will the group then read it twice?
 
 Two minutes later the train comes out of the tunnel. Ana's phone has a new connection, to another server than before. It must now find out what it missed, including the very last message, about which nobody will ever tell it again. And all five phones must show the same conversation in the same order.

@@ -2,7 +2,10 @@
 
 > Scaling up or scaling out: what each needs from your code, how Amdahl’s law limits both, and how to turn traffic into a number of servers.
 
-Source: https://sanoy24.github.io/system-design-academy-site/scalability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/scalability/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> One bigger machine is simple but has a ceiling. More machines go further, but only if any of them can answer any request.
 
 Exam results go online at 9:00. At 8:59 the site is fast. At 9:01 it shows a spinning circle, then an error. Nothing is broken: no disk has failed and nobody has released new code. The same program that answered one student in a blink cannot answer forty thousand.
 

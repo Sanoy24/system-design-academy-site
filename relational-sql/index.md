@@ -2,7 +2,10 @@
 
 > Tables, keys, constraints, joins and the surprises of NULL. Normalize to third normal form, then decide when duplicating data is worth its cost.
 
-Source: https://sanoy24.github.io/system-design-academy-site/relational-sql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/relational-sql/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Store each fact once. Then it can never disagree with itself.
 
 A small shop keeps its orders in one big spreadsheet. Each row holds the customer's name, email and address, the product, its price, the quantity and the date. It works for a year.
 

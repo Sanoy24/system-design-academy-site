@@ -2,7 +2,10 @@
 
 > Strong, causal and eventual consistency defined exactly, with timelines to check. Linearizable against serializable, and the session guarantees.
 
-Source: https://sanoy24.github.io/system-design-academy-site/consistency-models/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/consistency-models/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> "Consistent" is not one promise but many. For each operation, ask what breaks when an answer is old.
 
 Ana uploads a photo and phones Ben: "Look at my page!" Ben opens it. There is no photo. He reloads, and there it is. He reloads once more, and it is gone.
 

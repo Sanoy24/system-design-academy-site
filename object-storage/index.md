@@ -2,7 +2,10 @@
 
 > File, block and object storage compared, writes traced through metadata and data nodes, and Reed-Solomon coding built and weighed against copies.
 
-Source: https://sanoy24.github.io/system-design-academy-site/object-storage/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/object-storage/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Whole copies are simple and expensive. Split data into coded pieces, and you save space but work harder at every repair.
 
 A photo site has one server and a folder of uploads. Then there are two servers, and each has half of the photos. Then the disk fills. Someone suggests a bigger disk, then a shared network drive, then three copies of everything. At a few hundred million files, listing a folder takes minutes, a failed disk takes a day to restore, and the bill for three copies is the largest in the company.
 

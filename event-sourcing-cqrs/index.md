@@ -2,7 +2,10 @@
 
 > Store history instead of state: build an event store, reject conflicting writes, use snapshots, rebuild projections safely, and separate reads.
 
-Source: https://sanoy24.github.io/system-design-academy-site/event-sourcing-cqrs/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/event-sourcing-cqrs/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Store every change, and you can explain any state. You pay with old events you can never edit, and with views that lag behind.
 
 A customer disputes a charge. Her account shows a balance of 40. She says it should be 140. Support opens the database and finds one row: `balance = 40`.
 

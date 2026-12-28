@@ -2,7 +2,10 @@
 
 > Turn data into resources with sensible addresses, page through changing lists, design useful error replies, and stop clients overwriting each other.
 
-Source: https://sanoy24.github.io/system-design-academy-site/rest-apis/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/rest-apis/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You cannot update your clients. Add to an API freely, but never change or remove what somebody may already use.
 
 A shop has a mobile app, a website, and three partner companies that place orders from their own programs. All of them talk to the shop's server. One Tuesday a developer renames a field in the reply from `total` to `total_amount`, because it reads better. The website is updated the same hour. The mobile app on a few hundred thousand phones is not, and starts showing every order as costing nothing. One partner's program stops at midnight, when it next runs.
 

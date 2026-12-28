@@ -2,7 +2,10 @@
 
 > Predict when a database will use an index, order the columns of a composite index, build covering and partial indexes, and measure the cost on writes.
 
-Source: https://sanoy24.github.io/system-design-academy-site/indexing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/indexing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> An index makes some reads fast by skipping most of the table. Every write pays for it.
 
 A page that lists a customer's orders appeared instantly when the shop opened. Two years later it is slow, and at busy times it times out. No code changed. There are now a million orders, and to find one customer's 50 the database reads every one of the million.
 

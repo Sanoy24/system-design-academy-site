@@ -2,7 +2,10 @@
 
 > Why hash(key) % n fails when n changes, how a hash ring moves few keys when a node joins or leaves, and how virtual nodes even out the load.
 
-Source: https://sanoy24.github.io/system-design-academy-site/consistent-hashing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/consistent-hashing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> When a server joins or leaves, only its own share of the keys should move, not nearly all of them.
 
 A service keeps ten cache servers in front of its database. Each key is stored on the server numbered `hash(key) % 10`, and nineteen requests in twenty are answered from the cache. Traffic is growing, so on a busy afternoon someone adds an eleventh server.
 

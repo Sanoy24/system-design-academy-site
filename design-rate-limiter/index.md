@@ -2,7 +2,10 @@
 
 > A complete rate limiter service design: library, gateway or service, atomic counting in Redis, leases for huge customers, and what a failover does.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-rate-limiter/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-rate-limiter/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Counting every request exactly costs a trip to one place. Give a busy customer a small share in advance, and accept a small error.
 
 A map company sells its data through an API. On a Tuesday one customer releases a new app with a bug: when an answer is slow, the app asks again at once, and again. Within a minute 50,000 requests a second arrive from that one customer, a tenth of everything the company serves.
 

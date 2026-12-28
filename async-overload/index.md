@@ -2,7 +2,10 @@
 
 > Why an overloaded server finishes less useful work, how to refuse the least important work early, and why overload can outlast its cause.
 
-Source: https://sanoy24.github.io/system-design-academy-site/async-overload/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/async-overload/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Under overload, a server can be busy all day for callers who have already left. Refuse early, and keep the work that still helps somebody.
 
 A shop's order API can finish 100 requests a second. One evening 120 a second arrive. Every caller is inside its [rate limit](https://sanoy24.github.io/system-design-academy-site/rate-limiting/index.md), so the limiter says yes to all of them.
 

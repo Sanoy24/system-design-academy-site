@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Refuse at once, destroy later. When its time is over, a paste must be unreadable immediately, even if its bytes go a little later.
+
 A build fails at noon. A developer copies the log, all ten megabytes of it, pastes it into a web page, and sends a colleague the link. "Gone in ten minutes", she thinks, because that is what she chose, and because somewhere in the log is the password of a test database.
 
 At 12:10 nobody can open the link any more. But is the log gone? It was in a database, in its standby, perhaps in a storage service, in a content network with hundreds of locations, in the browser of the colleague and in last night's backup. And one server crashed at 12:01 while it was saving another paste, and left half of it somewhere.

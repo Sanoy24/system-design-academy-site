@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Make every size in advance, and you pay for pictures nobody opens. Make them on demand, and the first visitor waits.
+
 On a train, Mia takes a photo of the new kitchen and uploads it: 3 MB, over a poor connection. A minute later Sam opens the link on a phone, on the other side of the world, and wants to see a kitchen, not a grey box. A phone needs perhaps a fortieth of those 3 MB.
 
 Two days later Mia looks again and sees the front-door key on the table, sharp enough to copy. Mia presses **Delete**.

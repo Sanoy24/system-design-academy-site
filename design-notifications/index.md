@@ -2,7 +2,10 @@
 
 > A complete notification service design: lanes for login codes, campaigns of five million, slow providers, duplicates, push tokens, quiet hours and costs.
 
-Source: https://sanoy24.github.io/system-design-academy-site/design-notifications/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-27.
+Source: https://sanoy24.github.io/system-design-academy-site/design-notifications/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> After a crash you may not know whether a message went out. Send a login code again, and never an advertisement.
 
 On a Friday evening the marketing team of a shop starts a campaign: five million people shall hear about a sale. In the same minute, Sam wants to sign in and asks for a login code. The code goes into the same line as the offers, behind all five million of them. It arrives eight minutes later. Sam has long given up.
 

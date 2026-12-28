@@ -2,7 +2,10 @@
 
 > What happens to missed and overlapping runs, what clock changes do to a schedule, and how leases, heartbeats and durable execution keep work going.
 
-Source: https://sanoy24.github.io/system-design-academy-site/schedulers-workflows/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/schedulers-workflows/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> One machine may forget a job, two may do it twice. A row with a unique key for each planned run solves both.
 
 Every night at 02:00, a server at the shop sends the invoices of the day. The job is one line in a file. It has worked for three years.
 

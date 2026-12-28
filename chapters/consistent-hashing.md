@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> When a server joins or leaves, only its own share of the keys should move, not nearly all of them.
+
 A service keeps ten cache servers in front of its database. Each key is stored on the server numbered `hash(key) % 10`, and nineteen requests in twenty are answered from the cache. Traffic is growing, so on a busy afternoon someone adds an eleventh server.
 
 Within seconds the database is on its knees. Nothing was deleted and no machine failed. But the formula is now `% 11`, and for about nine keys in ten it gives a different answer. The data is still in the cache. Everyone is looking for it in the wrong place.

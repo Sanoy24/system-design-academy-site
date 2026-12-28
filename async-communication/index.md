@@ -2,7 +2,10 @@
 
 > What a chain of synchronous calls does to availability and latency, how one slow service spreads, and what a queue can and cannot absorb.
 
-Source: https://sanoy24.github.io/system-design-academy-site/async-communication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/async-communication/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> With a queue you no longer wait for the other service, and no longer know at once how it went.
 
 A customer presses "Place order". The order service saves the order, then calls the email service to send a receipt, and waits for the answer. For months this takes under a second.
 

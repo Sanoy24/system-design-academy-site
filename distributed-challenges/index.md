@@ -2,7 +2,10 @@
 
 > What makes a system distributed, why partial failure changes everything, and why no timeout can tell a slow machine from a dead one.
 
-Source: https://sanoy24.github.io/system-design-academy-site/distributed-challenges/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/distributed-challenges/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> From outside, a slow machine and a dead one look the same. Every design in this part has to live with that doubt.
 
 On an October evening in 2018, a technician replaced some failing optical equipment at GitHub. For 43 seconds, one data center could not reach the rest of the network. Then the link came back.
 

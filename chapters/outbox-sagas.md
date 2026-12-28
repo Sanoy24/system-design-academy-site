@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You cannot change a database and send a message in one step. Store the message together with the change, and send it afterwards.
+
 A customer is charged for an order that does not exist. Another places an order, sees "thank you", and no parcel is ever packed. The logs show no bug in the usual sense. Both times a process stopped between two steps: it had done one, and had not yet done the other.
 
 A database transaction would make the two steps one. But the second step is not in the database. It is a message to a broker, a call to a payment provider, or a change in another service's database, and no `COMMIT` reaches that far.

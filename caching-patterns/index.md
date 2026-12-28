@@ -2,7 +2,10 @@
 
 > Four caching patterns drawn and compared: what write-behind can lose, whether to delete or update after a write, and surviving a dead cache.
 
-Source: https://sanoy24.github.io/system-design-academy-site/caching-patterns/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/caching-patterns/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Two questions define every pattern: who loads the data after a miss, and when does a write reach the database?
 
 A shop adds a cache in front of its database. The product pages become fast, and everyone is pleased. A week later three complaints arrive. A price was changed and the page still shows the old one. The cache server was restarted at noon and the whole site stopped. And fifty orders that customers were told were "received" are not in the database at all.
 

@@ -2,7 +2,10 @@
 
 > Batch or stream, event time or processing time, four kinds of windows, watermarks and checkpoints, and what "exactly once" really covers.
 
-Source: https://sanoy24.github.io/system-design-academy-site/stream-processing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/stream-processing/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> Wait longer, and the result is more complete. Answer sooner, and you must be ready to correct it.
 
 A shop shows "sales in the last hour" on a screen. At first a job runs every night and adds up yesterday. The team wants it fresher, so the job runs every hour, then every minute. Now it takes longer than a minute. Then a phone that was offline in a tunnel delivers an order twenty minutes late, and yesterday's number is wrong. Then a server restarts and counts some orders twice.
 

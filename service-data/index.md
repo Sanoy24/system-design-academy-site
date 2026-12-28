@@ -2,7 +2,10 @@
 
 > Give every fact one owner, choose between a frozen value, a refreshed copy and a call, and count what replacing a cross-database join costs.
 
-Source: https://sanoy24.github.io/system-design-academy-site/service-data/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-26.
+Source: https://sanoy24.github.io/system-design-academy-site/service-data/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> Every fact has one owner, the only one that may change it. Everybody else holds a copy, and must know how old it may be.
 
 The shop's catalogue now runs as its own service, with its own database. The team did the split carefully. Then the first bug report arrives from the orders team: the "My orders" page is empty of product names. It used to get them with a join, one SQL query across the orders table and the products table. The products table is now in another database.
 

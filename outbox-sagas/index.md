@@ -2,7 +2,10 @@
 
 > Why saving and publishing as two writes loses messages, how an outbox and change data capture fix it, and how to design a saga that can undo.
 
-Source: https://sanoy24.github.io/system-design-academy-site/outbox-sagas/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/outbox-sagas/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The key idea
+> You cannot change a database and send a message in one step. Store the message together with the change, and send it afterwards.
 
 A customer is charged for an order that does not exist. Another places an order, sees "thank you", and no parcel is ever packed. The logs show no bug in the usual sense. Both times a process stopped between two steps: it had done one, and had not yet done the other.
 

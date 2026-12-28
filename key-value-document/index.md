@@ -2,7 +2,10 @@
 
 > What NoSQL really means, when to embed or reference documents, how to design keys from a list of queries, and how to keep duplicated data correct.
 
-Source: https://sanoy24.github.io/system-design-academy-site/key-value-document/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-25.
+Source: https://sanoy24.github.io/system-design-academy-site/key-value-document/ (System Design Academy, CC BY-NC-SA 4.0). Updated 2026-12-28.
+
+> [!KEY] The core trade-off
+> You give up asking any question you like, and get data that spreads easily over many machines. So list your queries first.
 
 A shop keeps its shopping carts in a relational database. Every page view reads the cart. Every click on "add" writes it. Each of these operations names one customer and nothing else: give me cart 7, save cart 7. No join, no report, no question about other carts.
 

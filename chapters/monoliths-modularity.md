@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> One program is not the problem. Parts that know too much about each other are, and splitting them over a network does not cure that.
+
 An online shop has been running as one program for four years. A developer is asked for something small: customers should be able to add gift wrapping to an order. The change takes an afternoon to write and three weeks to ship.
 
 The order code reads the stock tables directly, so the stock team has to review it. The shipping code copies the whole order record, so a new field breaks a label printer test. The payment code and the order code call each other, so nobody can test one without the other. Nothing in that list is caused by the shop being one program. All of it is caused by the parts inside the program knowing too much about each other.
