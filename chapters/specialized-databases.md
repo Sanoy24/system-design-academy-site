@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Each of these databases is built for one shape of data. It pays off when your data has that shape and your scale needs it.
+
 A chat service stores every message ever sent: billions of rows, always read as "the latest fifty in this room". A bank looks for fraud by asking whether two accounts are connected through any chain of shared phones, cards and addresses. A factory collects a temperature from each of 10,000 sensors every few seconds, and nobody ever changes a reading.
 
 All three could go into a relational database, and for a long while that may be right. Yet each has a shape that general tables handle with effort: a huge sorted list, a web of connections, an endless stream. What does a database do differently when it is built for one of these shapes, and what does it stop doing?

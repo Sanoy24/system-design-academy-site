@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A spare helps only if it does not fail together with the part it replaces, and if something really switches over to it.
+
 On 28 February 2017, engineers at Amazon could not update the web page that tells customers whether Amazon's services are working. The service that was failing was S3, Amazon's file storage, and [the tool for updating the status page turned out to depend on S3](https://aws.amazon.com/message/41926/). The thing built to report a failure was stopped by the same failure.
 
 Nobody had drawn that arrow on purpose. It was one of the many things a system quietly needs in order to work. How do you find those things? How much does a spare part help? And what does it mean to promise that a service will be up "99.9% of the time"?

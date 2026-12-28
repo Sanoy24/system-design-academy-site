@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Data near the user is fast, but keeping regions equal costs a trip across the world, or lost writes, or conflicts.
+
 A team runs its application and database in Virginia. In the office, a page takes 90 milliseconds. A customer in Singapore says pages are slow, so the team moves the application servers to Singapore, near the customer. The database stays in Virginia. The same page now takes more than two seconds. Nothing is overloaded, and every query is fast.
 
 The page runs ten queries, one after another. Each query now crosses the world and back, about 220 ms a time. Ten of them make 2.2 seconds. Moving half of the system made it much slower than moving none of it.

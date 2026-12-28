@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Services let teams release alone, if the boundaries are right. You pay for the network, the operations and the testing in any case.
+
 The online shop has grown to thirty developers, and last spring they cut their one program into five services: catalogue, stock, orders, payments and shipping. Each team would release on its own.
 
 Today the Stock team wants to rename one field in a reply. They cannot release until the Orders team releases too, so both teams book a slot on Thursday evening. Placing an order now crosses the network three times. A fault that used to appear as one stack trace is now spread over five logs. The shop has five services, and it can still only change them together.

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You cannot guarantee that a message arrives exactly once. You can make sure that a second copy changes nothing.
+
 A shop gives loyalty points for every order. The order service sends a message, and the points service reads it and adds 500 points. One night a server running the points service loses power. In the morning everything looks fine, except that customer 7 has 1,000 points.
 
 Nothing was broken in the usual sense. The worker added the points, and died before it could say "I have handled this message". So the message was handed to another worker, which added the points again.

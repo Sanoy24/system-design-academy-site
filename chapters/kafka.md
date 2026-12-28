@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Reading removes nothing. Kafka is a log, and each reader keeps its own place in it, so a new one can start from the beginning.
+
 A shop takes orders for a month. The order service puts one message per order on a queue, and the warehouse takes it from there. Then the company decides to add a fraud check, and the fraud team asks a fair question: can we train it on last month's orders?
 
 With a queue the answer is no. Each message was delivered, acknowledged and deleted, which is what [a queue](#/message-queues) is for. The order database may hold the data, but not the sequence of things that happened.

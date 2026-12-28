@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> TCP repairs loss and order, and makes you wait for it. UDP delivers what arrives, and leaves the rest to you.
+
 A player in an online game presses "jump". A bank's server records a transfer. Both send a few bytes across the same internet, and both will sometimes lose a packet on the way. What should happen next?
 
 For the transfer the answer is obvious: send it again until it arrives, exactly once, in order with everything else. For the jump it is far less obvious. By the time a resent packet lands, half a second late, the game has moved on. Delivering it now is worse than useless, and making newer positions queue behind it is worse still.

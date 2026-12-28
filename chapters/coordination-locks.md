@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> The holder of a lock can lose it without noticing. If the lock protects data, the storage itself must refuse a late holder.
+
 An online shop sends its invoices once a night. Three copies of the program run, on three machines, so that one broken machine does not stop the invoices. To keep all three from sending them, each copy first asks for a lock.
 
 One night, copy A takes the lock and starts. Then its machine freezes for a minute. The lock has a time limit of thirty seconds, because a crashed holder must not block the others for ever. So the lock runs out, copy B takes it, and B begins to work. Now A wakes up. Nothing has told it that a minute has passed. It carries on from the line where it stopped.

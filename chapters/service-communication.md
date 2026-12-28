@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> The list of live servers is always a little out of date. Every caller must cope with an address that no longer answers.
+
 The shop now runs its catalogue as a separate service, in three copies. Orders calls it for names and prices. It worked on Monday. On Tuesday one machine was replaced, the new copy came up at a different address, and for several minutes one order in three failed.
 
 In one program there was nothing to find: calling the catalogue meant calling a function. Now the callee has several addresses, they change without warning, and any of them may be dead while still looking alive. This chapter is about how one service finds another, talks to it safely, and keeps working when the list it holds is wrong.

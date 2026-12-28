@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Measure before you buy. One statement can bring more than a larger server.
+
 An online shop's database is at its limit, and [load shedding](#/async-overload) has started refusing requests. The team is discussing a bigger server, a read replica and sharding.
 
 On a laptop, a smaller version of that database answered about 100 queries a second. After one statement that took about a second to run, it answered about 8,600. No bigger server, no replica, no sharding.

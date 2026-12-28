@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> With a queue you no longer wait for the other service, and no longer know at once how it went.
+
 A customer presses "Place order". The order service saves the order, then calls the email service to send a receipt, and waits for the answer. For months this takes under a second.
 
 Then the email provider has a bad afternoon and takes thirty seconds to answer. Checkout now shows a spinner, then an error. The stock is fine, the payment service is fine, the database is fine. The shop cannot sell because it cannot send a receipt. Some customers press the button again. Some receive a receipt for an order that the screen said had failed.

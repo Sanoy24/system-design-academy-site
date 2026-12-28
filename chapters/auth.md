@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Who are you, and what may you do? These are two questions, and both need an answer on every request.
+
 A shop has a login page over [TLS](#/tls) and stores no plain passwords. Then three things happen in one month. Accounts are taken over with passwords that customers also used elsewhere. A support tool keeps working for a dismissed employee for an hour after the account was disabled. A partner's integration turns out to be able to read every customer's orders, because it was given the same kind of token as the shop's own app.
 
 Each failure is a different question answered badly: **who are you, how do we keep knowing that on the next request, what may you do, and how do we take it back?** 

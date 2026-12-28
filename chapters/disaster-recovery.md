@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A replica copies your mistakes at once. Only a copy from the past brings the data back, and only a restore proves that you have one.
+
 On a weekday morning a developer runs a cleanup query on the production database. The `WHERE` clause is missing. Every order is deleted and the delete is committed.
 
 The company has two standbys in other zones, automatic failover and health checks, all working as designed. Within a fraction of a second both standbys have deleted every order too. Nothing fails over, because nothing is broken. The database is healthy and empty.

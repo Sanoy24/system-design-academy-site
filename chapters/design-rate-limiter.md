@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Counting every request exactly costs a trip to one place. Give a busy customer a small share in advance, and accept a small error.
+
 A map company sells its data through an API. On a Tuesday one customer releases a new app with a bug: when an answer is slow, the app asks again at once, and again. Within a minute 50,000 requests a second arrive from that one customer, a tenth of everything the company serves.
 
 The company was prepared. Every API asks a limiter before it does any work, and the limiter counts in Redis. So the count for this customer lies in one place, one processor core adds to it 50,000 times a second, and that core cannot keep up. The limiter gets slow. Now every API that asks it gets slow, also for the customers who did nothing wrong. The part that was built to protect the system has taken it down.

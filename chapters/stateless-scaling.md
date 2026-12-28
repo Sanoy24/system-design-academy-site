@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> If you can kill any server and lose only the requests in progress, you can add and remove servers freely.
+
 On 4 January 2021, [Slack](https://slack.engineering/slacks-outage-on-january-4th-2021/) had network trouble. Its web servers spent more and more of their time waiting for replies from the services behind them. A server that waits uses little processor time, so processor use fell. Slack's autoscaling looked at processor use, concluded that the web tier was too large, and removed servers.
 
 Then the other signal took over. The servers' worker threads were all busy waiting, so the autoscaler asked for many new servers: Slack tried to add 1,200 of them in about a quarter of an hour. The system that set up new servers had to talk to other services over the same broken network. It hit its own limits, and most of the new servers never started to serve.

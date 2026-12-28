@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A requirement helps only when it can be checked: a number, the conditions it holds under, and a way to measure it.
+
 A school district asks you for a website where students can see their exam results. "It's simple," they say. "Log in, see your grades." You could build that in an afternoon.
 
 On results morning, tens of thousands of students press the button in the same few minutes. Some of them are refreshing again and again. One parent finds that changing a number in the address bar shows another child's grades. The head of the district wants to know why the site "doesn't work", although it does exactly what was asked: you can log in, and you can see grades.

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> One popular key can fill one machine while all the others are idle. More machines do not help until you copy or split that key.
+
 A chat service has one server with hundreds of thousands of members. Someone posts an announcement that notifies everybody. In the next few seconds a huge number of people open the app and ask for the same message.
 
 [Discord](https://discord.com/blog/how-discord-stores-trillions-of-messages) described this problem with the database that stored its messages. Lots of concurrent reads could overload the one partition holding a busy channel. Latency on that machine grew, other queries to the same machine suffered too, and the damage spread to users who had nothing to do with that channel.

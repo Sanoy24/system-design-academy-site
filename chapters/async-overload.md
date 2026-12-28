@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Under overload, a server can be busy all day for callers who have already left. Refuse early, and keep the work that still helps somebody.
+
 A shop's order API can finish 100 requests a second. One evening 120 a second arrive. Every caller is inside its [rate limit](#/rate-limiting), so the limiter says yes to all of them.
 
 It is only 20 requests a second too many, so you might expect about 100 to succeed and 20 to fail. What happens can be far worse. The extra requests form a line, and the line grows by 20 every second. After 25 seconds it holds 500 requests, and a new one waits 5 seconds before anyone looks at it. The callers give up after half a second. The server does not know that. It works through the line in order, as fast as it can, and almost every answer it produces goes to somebody who has already left.

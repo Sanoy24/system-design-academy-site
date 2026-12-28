@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Health checks that react fast also remove healthy servers. Slow ones keep sending people to dead ones.
+
 A shop has one web server, and on a busy day it is full. The team buys two more. Now there are three machines, each with its own address. Which one should a customer's browser talk to?
 
 You could publish all three addresses and let each browser pick. Then a machine that dies keeps receiving its share of customers until every browser gives up on it. You cannot take one out for an upgrade without breaking the requests it is working on. And you cannot move work away from a slow machine, because nothing in the middle can see that it is slow.

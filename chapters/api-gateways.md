@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Check at the gateway who is asking. Decide in the service that owns the data what they may do.
+
 The shop's phone app is on a customer's handset, on a train. It wants to show a product page. It cannot look up your Pods, because it is outside your network. It should not know that the catalogue is now a separate service while orders and stock still live in one program, because next year that may change and old app versions will still be in people's pockets. And if it sends `X-User: ben`, nothing about that line proves it is Ben.
 
 So the app gets one address. Behind it something decides where each request goes, who is asking and how often they may ask. That something is easy to add and easy to get badly wrong. This chapter is about what it should do, what it must not be trusted to do alone, and how much of the system should be allowed to depend on it.

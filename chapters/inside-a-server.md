@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Ask whether a request is computing or waiting. A server can hold thousands that wait, and only a few that compute.
+
 A team runs a web service on a machine with 8 processors and plenty of memory. One afternoon it handles 4,000 people at once without any trouble. The next week a new feature goes live, and ten people using it at the same time make the whole site crawl.
 
 Nothing is broken. It is the same machine, running correct code, and the number of users fell from thousands to ten. To explain that, you have to look inside the server and ask what it is doing while a request is "being handled". Very often the honest answer is: nothing at all.

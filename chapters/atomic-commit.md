@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Two-phase commit makes several databases decide together. The price is that one lost coordinator can leave them waiting, with their locks held.
+
 Alice sends Bob 30 euros. Her account is in one database, his in another. The program takes 30 euros from Alice, commits, and loses its network connection before it can add them for Bob.
 
 So the program must do both or neither. Inside one database that is what a [transaction](#/transactions) is for: one record in one log decides everything. Here there are two databases, two logs, and no moment at which both can be written.

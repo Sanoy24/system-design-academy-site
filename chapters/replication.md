@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> Wait for the copy, and every write is slower. Do not wait, and a failover can lose writes you have confirmed.
+
 Your database runs on one machine. It is well indexed and its transactions are correct. At three in the morning the machine's power supply fails. Every page of your service now fails too, and the newest copy of the data is last night's backup.
 
 A second machine with the same data would fix that. It would also give reads somewhere else to go. But "the same data" is the difficult part, because the data changes many times a second and the two machines can only talk over a network. When the second machine is a little behind, what do users see? And when the first one dies, how do you know what the second one missed?

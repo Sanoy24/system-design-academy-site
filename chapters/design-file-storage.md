@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Send only the blocks that changed, and let every device compare itself with one journal. Then a lost notice costs time, never a change.
+
 Mira edits a report on her laptop, on a train without a network. At home, her desktop still has the old report, and she changes a paragraph there too. In the evening both machines come online. She expects one folder that is right everywhere. What should she find?
 
 Behind the first question wait three more. She changes one page of a 2 GB file: must 2 GB travel again? Her holiday film lies in two folders and is stored once: when may its bytes be destroyed? And one bad morning a virus rewrites every file on the laptop. A good sync service copies the damage to all her devices within seconds.

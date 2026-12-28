@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A cache is most dangerous when it misses. Make sure that a thousand misses do not become a thousand queries.
+
 At nine in the evening a television programme mentions a shop's kettle. Thousands of people open the same page. The page is cached, so this should be easy. At that moment the cached entry expires. Every one of those requests misses, and every one of them asks the database the same question. The database slows. Slow queries mean the entry is not refilled, so still more requests miss.
 
 Nothing was broken and the cache had a 99% hit ratio a second earlier. A cache does not only fail by going down. It can fail by being empty at the wrong moment, by being asked for things that do not exist, or by holding one key that everyone wants.

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Every fact has one owner, the only one that may change it. Everybody else holds a copy, and must know how old it may be.
+
 The shop's catalogue now runs as its own service, with its own database. The team did the split carefully. Then the first bug report arrives from the orders team: the "My orders" page is empty of product names. It used to get them with a join, one SQL query across the orders table and the products table. The products table is now in another database.
 
 A developer offers a quick fix: ask the catalogue for each product's name and price when the page is drawn. It passes testing. A week later, marketing raises the price of the blue mug from 12 to 15. A customer opens an order from last month and sees that she paid 15. She did not.

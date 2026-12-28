@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A network delivers packets one hop at a time and promises nothing: they can be lost, repeated or arrive out of order.
+
 In the first chapter your client sent a request to `127.0.0.1`, port 8001, and a server on the same computer answered. Change one thing: put the server in a building 5,000 km away. The code hardly changes. You swap one address for another and run it again.
 
 Behind that small edit, a lot now has to happen. Your computer is not connected to that server by any wire of its own. The message has to cross your Wi-Fi, a box in your hallway, your internet provider, several machines owned by companies you have never heard of, and a data centre's defences, and then it has to find one particular program among hundreds running on the machine at the far end. Nothing along the way has a map of the whole route.

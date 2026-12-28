@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> The hard part of a system is its state: what it must remember between requests, where that lives, and what happens when it is lost.
+
 You press Like under a friend's photo, and the number goes from 41 to 42. Your friend, on another phone in another country, now sees 42 too.
 
 It looks like one small action on one screen. But your phone and your friend's phone have never spoken to each other. Something between them received your tap, changed a number, kept it safe, and told everyone who asked. What is that something? How many machines is it? Where exactly does the number 42 live? And what happens to it if someone trips over a power cable?

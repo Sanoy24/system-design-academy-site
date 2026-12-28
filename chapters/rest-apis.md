@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You cannot update your clients. Add to an API freely, but never change or remove what somebody may already use.
+
 A shop has a mobile app, a website, and three partner companies that place orders from their own programs. All of them talk to the shop's server. One Tuesday a developer renames a field in the reply from `total` to `total_amount`, because it reads better. The website is updated the same hour. The mobile app on a few hundred thousand phones is not, and starts showing every order as costing nothing. One partner's program stops at midnight, when it next runs.
 
 Nothing in HTTP went wrong. The requests arrived, the status codes said `200 OK`, and the server did exactly what its code said. What broke was an agreement that nobody had written down. So what should that agreement say? Which address stands for an order, which method cancels it, how do you page through ten thousand results, how do you report an error so that the caller knows whether to retry, and how do you change any of it without breaking clients you do not control?

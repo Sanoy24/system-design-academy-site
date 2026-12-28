@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A transaction is committed at one moment: when its record in the log is safely on disk. A crash before that leaves nothing, a crash after it loses nothing.
+
 Ada sends Bo 30. The program takes 30 from Ada's account, and then, before it can add 30 to Bo's, the process is killed. A deployment, a full disk, a power cut: it does not matter which. Ada has paid. Bo has received nothing. The money is not in either account, and no line of code did anything wrong.
 
 You cannot prevent the crash. You cannot make two changes happen at the same instant. So how can a database promise that a crash at *any* moment leaves both changes made, or neither? And how can it promise that once it has said "done", the change is still there after the machine restarts?

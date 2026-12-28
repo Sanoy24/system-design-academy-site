@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A remote call can look like a function, but it is slower, and it can fail without telling you whether the work was done.
+
 A developer writes `price = pricing.get_price(product)`. It looks like any other function call. It runs in the tests in a few microseconds. In production, `pricing` is another program on another machine, and one afternoon that line takes forty seconds, then fails, and nobody can say whether the other side did the work.
 
 Should a call across a network look like a call inside a program at all? If two services exchange millions of messages an hour, is text such as JSON the right thing to send? And if one screen of a phone app needs an order, its customer and five products, why should the app make seven requests, or receive forty fields to use four?

@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> A limit counted on each server grows with every server you add. Count in one place, and decide what happens when that place is down.
+
 A company gives each customer an API that may be called 100 times a minute. The check is simple: each server counts the requests of each customer and refuses the hundred and first. In testing, with one server, it works.
 
 In production there are eight servers. One customer sends 800 requests in a minute and every one is accepted, because no server saw more than 100. Then the autoscaler adds eight more servers, and the same customer may now send 1,600. The limit changes with the weather of your own infrastructure.

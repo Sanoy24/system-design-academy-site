@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> After a crash you may not know whether a message went out. Send a login code again, and never an advertisement.
+
 On a Friday evening the marketing team of a shop starts a campaign: five million people shall hear about a sale. In the same minute, Sam wants to sign in and asks for a login code. The code goes into the same line as the offers, behind all five million of them. It arrives eight minutes later. Sam has long given up.
 
 Nothing was broken. Every message was sent, and no server was overloaded. The system did exactly what it was built to do, in the wrong order.

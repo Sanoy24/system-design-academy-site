@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Start with a relational database, and leave it only when a measurement or a calculation says so.
+
 A team is starting a new product. In the first meeting one person suggests a document database, because the data "is basically JSON". Another wants a wide-column store, "because we will be big". A third read that graph databases are the future of social features. A fourth says to use PostgreSQL and go home.
 
 The fourth person may well be right. But "because it is what we know" is only one reason, and it can be outweighed. What would let these four settle the question with something better than taste? And how would they notice, two years later, that the answer had stopped being right?

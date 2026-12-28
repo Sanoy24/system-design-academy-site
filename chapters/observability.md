@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Metrics tell you that something is wrong, traces where, and logs what happened there.
+
 A shop has five services behind one checkout button. At 14:10 customers start to complain that checkout is slow. The on-call engineer opens the dashboard of each server. Processor use is 20%. Memory is fine. Every service says it is up. Each team reports, truthfully, that its own part looks healthy.
 
 Somewhere inside one request, three seconds are being lost. Nothing on those dashboards can say where, because they describe machines, and the question is about one request that crossed five programs.

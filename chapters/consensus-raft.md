@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Any two majorities share a server. So a group can agree on one leader and one log, and never contradict itself.
+
 Your payment database has a primary and two copies. The primary goes silent. If nobody takes over, the shop stops. If a copy takes over and the primary was only slow, two servers accept payments, and the histories split. You met this problem in [replication](#/replication), and [distributed challenges](#/distributed-challenges) showed why it is hard: a dead machine and a slow one look exactly the same from outside.
 
 So here is the question. Can a group of machines pick one leader, and agree on one list of writes, so that **two of them never decide differently**, even while machines crash and messages vanish? The answer is yes, and the method has a price. This chapter shows both.

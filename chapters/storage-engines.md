@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> Write the change to a log before you say "done". After a crash, the log is what brings the data back.
+
 A bank moves 50 from Alice to Bob. The database says "done". One millisecond later the power fails.
 
 When the machine comes back, the money must have moved. Not half of it, with Alice debited and Bob not credited. Yet the disk was never asked to change two places at once, because it cannot. And most of the database's changes, at the moment of the failure, were still only in memory.

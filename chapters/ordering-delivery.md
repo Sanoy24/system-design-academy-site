@@ -1,3 +1,6 @@
+> [!KEY] The key idea
+> You rarely need everything in order, only what belongs together. Keep order for each key, and use version numbers where it can still break.
+
 A customer places an order and cancels it ten seconds later. The order service sends two messages, "create order 7" and "cancel order 7", in that order. The warehouse receives the cancel first, finds no order 7, and ignores it. Then the create arrives, and the warehouse ships a parcel that nobody wants.
 
 Nothing was lost, and nothing was duplicated. Each message was delivered exactly once. The only fault was their **order**, and nothing in the logs says "error".

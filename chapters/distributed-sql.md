@@ -1,3 +1,6 @@
+> [!KEY] The core trade-off
+> You get one SQL database that grows over many machines. Each write pays for it with a trip to a majority.
+
 A payment company has one PostgreSQL server, the biggest that its provider rents out. It has 12 TB of data and 25,000 writes per second at peak. Next year there will be more of both, and there is no bigger machine.
 
 The team knows how to split the data into [shards](#/partitioning-sharding). It also knows the price: the application must know where each row is, a transfer between two shards needs [two-phase commit](#/atomic-commit), a report over all shards sees different moments in time, and moving data to a new shard is a project.
