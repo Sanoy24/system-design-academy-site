@@ -7,7 +7,7 @@
 **A free, interactive system design course, from one server to distributed systems.**<br>
 Simulations you can break, programs you can run, labs you build yourself.
 
-[![Chapters](https://img.shields.io/badge/chapters-93%20of%20113-f0b34a)](#chapters)
+[![Chapters](https://img.shields.io/badge/chapters-94%20of%20113-f0b34a)](#chapters)
 [![Code: MIT](https://img.shields.io/badge/code-MIT-6fc59d)](LICENSE)
 [![Text: CC BY-NC-SA 4.0](https://img.shields.io/badge/text-CC%20BY--NC--SA%204.0-6fc59d)](LICENSE-CONTENT)
 [![Corrections welcome](https://img.shields.io/badge/corrections-welcome-8fc6ea)](CONTRIBUTING.md)
@@ -55,7 +55,7 @@ There is no account, nothing to install and nothing to pay.
 
 ## Chapters
 
-**93 of 113 chapters are written.** The rest open an outline of what they will cover.
+**94 of 113 chapters are written.** The rest open an outline of what they will cover.
 
 <details open>
 <summary><b>1. Foundations of System Design</b> (7 of 7)</summary>
@@ -203,7 +203,7 @@ There is no account, nothing to install and nothing to pay.
 </details>
 
 <details>
-<summary><b>11. Real-World System Design</b> (8 of 16)</summary>
+<summary><b>11. Real-World System Design</b> (9 of 16)</summary>
 
 - [Design: URL Shortener](https://sanoy24.github.io/system-design-academy-site/design-url-shortener/)
 - [Design: Pastebin](https://sanoy24.github.io/system-design-academy-site/design-pastebin/)
@@ -213,7 +213,7 @@ There is no account, nothing to install and nothing to pay.
 - [Design: Image Hosting Platform](https://sanoy24.github.io/system-design-academy-site/design-image-hosting/)
 - [Design: Chat, Then WhatsApp Scale](https://sanoy24.github.io/system-design-academy-site/design-messaging/)
 - [Design: Social Feed, Then Twitter/X Scale](https://sanoy24.github.io/system-design-academy-site/design-social-feed/)
-- Design: Video Streaming, Then YouTube Scale *(not written yet)*
+- [Design: Video Streaming, Then YouTube Scale](https://sanoy24.github.io/system-design-academy-site/design-video/)
 - Design: Ride Sharing, Then Uber Scale *(not written yet)*
 - Design: E-commerce Platform *(not written yet)*
 - Design: Payment Gateway *(not written yet)*

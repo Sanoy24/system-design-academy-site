@@ -95,4 +95,5 @@ export const seo = {
 'design-image-hosting': ['Design an Image Hosting Platform: Sizes, CDN, Deletion', 'Design image hosting for 2 million uploads a day: presigned uploads, sizes on demand, CDN lifetimes, deletion within an hour, safe decoding and real costs.'],
 'design-messaging': ['Chat System Design: From One Server to WhatsApp Scale', 'Design a chat app step by step: message order, lost messages, presence, read ticks, sharding, end-to-end encryption, and what changes at WhatsApp scale.'],
 'design-social-feed': ['Social Feed System Design: Twitter/X News Feed Step by Step', 'Design a news feed: fan-out on write or read, accounts with 50 million followers, Redis lists that can be rebuilt, deletes, ranking and cost.'],
+'design-video': ['Video Streaming System Design: YouTube Step by Step', 'Design YouTube: adaptive bitrate, segments and playlists, parallel transcoding, AV1 or H.264, a CDN, exact deletes, live video, tests and monthly cost.'],
 };
