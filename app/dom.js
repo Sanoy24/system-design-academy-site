@@ -41,6 +41,12 @@ export function icon(name, d = paths[name]) {
   svg.append(p);
   return svg;
 }
+/** A small circle that fills up: how much of a chapter was read, or a tick when it is finished. */
+export function ring(share, done = false) {
+  const el = h('span', { class: `ring${done ? ' done' : ''}`, 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/>${done ? '<path d="M7.5 12.5l3 3 6-6.5"/>' : share > 0 ? `<circle class="part" cx="12" cy="12" r="9.5" pathLength="100" stroke-dasharray="${Math.round(100 * Math.min(1, share))} 100"/>` : ''}</svg>`;
+  return el;
+}
 export const hidden = text => h('span', { class: 'vh' }, text);
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const href = (slug, at) => address(at ? `${slug}/${at}` : slug);

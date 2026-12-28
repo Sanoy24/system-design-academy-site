@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11161a">
+<meta name="theme-color" content="#141416">
 <link rel="icon" href="../../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../app/icon-180.png">
 <link rel="preload" href="../../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="../../app/design.js">
 <link rel="modulepreload" href="../../app/stats.js">
 <link rel="modulepreload" href="../../app/sidebar.js">
+<link rel="modulepreload" href="../../app/search.js">
 <link rel="modulepreload" href="../../app/dashboard.js">
 <link rel="modulepreload" href="../../app/home.js">
 <link rel="modulepreload" href="../../app/system-view.js">
@@ -40,7 +41,6 @@
 <link rel="modulepreload" href="../../app/quiz.js">
 <link rel="modulepreload" href="../../app/callout.js">
 <link rel="modulepreload" href="../../app/search-dialog.js">
-<link rel="modulepreload" href="../../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/">
 <meta name="robots" content="max-image-preview:large, max-snippet:-1">
 <link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/index.md">
@@ -49,22 +49,23 @@
 <meta property="article:modified_time" content="2026-12-26">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/#article","url":"https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/","name":"Build Retries and a Circuit Breaker","headline":"Build Retries and a Circuit Breaker in Python","description":"Write a small client library in Python around a flaky dependency: timeouts, backoff with jitter, a retry budget, a circuit breaker and a fallback. Count what reaches the server.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-26","dateModified":"2026-12-26","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Lab","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Build Retries and a Circuit Breaker","item":"https://sanoy24.github.io/system-design-academy-site/lab/retry-circuit-breaker/"}]}]}</script>
 <link rel="stylesheet" href="../../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
 <script type="module" src="../../app/main.js"></script>
 </head>
 <body>
 <button class="skip" type="button" id="skip">Skip to content</button>
 <header class="topbar">
-  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <button type="button" class="side-toggle" id="side-toggle" aria-controls="sidebar">Course</button>
   <a class="brand" href="../../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
   <nav class="menu" id="menu" aria-label="Main"></nav>
   <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
   <button type="button" class="icon-btn" id="theme"></button>
 </header>
-<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<nav class="sidebar" id="sidebar" aria-label="Course"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
-<div class="with-toc" data-static="lab/retry-circuit-breaker"><article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../containing-failure/">9.3 Circuit Breakers, Bulkheads and Degradation</a></p><h1>Build Retries and a Circuit Breaker</h1></header>
+<div class="with-toc" data-static="lab/retry-circuit-breaker"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav>
+<article class="page"><header class="ch-head"><p class="ch-part">Lab for <a href="../../containing-failure/">9.3 Circuit Breakers, Bulkheads and Degradation</a></p><h1>Build Retries and a Circuit Breaker</h1></header>
 <div class="prose"><h2 id="objective">Objective</h2>
 <p>Build a small client library that calls a service which sometimes fails. It will give up on silence, retry only when that helps and is safe, keep retries from multiplying an outage, stop calling a service that is clearly unwell, and still give the user an answer. You write it in five steps. Tests tell you when each step is right, and a real server counts what your client sends it.</p>
 <h2 id="prerequisites">Prerequisites</h2>
@@ -341,8 +342,7 @@ python shop.py --charge --key --requests 10 --no-breaker --no-budget</code></pre
 <li>A breaker is shared state with real edge cases: late results, trial places, and errors that prove nothing.</li>
 </ul>
 <p>This client is a teaching tool. It opens a new connection for every call, has one breaker for everything, and keeps its budget in one process. Use a tested library for real traffic.</p>
-</div></article>
-<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#objective">Objective</a></li><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#the-problem">The problem</a></li><li><a href="#what-you-need">What you need</a></li><li><a href="#the-files">The files</a></li><li><a href="#start-the-initial-version">Start the initial version</a></li><li><a href="#how-the-code-is-arranged">How the code is arranged</a></li><li><a href="#guided-steps">Guided steps</a></li><li><a href="#test-cases">Test cases</a></li><li><a href="#failure-scenarios-to-try">Failure scenarios to try</a></li><li><a href="#independent-challenges">Independent challenges</a></li><li><a href="#what-you-learned">What you learned</a></li></ol></nav></div></div>
+</div></article></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

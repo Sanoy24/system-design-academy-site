@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11161a">
+<meta name="theme-color" content="#141416">
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="../app/design.js">
 <link rel="modulepreload" href="../app/stats.js">
 <link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="modulepreload" href="../app/dashboard.js">
 <link rel="modulepreload" href="../app/home.js">
 <link rel="modulepreload" href="../app/system-view.js">
@@ -40,7 +41,6 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/callout.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
-<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/consistency-models/">
 <meta name="robots" content="max-image-preview:large, max-snippet:-1">
 <link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/consistency-models/index.md">
@@ -49,22 +49,23 @@
 <meta property="article:modified_time" content="2026-12-28">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/consistency-models/#article","url":"https://sanoy24.github.io/system-design-academy-site/consistency-models/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/consistency-models/","name":"Consistency Models","headline":"Consistency Models: Linearizability to Eventual","description":"Strong, causal and eventual consistency defined exactly, with timelines to check. Linearizable against serializable, and the session guarantees.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Consistency models","Strong consistency","Eventual consistency","Causal consistency","Linearizability","session guarantees"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Consistency Models","item":"https://sanoy24.github.io/system-design-academy-site/consistency-models/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
 <script type="module" src="../app/main.js"></script>
 </head>
 <body>
 <button class="skip" type="button" id="skip">Skip to content</button>
 <header class="topbar">
-  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <button type="button" class="side-toggle" id="side-toggle" aria-controls="sidebar">Course</button>
   <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
   <nav class="menu" id="menu" aria-label="Main"></nav>
   <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
   <button type="button" class="icon-btn" id="theme"></button>
 </header>
-<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<nav class="sidebar" id="sidebar" aria-label="Course"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
-<div class="with-toc" data-static="consistency-models"><article class="page"><header class="ch-head"><p class="ch-part">Part 5: Distributed Systems Fundamentals</p><h1><span class="num">5.2</span> Consistency Models</h1><p class="ch-meta"><span>Prerequisites: <a href="../distributed-challenges/">What Makes a System Distributed?</a>, <a href="../isolation-locking/">Isolation Levels, Locking and MVCC</a></span></p></header>
+<div class="with-toc" data-static="consistency-models"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#notice-boards-in-a-school">Notice boards in a school</a></li><li><a href="#a-contract-about-histories">A contract about histories</a></li><li><a href="#linearizability-as-if-there-were-one-copy">Linearizability: as if there were one copy</a></li><li><a href="#build-it-a-checker">Build it: a checker</a></li><li><a href="#linearizable-is-not-serializable">Linearizable is not serializable</a></li><li><a href="#causal-consistency-cause-before-effect">Causal consistency: cause before effect</a></li><li><a href="#session-guarantees">Session guarantees</a></li><li><a href="#eventual-consistency">Eventual consistency</a></li><li><a href="#strong-is-not-a-precise-word">"Strong" is not a precise word</a></li><li><a href="#the-family-on-one-page">The family on one page</a></li><li><a href="#worked-example-one-ticket-shop-four-promises">Worked example: one ticket shop, four promises</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav>
+<article class="page"><header class="ch-head"><p class="ch-part">Chapter 5.2 of Part 5, Distributed Systems Fundamentals</p><h1>Consistency Models</h1><p class="ch-meta"><span>Builds on <a href="../distributed-challenges/">What Makes a System Distributed?</a>, <a href="../isolation-locking/">Isolation Levels, Locking and MVCC</a></span></p></header>
 <div class="prose"><aside class="callout key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/></svg><div><p class="callout-title">The key idea</p><p>&quot;Consistent&quot; is not one promise but many. For each operation, ask what breaks when an answer is old.</p>
 </div></aside>
 <p>Ana uploads a photo and phones Ben: &quot;Look at my page!&quot; Ben opens it. There is no photo. He reloads, and there it is. He reloads once more, and it is gone.</p>
@@ -620,8 +621,7 @@ leader           0.0%        0.0%        0.0%      100.0%</code></pre></figure>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <p>Tick an item when you can do it without looking back.</p>
 <ul><li>I can draw a history with overlapping operations and say which pairs are concurrent</li><li>I can define linearizability and find a violation that happens while a write is still running</li><li>I can give a history that is linearizable but not serializable, and the reverse</li><li>I can explain what causal consistency orders and what it leaves open</li><li>I can name the four session guarantees and implement two of them with a token</li><li>I can state exactly what eventual consistency promises and what it does not</li><li>I can question a claim of &quot;strong consistency&quot; with three precise questions</li><li>I ran the three programs and can explain each line of their output</li></ul>
-</div><nav class="pager" aria-label="Previous and next chapter"><a href="../distributed-challenges/" class="prev"><span class="aside">Previous</span><span>5.1 What Makes a System Distributed?</span></a><a href="../cap-pacelc/" class="next"><span class="aside">Next</span><span>5.3 CAP and PACELC Without the Myths</span></a></nav></article>
-<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#notice-boards-in-a-school">Notice boards in a school</a></li><li><a href="#a-contract-about-histories">A contract about histories</a></li><li><a href="#linearizability-as-if-there-were-one-copy">Linearizability: as if there were one copy</a></li><li><a href="#build-it-a-checker">Build it: a checker</a></li><li><a href="#linearizable-is-not-serializable">Linearizable is not serializable</a></li><li><a href="#causal-consistency-cause-before-effect">Causal consistency: cause before effect</a></li><li><a href="#session-guarantees">Session guarantees</a></li><li><a href="#eventual-consistency">Eventual consistency</a></li><li><a href="#strong-is-not-a-precise-word">"Strong" is not a precise word</a></li><li><a href="#the-family-on-one-page">The family on one page</a></li><li><a href="#worked-example-one-ticket-shop-four-promises">Worked example: one ticket shop, four promises</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div></div>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../distributed-challenges/" class="prev"><span class="aside">Previous</span><span>5.1 What Makes a System Distributed?</span></a><a href="../cap-pacelc/" class="next"><span class="aside">Next</span><span>5.3 CAP and PACELC Without the Myths</span></a></nav></article></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

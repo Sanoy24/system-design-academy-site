@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11161a">
+<meta name="theme-color" content="#141416">
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="../app/design.js">
 <link rel="modulepreload" href="../app/stats.js">
 <link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="modulepreload" href="../app/dashboard.js">
 <link rel="modulepreload" href="../app/home.js">
 <link rel="modulepreload" href="../app/system-view.js">
@@ -40,7 +41,6 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/callout.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
-<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/raft-paxos/">
 <meta name="robots" content="max-image-preview:large, max-snippet:-1">
 <link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/raft-paxos/index.md">
@@ -49,22 +49,23 @@
 <meta property="article:modified_time" content="2026-12-28">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/raft-paxos/#article","url":"https://sanoy24.github.io/system-design-academy-site/raft-paxos/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/raft-paxos/","name":"Raft in Depth and Paxos","headline":"Raft vs Paxos: Snapshots and Membership Changes","description":"Raft in depth: snapshots, log retention, the bug in single-server membership changes, replacing etcd servers in the right order, then Paxos.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-26","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Consensus algorithms","Raft in greater depth","Paxos fundamentals","membership changes and log compaction"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Raft in Depth and Paxos","item":"https://sanoy24.github.io/system-design-academy-site/raft-paxos/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
 <script type="module" src="../app/main.js"></script>
 </head>
 <body>
 <button class="skip" type="button" id="skip">Skip to content</button>
 <header class="topbar">
-  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <button type="button" class="side-toggle" id="side-toggle" aria-controls="sidebar">Course</button>
   <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
   <nav class="menu" id="menu" aria-label="Main"></nav>
   <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
   <button type="button" class="icon-btn" id="theme"></button>
 </header>
-<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<nav class="sidebar" id="sidebar" aria-label="Course"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
-<div class="with-toc" data-static="raft-paxos"><article class="page"><header class="ch-head"><p class="ch-part">Part 10: Advanced Distributed Systems</p><h1><span class="num">10.1</span> Raft in Depth and Paxos</h1><p class="ch-meta"><span>Prerequisites: <a href="../consensus-raft/">Consensus, Leader Election and Raft</a>, <a href="../coordination-locks/">Distributed Coordination and Locks</a></span></p></header>
+<div class="with-toc" data-static="raft-paxos"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-club-with-a-minute-book">A club with a minute book</a></li><li><a href="#the-log-must-stop-growing">The log must stop growing</a></li><li><a href="#changing-the-servers">Changing the servers</a></li><li><a href="#paxos-agreement-without-a-leader">Paxos: agreement without a leader</a></li><li><a href="#build-it">Build it</a></li><li><a href="#change-a-real-cluster">Change a real cluster</a></li><li><a href="#worked-example-replace-a-server">Worked example: replace a server</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav>
+<article class="page"><header class="ch-head"><p class="ch-part">Chapter 10.1 of Part 10, Advanced Distributed Systems</p><h1>Raft in Depth and Paxos</h1><p class="ch-meta"><span>Builds on <a href="../consensus-raft/">Consensus, Leader Election and Raft</a>, <a href="../coordination-locks/">Distributed Coordination and Locks</a></span></p></header>
 <div class="prose"><aside class="callout key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/></svg><div><p class="callout-title">The key idea</p><p>A change to the group is safe if every majority before it shares a server with every majority after it.</p>
 </div></aside>
 <p>Three servers run a Raft group and have done so for a year without trouble. It decides which machine is in charge of what, so everything else depends on it. The group handles 2,000 small writes a second, each about 500 bytes. That is 1 MB a second, and nobody noticed.</p>
@@ -812,8 +813,7 @@ Error: context deadline exceeded</code></pre></figure>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <p>Tick an item when you can do it without looking back.</p>
 <ul><li>I can say what a Raft snapshot must contain, and what breaks when a part is missing</li><li>I can calculate how many log entries to keep for a follower that loads a snapshot</li><li>I can draw the split that appears when three servers become five in one step</li><li>I can tell the story of the single-server bug and explain why the fix works</li><li>I can explain joint consensus, and when it is better than single steps</li><li>I can replace a healthy member and a dead member, each in the right order, and give the majority after every step</li><li>I can run both phases of Paxos on paper, with a slow message and a third proposer</li><li>I can explain why Paxos needs no leader for safety, and why it wants one</li><li>I can tell a value that is chosen from a value that is known to be chosen</li></ul>
-</div><nav class="pager" aria-label="Previous and next chapter"><a href="../abuse-ddos/" class="prev"><span class="aside">Previous</span><span>9.9 Abuse Prevention and DDoS</span></a><a href="../atomic-commit/" class="next"><span class="aside">Next</span><span>10.2 Two-Phase and Three-Phase Commit</span></a></nav></article>
-<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#a-club-with-a-minute-book">A club with a minute book</a></li><li><a href="#the-log-must-stop-growing">The log must stop growing</a></li><li><a href="#changing-the-servers">Changing the servers</a></li><li><a href="#paxos-agreement-without-a-leader">Paxos: agreement without a leader</a></li><li><a href="#build-it">Build it</a></li><li><a href="#change-a-real-cluster">Change a real cluster</a></li><li><a href="#worked-example-replace-a-server">Worked example: replace a server</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div></div>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../abuse-ddos/" class="prev"><span class="aside">Previous</span><span>9.9 Abuse Prevention and DDoS</span></a><a href="../atomic-commit/" class="next"><span class="aside">Next</span><span>10.2 Two-Phase and Three-Phase Commit</span></a></nav></article></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

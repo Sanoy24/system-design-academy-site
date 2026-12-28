@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11161a">
+<meta name="theme-color" content="#141416">
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="../app/design.js">
 <link rel="modulepreload" href="../app/stats.js">
 <link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="modulepreload" href="../app/dashboard.js">
 <link rel="modulepreload" href="../app/home.js">
 <link rel="modulepreload" href="../app/system-view.js">
@@ -40,7 +41,6 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/callout.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
-<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/rpc-graphql/">
 <meta name="robots" content="max-image-preview:large, max-snippet:-1">
 <link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/rpc-graphql/index.md">
@@ -49,22 +49,23 @@
 <meta property="article:modified_time" content="2026-12-28">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/rpc-graphql/#article","url":"https://sanoy24.github.io/system-design-academy-site/rpc-graphql/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/rpc-graphql/","name":"gRPC, RPC and GraphQL","headline":"gRPC vs REST vs GraphQL: How They Work","description":"Encode a Protocol Buffers message by hand, evolve a schema safely, use gRPC deadlines and streams, and fix the GraphQL N+1 problem with batching.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["gRPC and RPC","GraphQL fundamentals","schemas and serialization"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"gRPC, RPC and GraphQL","item":"https://sanoy24.github.io/system-design-academy-site/rpc-graphql/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
 <script type="module" src="../app/main.js"></script>
 </head>
 <body>
 <button class="skip" type="button" id="skip">Skip to content</button>
 <header class="topbar">
-  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <button type="button" class="side-toggle" id="side-toggle" aria-controls="sidebar">Course</button>
   <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
   <nav class="menu" id="menu" aria-label="Main"></nav>
   <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
   <button type="button" class="icon-btn" id="theme"></button>
 </header>
-<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<nav class="sidebar" id="sidebar" aria-label="Course"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
-<div class="with-toc" data-static="rpc-graphql"><article class="page"><header class="ch-head"><p class="ch-part">Part 2: Networking and Communication</p><h1><span class="num">2.8</span> gRPC, RPC and GraphQL</h1><p class="ch-meta"><span>Prerequisites: <a href="../rest-apis/">Designing REST APIs</a></span></p></header>
+<div class="with-toc" data-static="rpc-graphql"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-ordering-food">Start with ordering food</a></li><li><a href="#remote-procedure-calls">Remote procedure calls</a></li><li><a href="#schemas-and-serialization">Schemas and serialization</a></li><li><a href="#grpc">gRPC</a></li><li><a href="#graphql">GraphQL</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-product-team-chooses">Worked example: a product team chooses</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav>
+<article class="page"><header class="ch-head"><p class="ch-part">Chapter 2.8 of Part 2, Networking and Communication</p><h1>gRPC, RPC and GraphQL</h1><p class="ch-meta"><span>Builds on <a href="../rest-apis/">Designing REST APIs</a></span></p></header>
 <div class="prose"><aside class="callout key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/></svg><div><p class="callout-title">The key idea</p><p>A remote call can look like a function, but it is slower, and it can fail without telling you whether the work was done.</p>
 </div></aside>
 <p>A developer writes <code>price = pricing.get_price(product)</code>. It looks like any other function call. It runs in the tests in a few microseconds. In production, <code>pricing</code> is another program on another machine, and one afternoon that line takes forty seconds, then fails, and nobody can say whether the other side did the work.</p>
@@ -657,8 +658,7 @@ error: customer not found at ['orders', 4, 'customer']</code></pre></figure>
 <p>All of these, like REST, are built on a request that asks and a reply that answers. But a driver&#39;s position changes when nobody asked, and a chat message arrives while the reader is silent. How does a server speak first? <a href="../realtime/">Real-time communication</a> is next.</p>
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <ul><li>I can list what a remote call can do that a local call cannot</li><li>I can encode a small protobuf message by hand</li><li>I can say which schema changes break old programs, and why</li><li>I can choose among the four gRPC call kinds and set deadlines</li><li>I can explain the N+1 problem and write a batched loader</li><li>I can read a GraphQL reply that has both data and errors</li><li>I can propose limits on the cost of a public query</li><li>I can choose an API style for a caller and say what it gives up</li></ul>
-</div><nav class="pager" aria-label="Previous and next chapter"><a href="../rest-apis/" class="prev"><span class="aside">Previous</span><span>2.7 Designing REST APIs</span></a><a href="../realtime/" class="next"><span class="aside">Next</span><span>2.9 Real-Time Communication: Polling, SSE and WebSockets</span></a></nav></article>
-<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-ordering-food">Start with ordering food</a></li><li><a href="#remote-procedure-calls">Remote procedure calls</a></li><li><a href="#schemas-and-serialization">Schemas and serialization</a></li><li><a href="#grpc">gRPC</a></li><li><a href="#graphql">GraphQL</a></li><li><a href="#build-it">Build it</a></li><li><a href="#worked-example-a-product-team-chooses">Worked example: a product team chooses</a></li><li><a href="#trade-offs">Trade-offs</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div></div>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../rest-apis/" class="prev"><span class="aside">Previous</span><span>2.7 Designing REST APIs</span></a><a href="../realtime/" class="next"><span class="aside">Next</span><span>2.9 Real-Time Communication: Polling, SSE and WebSockets</span></a></nav></article></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>

@@ -18,6 +18,8 @@ export function clean(raw) {
     if (!isObj(c) || !/^[a-z0-9-]+$/.test(slug)) continue;
     const out = { done: count(c.done), checks: Array.isArray(c.checks) ? c.checks.filter(x => typeof x === 'string') : [] };
     if (typeof c.at === 'string') out.at = c.at;
+    if (Array.isArray(c.read)) out.read = c.read.filter(x => typeof x === 'string'); // ids of the sections read
+    if (count(c.share)) out.share = Math.min(1, c.share); // and their share of the chapter
     if (isObj(c.quiz)) {
       const tags = {};
       for (const [t, v] of Object.entries(isObj(c.quiz.tags) ? c.quiz.tags : {}))
@@ -30,7 +32,6 @@ export function clean(raw) {
   return {
     current: typeof s.current === 'string' ? s.current : null,
     theme: s.theme === 'light' ? 'light' : 'dark',
-    side: s.side === 'hidden' ? 'hidden' : 'shown',
     chapters,
     designs: cleanDesigns(s.designs),
   };
@@ -124,6 +125,6 @@ export function importText(text) {
   const next = clean(raw);
   update(s => Object.assign(s, next));
 }
-export const reset = () => update(s => Object.assign(s, clean({ theme: s.theme, side: s.side })));
+export const reset = () => update(s => Object.assign(s, clean({ theme: s.theme })));
 
 globalThis.addEventListener?.('storage', e => { if (e.key === KEY || e.key === null) { getState(); emit(); } });

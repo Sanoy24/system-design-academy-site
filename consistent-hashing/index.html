@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="System Design Academy: a free interactive course, beside a drawing of servers, a cache and a database">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="NtaM8w04IZ_earQXnZ8pUiOijWkomZ2qaaPWe6QqVN8">
-<meta name="theme-color" content="#11161a">
+<meta name="theme-color" content="#141416">
 <link rel="icon" href="../app/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../app/icon-180.png">
 <link rel="preload" href="../vendor/fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <link rel="modulepreload" href="../app/design.js">
 <link rel="modulepreload" href="../app/stats.js">
 <link rel="modulepreload" href="../app/sidebar.js">
+<link rel="modulepreload" href="../app/search.js">
 <link rel="modulepreload" href="../app/dashboard.js">
 <link rel="modulepreload" href="../app/home.js">
 <link rel="modulepreload" href="../app/system-view.js">
@@ -40,7 +41,6 @@
 <link rel="modulepreload" href="../app/quiz.js">
 <link rel="modulepreload" href="../app/callout.js">
 <link rel="modulepreload" href="../app/search-dialog.js">
-<link rel="modulepreload" href="../app/search.js">
 <link rel="canonical" href="https://sanoy24.github.io/system-design-academy-site/consistent-hashing/">
 <meta name="robots" content="max-image-preview:large, max-snippet:-1">
 <link rel="alternate" type="text/markdown" href="https://sanoy24.github.io/system-design-academy-site/consistent-hashing/index.md">
@@ -49,22 +49,23 @@
 <meta property="article:modified_time" content="2026-12-28">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://sanoy24.github.io/system-design-academy-site/consistent-hashing/#article","url":"https://sanoy24.github.io/system-design-academy-site/consistent-hashing/","mainEntityOfPage":"https://sanoy24.github.io/system-design-academy-site/consistent-hashing/","name":"Consistent Hashing","headline":"Consistent Hashing and Virtual Nodes Explained","description":"Why hash(key) % n fails when n changes, how a hash ring moves few keys when a node joins or leaves, and how virtual nodes even out the load.","image":"https://sanoy24.github.io/system-design-academy-site/images/social.png","datePublished":"2026-12-25","dateModified":"2026-12-28","author":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"publisher":{"@type":"Organization","@id":"https://sanoy24.github.io/system-design-academy-site/#org","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/","logo":"https://sanoy24.github.io/system-design-academy-site/images/icon.png","sameAs":["https://github.com/Sanoy24/system-design-academy-site"]},"inLanguage":"en","isAccessibleForFree":true,"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","learningResourceType":"Chapter","isPartOf":{"@type":"Course","@id":"https://sanoy24.github.io/system-design-academy-site/#course","name":"System Design Academy","url":"https://sanoy24.github.io/system-design-academy-site/"},"teaches":["Consistent hashing","hash functions","virtual nodes"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"System Design Academy","item":"https://sanoy24.github.io/system-design-academy-site/"},{"@type":"ListItem","position":2,"name":"Consistent Hashing","item":"https://sanoy24.github.io/system-design-academy-site/consistent-hashing/"}]}]}</script>
 <link rel="stylesheet" href="../app/app.css">
-<script>try { const s = JSON.parse(localStorage.getItem('sda.v1')), root = document.documentElement; if (s.theme === 'light') root.dataset.theme = 'light'; if (s.side === 'hidden') root.dataset.side = 'hidden'; } catch {} document.documentElement.toggleAttribute('data-compact', !matchMedia('(min-width: 1000px)').matches);</script>
+<script>try { if (JSON.parse(localStorage.getItem('sda.v1')).theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
 <script type="module" src="../app/main.js"></script>
 </head>
 <body>
 <button class="skip" type="button" id="skip">Skip to content</button>
 <header class="topbar">
-  <button type="button" class="icon-btn side-toggle" id="side-toggle" aria-controls="sidebar" aria-label="Chapter list"></button>
+  <button type="button" class="side-toggle" id="side-toggle" aria-controls="sidebar">Course</button>
   <a class="brand" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 6l7 13 7-13"/><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="19" r="3"/></svg>System Design Academy</a>
   <nav class="menu" id="menu" aria-label="Main"></nav>
   <button type="button" class="search-open" data-search aria-label="Search chapters"></button>
   <button type="button" class="icon-btn" id="theme"></button>
 </header>
-<nav class="sidebar" id="sidebar" aria-label="Chapters"></nav>
+<nav class="sidebar" id="sidebar" aria-label="Course"></nav>
 <div class="scrim" id="scrim" hidden></div>
 <main id="main" tabindex="-1">
-<div class="with-toc" data-static="consistent-hashing"><article class="page"><header class="ch-head"><p class="ch-part">Part 3: Data Storage and Databases</p><h1><span class="num">3.9</span> Consistent Hashing</h1><p class="ch-meta"><span>Prerequisites: <a href="../partitioning-sharding/">Partitioning and Sharding</a></span></p></header>
+<div class="with-toc" data-static="consistent-hashing"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-round-table">Start with a round table</a></li><li><a href="#the-problem-with-mod-n">The problem with mod N</a></li><li><a href="#the-hash-function-first">The hash function first</a></li><li><a href="#the-ring">The ring</a></li><li><a href="#uneven-arcs-and-virtual-nodes">Uneven arcs and virtual nodes</a></li><li><a href="#copies-on-distinct-machines">Copies on distinct machines</a></li><li><a href="#watch-it-work">Watch it work</a></li><li><a href="#build-it">Build it</a></li><li><a href="#other-ways-to-get-the-same-property">Other ways to get the same property</a></li><li><a href="#what-it-does-not-solve">What it does not solve</a></li><li><a href="#worked-example-growing-a-cache">Worked example: growing a cache</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav>
+<article class="page"><header class="ch-head"><p class="ch-part">Chapter 3.9 of Part 3, Data Storage and Databases</p><h1>Consistent Hashing</h1><p class="ch-meta"><span>Builds on <a href="../partitioning-sharding/">Partitioning and Sharding</a></span></p></header>
 <div class="prose"><aside class="callout key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/></svg><div><p class="callout-title">The key idea</p><p>When a server joins or leaves, only its own share of the keys should move, not nearly all of them.</p>
 </div></aside>
 <p>A service keeps ten cache servers in front of its database. Each key is stored on the server numbered <code>hash(key) % 10</code>, and nineteen requests in twenty are answered from the cache. Traffic is growing, so on a busy afternoon someone adds an eleventh server.</p>
@@ -488,8 +489,7 @@ for node in (&quot;a&quot;, &quot;b&quot;, &quot;big&quot;):
 <h2 id="mastery-checklist">Mastery checklist</h2>
 <p>Tick an item when you can do it without looking back.</p>
 <ul><li>I can estimate how many keys mod N moves, and compare it with the ideal</li><li>I can say why a per-process hash cannot place data</li><li>I can trace keys on a ring and predict what a join or leave moves</li><li>I can explain what virtual nodes and weights do, with rough numbers</li><li>I can choose distinct nodes for several copies of a key</li><li>I can compare the ring, rendezvous, jump hash and fixed slots</li><li>I can name what consistent hashing does not solve</li><li>I ran the programs and can explain their output</li></ul>
-</div><nav class="pager" aria-label="Previous and next chapter"><a href="../partitioning-sharding/" class="prev"><span class="aside">Previous</span><span>3.8 Partitioning and Sharding</span></a><a href="../key-value-document/" class="next"><span class="aside">Next</span><span>3.10 NoSQL, Key-Value and Document Stores</span></a></nav></article>
-<div class="aside-col"><nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#what-you-will-learn">What you will learn</a></li><li><a href="#start-with-a-round-table">Start with a round table</a></li><li><a href="#the-problem-with-mod-n">The problem with mod N</a></li><li><a href="#the-hash-function-first">The hash function first</a></li><li><a href="#the-ring">The ring</a></li><li><a href="#uneven-arcs-and-virtual-nodes">Uneven arcs and virtual nodes</a></li><li><a href="#copies-on-distinct-machines">Copies on distinct machines</a></li><li><a href="#watch-it-work">Watch it work</a></li><li><a href="#build-it">Build it</a></li><li><a href="#other-ways-to-get-the-same-property">Other ways to get the same property</a></li><li><a href="#what-it-does-not-solve">What it does not solve</a></li><li><a href="#worked-example-growing-a-cache">Worked example: growing a cache</a></li><li><a href="#in-real-systems">In real systems</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#exercises">Exercises</a></li><li><a href="#check-your-understanding">Check your understanding</a></li><li><a href="#summary">Summary</a></li><li><a href="#mastery-checklist">Mastery checklist</a></li></ol></nav></div></div>
+</div><nav class="pager" aria-label="Previous and next chapter"><a href="../partitioning-sharding/" class="prev"><span class="aside">Previous</span><span>3.8 Partitioning and Sharding</span></a><a href="../key-value-document/" class="next"><span class="aside">Next</span><span>3.10 NoSQL, Key-Value and Document Stores</span></a></nav></article></div>
   <noscript><p class="notice">This academy is an interactive app and needs JavaScript.</p></noscript>
 </main>
 <dialog class="search" id="search" aria-label="Search chapters"></dialog>
