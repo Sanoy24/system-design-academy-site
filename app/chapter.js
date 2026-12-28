@@ -1,6 +1,6 @@
 // Chapter page: header, Markdown body, special blocks, contents list, finish button.
 import { chapters, parts, bySlug } from '../curriculum/curriculum.js';
-import { h, icon, href, toast, slugify } from './dom.js';
+import { h, icon, hidden, href, plural, ring, slugify } from './dom.js';
 import { BASE, address } from './routes.js';
 import { getState, statusOf, updateChapter, update } from './progress.js';
 import { renderDiagram } from './diagram.js';
@@ -12,12 +12,23 @@ let markedReady, hljsReady;
 export const loadMarked = () => (markedReady ??= import('../vendor/marked.js').then(m => m.marked));
 const loadHljs = () => (hljsReady ??= import('../vendor/highlight.js').then(m => m.default));
 
-function header(c, state, minutes) {
+function header(c, state, minutes, questions) {
   return h('header', { class: 'ch-head' },
-    h('p', { class: 'ch-part' }, h('a', { href: href(''), 'aria-label': 'Home' }, icon('home')), icon('chevron'), `Part ${c.part}: ${parts[c.part - 1].title}`),
-    h('h1', { tabindex: '-1' }, h('span', { class: 'num' }, c.number), ' ', c.title),
-    h('p', { class: 'ch-meta' }, minutes && h('span', {}, icon('clock'), `${minutes} min read`),
-      c.needs.length > 0 && h('span', {}, icon('cap'), 'Prerequisites: ', c.needs.flatMap((n, i) => [i ? ', ' : '', h('a', { href: href(n), class: state.chapters[n]?.done ? 'is-done' : null }, bySlug[n].title)]))));
+    h('p', { class: 'ch-part' }, `Chapter ${c.number} of Part ${c.part}, ${parts[c.part - 1].title}`),
+    h('h1', { tabindex: '-1' }, c.title),
+    c.needs.length > 0 && h('p', { class: 'ch-meta' }, h('span', {}, 'Builds on ', c.needs.flatMap((n, i) => [i ? ', ' : '', h('a', { href: href(n), class: state.chapters[n]?.done ? 'is-done' : null }, bySlug[n].title)]))),
+    minutes && h('p', { class: 'ch-meta' }, h('span', {}, `${minutes} min read`), questions > 0 && h('span', {}, plural(questions, 'question')), c.lab && h('span', {}, '1 lab')));
+}
+
+// How far the reader is: a ring, the share of sections read, and the last quiz.
+function progressLine(c) {
+  const el = h('p', { class: 'ch-progress' });
+  const fill = () => {
+    const p = getState().chapters[c.slug], quiz = p?.quiz;
+    el.replaceChildren(ring(p?.share ?? 0, !!p?.done), [p?.done ? 'Finished' : `${Math.round(100 * (p?.share ?? 0))}% read`, quiz && `${quiz.right} of ${quiz.total} questions correct`].filter(Boolean).join(' · '));
+  };
+  fill();
+  return { el, fill };
 }
 
 function pager(c) {
@@ -135,19 +146,15 @@ function finishBar(c) {
   return { box, fill };
 }
 
-// The next chapter, below the contents list at the side.
-function nextUp(c) {
-  const next = chapters[chapters.indexOf(c) + 1];
-  return next && h('a', { class: 'next-up', href: href(next.slug) }, h('span', {}, 'Next up'), h('strong', {}, `${next.number} ${next.title}`));
-}
-
 // ---- page ----
 
 // Contents list, inline and at the side, that follows the reading position.
-// `onHere` gets the id of the current section, `onRead` the share of the text (0 to 1) that has been scrolled through.
-export function contents(body, slug, view, { onHere = () => {}, onRead = () => {}, below = null } = {}) {
+// `onHere` gets the id of the current section. `onRead` gets the ids of the sections read so far, and their share of all.
+// A section counts as read when its end has been on the screen. `read` holds the ids from earlier visits.
+export function contents(body, slug, view, { onHere = () => {}, onRead = () => {}, read = [] } = {}) {
   const heads = [...body.querySelectorAll('h2')];
-  const links = heads.map(x => h('a', { href: href(slug, x.id) }, x.textContent));
+  const seen = new Set(heads.map(x => x.id).filter(id => read.includes(id)));
+  const links = heads.map(x => h('a', { href: href(slug, x.id), 'data-read': seen.has(x.id) }, x.textContent, h('span', { class: 'tick' }, icon('check'), hidden(' (read)'))));
   const subs = heads.map(() => []); // the subsections of each section, as [heading, link]
   let part = -1;
   for (const x of body.querySelectorAll('h2, :scope > h3')) {
@@ -155,7 +162,7 @@ export function contents(body, slug, view, { onHere = () => {}, onRead = () => {
     else subs[part]?.push([x, h('a', { href: href(slug, x.id) }, x.textContent)]);
   }
   const side = () => h('ol', { class: 'toc-list' }, links.map((a, n) => h('li', {}, a, subs[n].length > 0 && h('ol', {}, subs[n].map(([, s]) => h('li', {}, s))))));
-  const inline = () => h('ol', {}, links.map(a => h('li', {}, a.cloneNode(true))));
+  const inline = () => h('ol', {}, heads.map(x => h('li', {}, h('a', { href: href(slug, x.id) }, x.textContent))));
   const many = heads.length > 2;
 
   let here = null, hereSub = null, frame = 0;
@@ -164,8 +171,16 @@ export function contents(body, slug, view, { onHere = () => {}, onRead = () => {
     let i = -1;
     heads.forEach((x, n) => { if (x.getBoundingClientRect().top < 140) i = n; });
     if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4 && scrollY > 0) i = heads.length - 1;
-    const text = body.getBoundingClientRect();
-    onRead(Math.min(1, Math.max(0, scrollY / Math.max(1, text.bottom + scrollY - innerHeight))));
+    let more = false;
+    heads.forEach((x, n) => {
+      if (seen.has(x.id)) return;
+      const end = (heads[n + 1] ?? body).getBoundingClientRect()[heads[n + 1] ? 'top' : 'bottom'];
+      if (end < 160 || end > innerHeight) return; // just above a heading that was jumped to, or not reached yet
+      seen.add(x.id);
+      links[n].setAttribute('data-read', '');
+      more = true;
+    });
+    if (more) onRead([...seen], seen.size / heads.length);
     const sub = subs[i]?.findLast(([x]) => x.getBoundingClientRect().top < 140)?.[1] ?? null;
     if (i === here && sub === hereSub) return;
     hereSub?.removeAttribute('data-sub');
@@ -173,7 +188,7 @@ export function contents(body, slug, view, { onHere = () => {}, onRead = () => {
     links[here]?.removeAttribute('aria-current');
     hereSub?.removeAttribute('aria-current');
     (sub ?? links[i])?.setAttribute('aria-current', 'location');
-    const moved = i !== here;
+    const moved = i !== here && !(here === null && i < 0); // opening a chapter at its top keeps the place saved before
     here = i;
     hereSub = sub;
     links.forEach((a, n) => a.toggleAttribute('data-here', n === i));
@@ -186,7 +201,7 @@ export function contents(body, slug, view, { onHere = () => {}, onRead = () => {
   const onScroll = () => { frame ||= requestAnimationFrame(spy); };
   return {
     inline: many && h('details', { class: 'toc-inline' }, h('summary', {}, icon('chevron'), 'On this page'), inline()),
-    side: (many || below) && h('div', { class: 'aside-col' }, many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, icon('chapters'), 'On this page'), side()), below),
+    side: many && h('nav', { class: 'toc', 'aria-label': 'On this page' }, h('p', {}, 'On this page'), side()),
     // Call once the page is in the document. Goes to the heading `at` first, if there is one.
     async start({ at, alive }) {
       view.goTo = id => {
@@ -229,15 +244,20 @@ export async function renderChapter(c, ctx) {
   body.innerHTML = callouts(marked.parse(text)); // chapters are our own files, not user input
   const minutes = Math.max(1, Math.round(body.textContent.trim().split(/\s+/).length / 220));
   enhance(body, c, marked);
-  const toc = contents(body, c.slug, view, { below: nextUp(c), onRead: ctx.onRead, onHere: at => {
-    if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
-  } });
-  const finish = finishBar(c);
-  main.replaceChildren(h('div', { class: 'with-toc' },
-    h('article', { class: 'page' }, header(c, state, minutes),
-      toc.inline, body, finish.box, pager(c)),
-    toc.side));
+  const place = opened?.at, resume = place && !ctx.at && body.querySelector(`h2[id="${CSS.escape(place)}"]`);
+  const toc = contents(body, c.slug, view, { read: opened?.read,
+    onRead: (read, share) => updateChapter(c.slug, p => { p.read = read; p.share = share; }),
+    onHere: at => {
+      if (getState().chapters[c.slug]?.at !== at) updateChapter(c.slug, p => { if (at) p.at = at; else delete p.at; });
+    } });
+  const finish = finishBar(c), progress = progressLine(c);
+  const head = header(c, state, minutes, body.querySelectorAll('.quiz .q').length);
+  head.append(progress.el);
+  main.replaceChildren(h('div', { class: 'with-toc' }, toc.side,
+    h('article', { class: 'page' }, head,
+      resume && h('a', { class: 'pick-up', href: href(c.slug, place) }, icon('chevron'), h('span', {}, 'Pick up at ', h('em', {}, resume.textContent))),
+      toc.inline, body, finish.box, pager(c))));
   update(s => { s.current = c.slug; (s.chapters[c.slug] ??= { done: 0, checks: [] }); });
-  view.refresh = finish.fill;
+  view.refresh = () => { finish.fill(); progress.fill(); };
   await toc.start(ctx);
 }

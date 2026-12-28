@@ -71,9 +71,8 @@ export async function renderLab(c, ctx) {
     if (!/^(#|[a-z]+:)/i.test(to)) { a.setAttribute('href', `${BASE}labs/${id}/${to}`); a.download = ''; }
   }
   const toc = contents(body, `lab/${id}`, view);
-  main.replaceChildren(h('div', { class: 'with-toc' },
+  main.replaceChildren(h('div', { class: 'with-toc' }, toc.side,
     h('article', { class: 'page' }, header(lab), files(id, lab), toc.inline, body,
-      h('nav', { class: 'pager', 'aria-label': 'Back to the chapter' }, h('a', { class: 'prev', href: href(c.slug) }, h('span', { class: 'aside' }, 'Back to the chapter'), h('span', {}, `${c.number} ${c.title}`)))),
-    toc.side));
+      h('nav', { class: 'pager', 'aria-label': 'Back to the chapter' }, h('a', { class: 'prev', href: href(c.slug) }, h('span', { class: 'aside' }, 'Back to the chapter'), h('span', {}, `${c.number} ${c.title}`))))));
   await toc.start(ctx);
 }
