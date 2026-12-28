@@ -6,6 +6,7 @@ const words = { done: 'finished', locked: 'locked', unwritten: 'not written yet'
 
 export function buildSidebar(nav) {
   const links = new Map();
+  let current = '';
   let partNo = 0;
   const groups = parts.map(p => {
     partNo++;
@@ -22,9 +23,20 @@ export function buildSidebar(nav) {
   });
 
   const scroller = h('div', { class: 'side-scroll' }, groups.map(g => g.el));
-  // The foot leads to the Progress page.
-  const bar = h('span', {}), percent = h('span', { class: 'figure' });
-  const foot = h('a', { class: 'side-foot', href: href('progress') }, h('span', { class: 'side-foot-row' }, 'Your progress', percent), h('span', { class: 'meter', 'aria-hidden': 'true' }, bar));
+  // The foot: how far into this chapter, and how much of the course. It leads to the Progress page.
+  const row = name => { const bar = h('span', {}), value = h('span', { class: 'figure' }); return { bar, value, el: h('div', {}, h('div', { class: 'side-foot-row' }, h('span', {}, name), value), h('div', { class: 'meter', 'aria-hidden': 'true' }, bar)) }; };
+  const reading = row('This chapter'), course = row('Whole course');
+  reading.el.className = 'side-reading';
+  const foot = h('a', { class: 'side-foot', href: href('progress') }, reading.el, course.el);
+  let share = 0, showReading = false;
+  function setReading(x = share) {
+    share = x;
+    const done = !!getState().chapters[current]?.done;
+    reading.el.hidden = !showReading;
+    reading.el.classList.toggle('done', done);
+    reading.value.textContent = done ? 'Finished' : `${Math.round(100 * share)}% read`;
+    reading.bar.style.width = `${done ? 100 : 100 * share}%`;
+  }
   nav.append(h('p', { class: 'side-head' }, 'Course overview'), scroller, foot);
 
   function refresh() {
@@ -39,12 +51,12 @@ export function buildSidebar(nav) {
       g.tally.replaceChildren(`${done}/${g.list.length}`, hidden(' finished'));
       g.el.classList.toggle('complete', done === g.list.length);
     }
-    const share = Math.round(100 * chapters.filter(c => statusOf(c, state) === 'done').length / chapters.length);
-    percent.textContent = `${share}%`;
-    bar.style.width = `${share}%`;
+    const done = chapters.filter(c => statusOf(c, state) === 'done').length;
+    course.value.textContent = `${done} of ${chapters.length} finished`;
+    course.bar.style.width = `${100 * done / chapters.length}%`;
+    setReading();
   }
 
-  let current = '';
   let currentPart = null;
   function reveal() {
     const a = links.get(current)?.a;
@@ -52,9 +64,12 @@ export function buildSidebar(nav) {
     const box = scroller.getBoundingClientRect(), r = a.getBoundingClientRect();
     if (r.top < box.top + 40 || r.bottom > box.bottom - 40) scroller.scrollTop += r.top - box.top - box.height / 3;
   }
-  function setCurrent(slug) {
+  // `isText`: the page is the chapter itself, not its lab, so the share that was read can be shown.
+  function setCurrent(slug, isText = true) {
     links.get(current)?.a.removeAttribute('aria-current');
     current = slug;
+    showReading = !!slug && isText;
+    setReading(0);
     const open = slug || getState().current || chapters[0].slug;
     const part = bySlug[open]?.part ?? 1;
     groups[part - 1].el.open = true;
@@ -65,5 +80,5 @@ export function buildSidebar(nav) {
     reveal();
   }
   refresh();
-  return { refresh, setCurrent, reveal };
+  return { refresh, setCurrent, setReading, reveal };
 }
